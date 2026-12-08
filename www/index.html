@@ -351,8 +351,15 @@ function buildNavGrid() { buildGrid(NG); buildGrid(NG2); buildGrid(NG3); buildGr
 function buildGrid(NG) {
   const { x0, z0, w, h } = NG, b = new Uint8Array(w * h), inB = (x, z) => x > x0 - 2 && x < x0 + w + 2 && z > z0 - 2 && z < z0 + h + 2;
   const W = walls.filter(q => inB(q.ax, q.az) || inB(q.bx, q.bz)), BL = blockers.filter(q => q.r >= 0.5 && inB(q.x, q.z));
+  const DR = []; for (const B of buildings) for (const d of B.doors || []) { const sd = { N: [B.x0, B.z0, B.x1, B.z0], S: [B.x0, B.z1, B.x1, B.z1], W: [B.x0, B.z0, B.x0, B.z1], E: [B.x1, B.z0, B.x1, B.z1] }[d.side]; if (!sd) continue;
+    const cx = sd[0] + (sd[2] - sd[0]) * d.at, cz = sd[1] + (sd[3] - sd[1]) * d.at; if (!inB(cx, cz)) continue; DR.push({ cx, cz, ax: d.side === 'N' || d.side === 'S', hw: Math.max((d.w || 1.2) / 2, 0.75) }); }
+  for (let i = 0; i < W.length; i++) { const A = W[i], la = Math.hypot(A.bx - A.ax, A.bz - A.az) || 1, ux = (A.bx - A.ax) / la, uz = (A.bz - A.az) / la; // huecos de puerta entre dos tramos de muro en línea
+    for (let j = i + 1; j < W.length; j++) { const B = W[j], lb = Math.hypot(B.bx - B.ax, B.bz - B.az) || 1, vx = (B.bx - B.ax) / lb, vz = (B.bz - B.az) / lb; if (Math.abs(ux * vz - uz * vx) > 0.02) continue;
+      for (const [px, pz] of [[A.ax, A.az], [A.bx, A.bz]]) for (const [qx, qz] of [[B.ax, B.az], [B.bx, B.bz]]) { const gx = qx - px, gz = qz - pz, d = Math.hypot(gx, gz); if (d < 0.75 || d > 2.6) continue;
+        if (Math.abs(gx * uz - gz * ux) > 0.05) continue; DR.push({ cx: (px + qx) / 2, cz: (pz + qz) / 2, ax: Math.abs(ux) > 0.5, hw: d / 2 + 0.1 }); } } }
+  const inDoor = (x, z) => DR.some(d => d.ax ? Math.abs(x - d.cx) < d.hw && Math.abs(z - d.cz) < 1.0 : Math.abs(z - d.cz) < d.hw && Math.abs(x - d.cx) < 1.0); // en una puerta no cuenta el muro (rejilla de 1 m)
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = x0 + i + 0.5, z = z0 + j + 0.5; let bl = NG.out(x, z);
-    if (!bl) for (const q of W) { const dx = q.bx - q.ax, dz = q.bz - q.az, l2 = dx * dx + dz * dz || 1; let t = ((x - q.ax) * dx + (z - q.az) * dz) / l2; t = Math.max(0, Math.min(1, t)); if (Math.hypot(x - q.ax - dx * t, z - q.az - dz * t) < 0.55) { bl = true; break; } }
+    if (!bl && !inDoor(x, z)) for (const q of W) { const dx = q.bx - q.ax, dz = q.bz - q.az, l2 = dx * dx + dz * dz || 1; let t = ((x - q.ax) * dx + (z - q.az) * dz) / l2; t = Math.max(0, Math.min(1, t)); if (Math.hypot(x - q.ax - dx * t, z - q.az - dz * t) < 0.55) { bl = true; break; } }
     if (!bl) for (const q of BL) if (Math.hypot(x - q.x, z - q.z) < q.r + 0.15) { bl = true; break; }
     b[j * w + i] = bl ? 1 : 0; }
   NG.b = b;
@@ -706,7 +713,7 @@ function placeSlot(sl) {
     t.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.material.metalness = 0; o.material.roughness = 0.9; } });
     if (sl.dust) t.traverse(o => { if (o.isMesh) dusty(o, sl.dust, bb.min.y, bb.max.y); });
     if (sl.sy) { t.scale.y *= sl.sy; t.position.y *= sl.sy; }
-    holder.add(t); holder.position.set(sl.x, sl.y || 0, sl.z); holder.rotation.y = sl.ry + (FRONT[sl.key] || 0); sl.holder = holder;
+    holder.add(t); holder.position.set(sl.x, sl.y || 0, sl.z); holder.rotation.y = sl.ry + (FRONT[sl.key] || 0); sl.holder = holder; { const B3 = new THREE.Box3().setFromObject(holder); sl.w = B3.max.x - B3.min.x; sl.d = B3.max.z - B3.min.z; }
     if (/^m_(pino|olivo|arbol|parra)/.test(sl.key)) { const mats = []; t.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); mats.push(o.material); } }); crowns.push({ x: sl.x, z: sl.z, mats, a: 1, r: 3.2 }); } // también se aclaran al acercarte
     if (sl.box) { sl.box.visible = false; sl.parent.add(holder); } else scene.add(holder);
     if (sl.after) sl.after();
@@ -884,7 +891,7 @@ function palm(x, z) { return tree3d(Math.random() < 0.5 ? 'palmera' : 'palmera_n
 // árboles 3D de Albert (TRELLIS): se colocan cuando terminan de cargar
 const TREE3D = { pino: [10.5, 0.45], olivo: [5.2, 0.5], algarrobo: [6.2, 0.5], palmera: [9.5, 0.35], cipres: [9.0, 0.5], adelfa: [2.6, 0.55], carrasco: [8.5, 0.4], arbol: [7.0, 0.45], palmito: [1.8, 0.6], chumbera: [3.6, 0.6], olivo_n: [5.2, 0.5], algarrobo_n: [6.2, 0.5], palmera_n: [9.5, 0.35], adelfa_n: [2.6, 0.55], romero: [1.1, 0.5], pita: [1.6, 0.7], naranjo: [2.7, 0.4], higuera: [3.3, 0.45], arbol_seco: [6.0, 0.3] }; // altura, radio de choque
 const treeSpots = { pino: [], olivo: [], algarrobo: [], palmera: [], cipres: [], adelfa: [], carrasco: [], arbol: [], palmito: [], chumbera: [], olivo_n: [], algarrobo_n: [], palmera_n: [], adelfa_n: [], romero: [], pita: [], naranjo: [], higuera: [], arbol_seco: [] };
-function tree3d(kind, x, z, s = 1) { treeSpots[kind].push({ x, z, s: s * rnd(0.88, 1.12), ry: rnd(0, 6.28) }); blockers.push({ x, z, r: TREE3D[kind][1] * s }); }
+function tree3d(kind, x, z, s = 1) { if (z > 900 && z < 1250 && typeof m3zc === 'function' && Math.abs(z - m3zc(x)) < 5.5) return; /* nunca encima de la carretera */ treeSpots[kind].push({ x, z, s: s * rnd(0.88, 1.12), ry: rnd(0, 6.28) }); blockers.push({ x, z, r: TREE3D[kind][1] * s }); }
 for (let i = 0; i < 46; i++) { const a = Math.random(); let x, z; if (a < 0.33) { x = rnd(-135, -92); z = rnd(-135, 38); } else if (a < 0.66) { x = rnd(92, 135); z = rnd(-135, 38); } else { x = rnd(-135, 135); z = rnd(-135, -92); } tree3d(Math.random() < 0.6 ? 'pino' : 'carrasco', x, z, rnd(0.85, 1.15)); } // monte fuera del pueblo
 function placeTrees3D() {
   for (const kind in treeSpots) {
@@ -2572,7 +2579,9 @@ function update(dt) {
   for (const b of buildings) {
     const tall = b.h > 7, target = ROOF.on ? 0 : (b === inB) ? 1 : hits.has(b) ? (tall ? 1 : 0.75) : 0;
     b.cut += (target - b.cut) * Math.min(1, dt * 10);
-    b.roof.visible = b.cut < 0.2; b.walls.scale.y = 1 - b.cut * (tall ? 1 - 2.2 / b.h : 0.72); // los edificios altos se recortan a 2,2 m para no tapar al jugador for (const l of b.lintels) l.visible = b.cut < 0.2; // el dintel no queda flotando en el hueco
+    b.roof.visible = b.cut < 0.2; b.walls.scale.y = 1 - b.cut * (tall ? 1 - 2.2 / b.h : 0.72); /* los edificios altos se recortan a 2,2 m para no tapar al jugador */ for (const l of b.lintels || []) l.visible = b.cut < 0.2; /* el dintel no queda flotando */
+    if (tall && b.cut < 0.01 && b.top) { for (const o of b.top) o.visible = true; b.top = null; }
+    if (tall && b.cut >= 0.01) { if (!b.top) b.top = scene.children.filter(o => o !== b.roof && o.position.y > b.h * 0.75 && o.position.x > b.x0 - 2.5 && o.position.x < b.x1 + 2.5 && o.position.z > b.z0 - 2.5 && o.position.z < b.z1 + 2.5); for (const o of b.top) o.visible = b.cut < 0.2; } // lo de la azotea (helipuerto, aires, helicóptero) se esconde con el tejado en el hueco
   }
   const nm = inB ? inB.name : '';
   if (nm !== whereName) { whereName = nm; const w = $('where'); w.textContent = nm; w.style.opacity = nm ? 1 : 0; }
@@ -3012,7 +3021,7 @@ function m3Build() {
   // guardarraíl a lo largo del lado del mar (con huecos en el mirador y el camping)
   for (let x = -150; x < 150; x += 4) { if ((x > -52 && x < -32) || (x > -26 && x < 42) || (x > M3RIDGE[0] - 2 && x < M3RIDGE[1] + 2) || (x > M3BAR[0] - 2 && x < M3BAR[1] + 2)) continue;
     const z = m3zc(x + 2) + 4.2, ry = -Math.atan2(m3zc(x + 4) - m3zc(x), 4), x0 = x;
-    propSlots.push({ key: 'm_guardarrail', x: x + 2, z, h: 0.85, ry, fb: () => { const r = new THREE.Mesh(new THREE.BoxGeometry(4, 0.3, 0.06), M(0xa8acae)); add(r, x0 + 2, 0.6, z, ry); const p = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, 0.1), M(0x7a7e80)); add(p, x0, 0.35, m3zc(x0) + 4.2); } }); }
+    propSlots.push({ key: 'm_guardarrail', x: x + 2, z, h: 0.98, ry, fb: () => { const r = new THREE.Mesh(new THREE.BoxGeometry(4, 0.3, 0.06), M(0xa8acae)); add(r, x0 + 2, 0.6, z, ry); const p = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, 0.1), M(0x7a7e80)); add(p, x0, 0.35, m3zc(x0) + 4.2); } }); }
 }
 
 // zombis del mapa 3: corredores en la carretera, campistas en el camping, una horda dormida en el túnel
@@ -3947,7 +3956,7 @@ function initProps2() { // modelos 3D sueltos que llegaron después (radio, cuad
   P('m_manguera', -70.6, -21, 0.8, Math.PI / 2, 0.35); P('m_aperos', -80.3, -21, 1.3, -Math.PI / 2, 0.45, 'Soporte de herramientas');
   P('m_gallinero', -70, 1.2, 1.5, Math.PI / 2, 0.8, 'Gallinero'); P('m_invernadero', -66, -5, 2.4, Math.PI / 2, 1.3, 'Invernadero');
   P('m_espantapajaros', -68, 10, 1.9, 0.4, 0.3); P('m_arado', -56, 12, 0.9, 1.1, 0.5); P('m_molino', -62, 16, 7, 0.5, 0.6);
-  P('m_bomba_agua', -74.8, -10, 1.3, Math.PI, 0.3); P('m_aljibe', -82, -3.5, 1.4, 0, 0.8); P('m_bidon_lluvia', -70.7, -18.8, 1.0, Math.PI / 2, 0.4); P('m_abrevadero', -66, -12, 0.55, 0.2, 0.6);
+  P('m_bomba_agua', -74.8, -10, 1.3, Math.PI, 0.3); P('m_aljibe', -82, -3.5, 1.4, 0, 0.8); P('m_bidon_lluvia', -70.7, -18.8, 1.0, Math.PI / 2, 0.4); P('m_abrevadero', -64.2, -12, 0.55, Math.PI / 2, 0.6);
   for (const [x, z, n] of [[-74.8, -10, 'Bomba de agua'], [-82, -3.5, 'Aljibe'], [-66, -12, 'Abrevadero']]) searchables.push({ x, z, w: 1.4, d: 1.4, ry: 0, kind: n, mesh: null, done: false, secret: { n, need: () => true, again: () => true, open() { this.reuse(); return ''; },
     reuse() { const key = 'agua' + x + z, now = world.day * 24 + world.hour; if (FLAGS[key] && now - FLAGS[key] < 3) return info('Ya has sacado agua de aquí hace poco'); FLAGS[key] = now; give([['agua_sucia', 2]]); info('Llenas 2 botellas de agua sin tratar'); } } });
   // pack P1: huerto con cosecha cada 2 días (tomateras, pimientos, lechugas, calabacera, naranjos e higuera)
@@ -4024,7 +4033,7 @@ function initProps2() { // modelos 3D sueltos que llegaron después (radio, cuad
   // lotes M6 y M7: supermercado y taller
   for (const [k, x, z, hh, ry, r] of [['m_arcon', 65.2, 15, 0.9, Math.PI / 2, 0.5], ['m_arcon', 65.2, 17.6, 0.9, Math.PI / 2, 0.5], ['m_carrito', 72.6, 5.3, 1.0, 0.2, 0.4], ['m_carrito', 73.5, 5.5, 1.0, 0.5, 0.4],
       ['m_cestas', 67.6, 5.0, 0.55, 0, 0.3], ['m_burro_ropa', 80.5, 18.9, 1.5, Math.PI, 0.5],
-      ['m_carro_herramientas', 63.3, -33.1, 1.0, 0, 0.45], ['m_neumaticos', 62.6, -22.2, 0.9, 0.4, 0.5], ['m_gato', 68, -28.5, 0.45, 0.7, 0.4], ['m_compresor', 71, -33, 0.9, 0, 0.45],
+      ['m_carro_herramientas', 63.3, -33.1, 1.0, 0, 0.45], ['m_neumaticos', 64.9, -22.6, 0.9, 0.4, 0.5], ['m_gato', 68, -28.5, 0.45, 0.7, 0.4], ['m_compresor', 71, -33, 0.9, 0, 0.45],
       ['m_estanteria_taller', 60.75, -28, 1.9, Math.PI / 2, 0.45], ['m_motor', 66, -26.5, 0.85, 0.3, 0.5]]) { propSlots.push({ key: k, x, z, h: hh, ry }); blockers.push({ x, z, r }); }
   searchables.push({ x: 65.2, z: 16.3, w: 0.8, d: 3.2, ry: 0, kind: 'Arcón congelador', mesh: null, done: false }, { x: 63.3, z: -33.1, w: 0.7, d: 0.7, ry: 0, kind: 'Carro de herramientas', mesh: null, done: false });
   if (placed) placeProps(n0);
