@@ -1,0 +1,8 @@
+{
+  "appId": "com.fibla.undeadcoast",
+  "appName": "Undead Coast",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#0b0b0b"
+  }
+}
