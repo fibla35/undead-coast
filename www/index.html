@@ -3021,6 +3021,7 @@ function m3Build() {
   // guardarraíl a lo largo del lado del mar (con huecos en el mirador y el camping)
   for (let x = -150; x < 150; x += 4) { if ((x > -52 && x < -32) || (x > -26 && x < 42) || (x > M3RIDGE[0] - 2 && x < M3RIDGE[1] + 2) || (x > M3BAR[0] - 2 && x < M3BAR[1] + 2)) continue;
     const z = m3zc(x + 2) + 4.2, ry = -Math.atan2(m3zc(x + 4) - m3zc(x), 4), x0 = x;
+    addWallSeg(x, m3zc(x) + 4.2, x + 4, m3zc(x + 4) + 4.2); // el guardarraíl no se puede saltar: al borde del acantilado se va por el mirador o el camping
     propSlots.push({ key: 'm_guardarrail', x: x + 2, z, h: 0.98, ry, fb: () => { const r = new THREE.Mesh(new THREE.BoxGeometry(4, 0.3, 0.06), M(0xa8acae)); add(r, x0 + 2, 0.6, z, ry); const p = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, 0.1), M(0x7a7e80)); add(p, x0, 0.35, m3zc(x0) + 4.2); } }); }
 }
 
@@ -3735,7 +3736,7 @@ const FB6 = {
   nido: sl => { const n = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.2, 6, 12), m5Mat(0x8a7450)); n.rotation.x = Math.PI / 2; n.position.y = 0.2; const eggs = [0, 1, 2].map(k => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), m5Mat(0xd8d0b8)); e.position.set(-0.12 + k * 0.12, 0.18, 0.02 * k); e.scale.y = 1.3; return e; }); m5G({ ...sl, h0: 0.45 }, n, ...eggs); },
   ancla: sl => { const a = m5Mat(0x5a3a22); m5G({ ...sl, h0: sl.h }, BX(0.18, 0.18, 2.4, a, 0, 0.1), BX(1.6, 0.18, 0.18, a, 0, 0.1, -1.1), BX(0.5, 0.18, 0.3, a, -0.8, 0.1, -0.8), BX(0.5, 0.18, 0.3, a, 0.8, 0.1, -0.8)); },
 };
-function m6Fence(pts, h = 1.0) { const wood = m5Mat(0x7a6448, 't_madera_sal'); for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az);
+function m6Fence(pts, h = 1.0) { const wood = m5Mat(0x7a6448, 't_madera_sal'); for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az); addWallSeg(ax, az, bx, bz);
   for (let t = 0; t < L; t += 2.2) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, h, 0.12), wood); p.position.set(ax + (bx - ax) * t / L, h / 2, az + (bz - az) * t / L); p.castShadow = true; scene.add(p); }
   for (const y of [h * 0.55, h * 0.95]) { const r = new THREE.Mesh(new THREE.BoxGeometry(L, 0.07, 0.07), wood); r.position.set((ax + bx) / 2, y, (az + bz) / 2); r.rotation.y = -Math.atan2(bz - az, bx - ax); scene.add(r); } } }
 function cliffEdge(pts, depth = 6) { const m = new THREE.MeshStandardMaterial({ map: tex('t_roca_algas', 3, 1), roughness: 0.95 }); for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az);
