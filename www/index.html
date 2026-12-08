@@ -890,6 +890,8 @@ function olive(x, z) { return tree3d(Math.random() < 0.5 ? 'olivo' : 'olivo_n', 
 function carob(x, z) { const r = Math.random(); return tree3d(r < 0.3 ? 'arbol' : r < 0.65 ? 'algarrobo' : 'algarrobo_n', x, z, rnd(0.9, 1.15)); }
 function bush(x, z, c = 0xd2417e) {
   if (c === 0xd2417e) return tree3d(Math.random() < 0.5 ? 'adelfa' : 'adelfa_n', x, z, rnd(0.8, 1.1)); // adelfa en flor: modelo 3D
+  if (c === 0xe8e4dc) return tree3d('adelfa_n', x, z, rnd(0.8, 1.0));
+  return tree3d(['romero', 'romero', 'palmito', 'adelfa'][Math.floor(Math.random() * 4)], x, z, rnd(0.8, 1.1)); // matorral con modelo 3D (antes eran bolas verdes)
   const g = new THREE.Group();
   for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 1), M(i % 2 ? 0x3f6a32 : c)); b.position.set(rnd(-0.5, 0.5), 0.55, rnd(-0.5, 0.5)); g.add(b); }
   blockers.push({ x, z, r: 0.6 }); return add(g, x, 0, z);
@@ -1742,7 +1744,7 @@ addEventListener('keyup', e => keys[e.code] = false);
 addEventListener('wheel', e => { zoom = Math.max(0.6, Math.min(1.8, zoom * (e.deltaY > 0 ? 0.9 : 1.1))); }, { passive: true });
 const joy = { id: null, x: 0, y: 0, cx: 0, cy: 0 };
 const jEl = $('joy'), jb = $('jbase'), jk = $('jknob');
-jEl.addEventListener('pointerdown', e => { joy.id = e.pointerId; joy.cx = e.clientX; joy.cy = e.clientY; jb.style.display = 'block'; jb.style.left = (e.clientX - 65) + 'px'; jb.style.top = (e.clientY - 65) + 'px'; jEl.setPointerCapture(e.pointerId); });
+jEl.addEventListener('pointerdown', e => { joy.id = e.pointerId; joy.cx = e.clientX; joy.cy = e.clientY; jb.style.display = 'block'; jb.style.left = (e.clientX - 65) + 'px'; jb.style.top = (e.clientY - 65) + 'px'; (() => { try { jEl.setPointerCapture(e.pointerId); } catch (e) {} })(); });
 jEl.addEventListener('pointermove', e => {
   if (e.pointerId !== joy.id) return; let dx = e.clientX - joy.cx, dy = e.clientY - joy.cy; const d = Math.hypot(dx, dy), m = 55;
   if (d > m) { dx = dx / d * m; dy = dy / d * m; } joy.x = dx / m; joy.y = dy / m; jk.style.transform = `translate(${dx}px,${dy}px)`;
@@ -1752,7 +1754,7 @@ jEl.addEventListener('pointerup', jEnd); jEl.addEventListener('pointercancel', j
 let runHeld = false;
 $('bRun').addEventListener('pointerdown', () => { runHeld = !runHeld; $('bRun').classList.toggle('on', runHeld); });
 { const b = $('bAtk'); let st = null;
-  b.addEventListener('pointerdown', e => { if (!aimOK()) return attack(); aimGeo(); st = { x: e.clientX, y: e.clientY }; AIM.on = true; AIM.active = false; AIM.s = 0; b.setPointerCapture(e.pointerId); });
+  b.addEventListener('pointerdown', e => { if (!aimOK()) return attack(); aimGeo(); st = { x: e.clientX, y: e.clientY }; AIM.on = true; AIM.active = false; AIM.s = 0; (() => { try { b.setPointerCapture(e.pointerId); } catch (e) {} })(); });
   b.addEventListener('pointermove', e => { if (!AIM.on || !st) return; let dx = e.clientX - st.x, dy = e.clientY - st.y; if (Math.hypot(dx, dy) < 18) return;
     if (player.weapon === 'tirachinas') { dx = -dx; dy = -dy; } // el tirachinas se tensa hacia atrás
     const cy = Math.cos(camYaw), sy = Math.sin(camYaw), wx = dx * cy + dy * sy, wz = -dx * sy + dy * cy, nd = Math.atan2(wx, wz);
@@ -2610,7 +2612,7 @@ $('bQuit').addEventListener('click', askQuit);
   const upd = e => { const d = MG.drag; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; d.len = Math.hypot(dx, dy);
     ln.setAttribute('x1', d.x); ln.setAttribute('y1', d.y); ln.setAttribute('x2', e.clientX); ln.setAttribute('y2', e.clientY); ci.setAttribute('cx', d.x); ci.setAttribute('cy', d.y);
     if (d.len > 8) { const cy = Math.cos(camYaw), sy = Math.sin(camYaw), wx = dx * cy + dy * sy, wz = -dx * sy + dy * cy, L = Math.hypot(wx, wz); MG.aim = [-wx / L, -wz / L]; } }; // se apunta al lado contrario de donde tiras
-  pad.addEventListener('pointerdown', e => { MG.drag = { x: e.clientX, y: e.clientY, len: 0 }; pad.setPointerCapture(e.pointerId); upd(e); });
+  pad.addEventListener('pointerdown', e => { MG.drag = { x: e.clientX, y: e.clientY, len: 0 }; (() => { try { pad.setPointerCapture(e.pointerId); } catch (e) {} })(); upd(e); });
   pad.addEventListener('pointermove', upd);
   const end = () => { MG.drag = null; ln.setAttribute('x2', ln.getAttribute('x1')); ln.setAttribute('y2', ln.getAttribute('y1')); ci.setAttribute('cx', -50); };
   pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end); } addEventListener('keydown', e => { if (e.key === 'Escape') { if (modalOpen) return; askQuit(); } });
