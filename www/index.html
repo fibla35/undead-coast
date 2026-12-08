@@ -1893,15 +1893,16 @@ const invCap = () => { const w = player.obj && player.obj.userData.wear && playe
 const STACK = { atun: 3, sardinas: 3, fabada: 3, garbanzos: 3, galletas: 3, chocolate: 3, patatas: 2, pan: 2, manzana: 3, naranja: 3, fuet: 2, queso: 2,
   agua: 1, garrafa: 1, refresco: 2, zumo: 1, leche: 1, venda: 5, gasas: 5, tomate: 3, cebolla: 3, patata: 4, arroz: 2, macarrones: 2, conserva: 2, miel: 2, cerveza: 3, lata_vacia: 6, clavos: 20, cuerda: 2, guiso: 2, pasta: 2, filete: 2, dorada: 2, agua_sucia: 2, yodo: 2, alcohol: 2, analgesicos: 4, balas: 30, cartuchos: 12, virotes: 12, bengala: 3, tablas: 4 };
 const isWorn = k => { const w = player.obj && player.obj.userData.wear; return !!w && Object.values(w).some(x => x.k === k); };
-const slotsOf = k => ITEMS[k] && ITEMS[k][1] === 'key' ? 0 : Math.ceil(Math.max(0, inv[k] - (isWorn(k) ? 1 : 0)) / (STACK[k] || 1)); // lo que llevas puesto no ocupa hueco
+const slotsOf = k => ITEMS[k] && (ITEMS[k][1] === 'key' || (typeof isPart === 'function' && FLAGS.proj && isPart(k))) ? 0 : Math.ceil(Math.max(0, inv[k] - (isWorn(k) ? 1 : 0)) / (STACK[k] || 1)); // lo que llevas puesto no ocupa hueco
 // la mochila militar tiene un bolsillo de botiquín aparte: vendas, gasas, desinfectante y pastillas no gastan huecos (hasta 12)
 const MEDS = ['venda', 'gasas', 'yodo', 'alcohol', 'analgesicos'];
 const medPouch = () => { const w = player.obj && player.obj.userData.wear && player.obj.userData.wear.espalda; return w && w.k === 'mochila_militar' ? 12 : 0; };
 const invUsed = () => { let free = medPouch(), used = 0;
   for (const k of Object.keys(inv)) { if (MEDS.includes(k) && free > 0) { const n = Math.min(free, inv[k]); free -= n; used += Math.ceil((inv[k] - n) / (STACK[k] || 1)); } else used += slotsOf(k); }
   return used; };
-function addItem(k, n = 1) { let got = 0; // mete lo que quepa; devuelve cuántos han entrado
+function addItem(k, n = 1) { let got = 0; const had = (inv[k] || 0) > 0; // mete lo que quepa; devuelve cuántos han entrado
   for (; got < n; got++) { inv[k] = (inv[k] || 0) + 1; if (invUsed() > invCap()) { inv[k]--; if (!inv[k]) delete inv[k]; break; } }
+  if (got && !had && FLAGS.proj && typeof partNote === 'function') partNote(k);
   return got; }
 const wornDef = () => Object.values(player.obj.userData.wear || {}).reduce((a, w) => a + ACC[w.k][4], 0);
 function distToBox(sx, p) { // distancia del jugador al rectángulo del mueble o coche (girado si hace falta)
@@ -2047,7 +2048,7 @@ function useItem(k) {
   if (type === 'heal') { if (player.hp > 99 && !player.bleed) return info('No estás herido'); player.hp = Math.min(100, player.hp + v * (PK.has('medico') ? 1.5 : 1)); player.bleed = false; if (k === 'yodo' || k === 'alcohol') player.infect = 0; }
   inv[k]--; if (!inv[k]) delete inv[k]; info(name + (type === 'heal' ? ' · +' + v + ' salud' : '')); drawInv();
 }
-function drawInv() {
+function drawInv() { if (FLAGS.libPin) try { drawMissions(); } catch (e) {}
   const el = $('inv'); el.innerHTML = ''; $('bBag').firstElementChild.textContent = invUsed() + '/' + invCap();
   Object.keys(inv).forEach((k, i) => { const b = document.createElement('button'); b.style.backgroundImage = `url(${IC('it_' + k)})`; b.setAttribute('aria-label', ITEMS[k][0]); b.title = ITEMS[k][0];
     b.innerHTML = `<span>${inv[k]}</span>` + (WDUR[k] ? `<em style="position:absolute;left:4px;right:4px;bottom:3px;height:3px;border-radius:2px;background:#0008"><i style="display:block;height:100%;width:${(wdur[k] ?? WDUR[k]) / WDUR[k] * 100}%;background:#9bd06a"></i></em>` : ''); if (player.weapon === k || Object.values(player.obj?.userData.wear || {}).some(w => w.k === k)) b.style.borderColor = '#e0782f', b.style.boxShadow = '0 0 10px #e0782f'; b.addEventListener('pointerdown', e => { e.stopPropagation(); useItem(k); }); el.appendChild(b); });
@@ -2662,24 +2663,34 @@ const PROJ = {
     parts: [['bombilla', 'El cajón del farero, en su casa'], ['fusible', 'El cuadro eléctrico de la segunda planta del faro'], ['bateria', 'Cualquier batería: el taller, un panel solar, la caja de la orquesta…']] } };
 function zoneName(z) { return z < 200 ? 'Cala Morena' : z < 900 ? 'El Mistral' : z < 1250 ? 'La carretera' : z < 1550 ? 'La Masía' : z < 1880 ? 'Puerto Alto' : z < 1960 ? 'Sótano del hospital' : 'El Faro'; }
 function libAdd(key, e) { const L = FLAGS.lib = FLAGS.lib || {}; const nw = !L[key]; L[key] = { ...(L[key] || {}), ...e }; if (nw) setTimeout(() => info('📓 Apuntado en la libreta'), 2900); }
-function projSeen(id) { const L = FLAGS.proj = FLAGS.proj || {}; if (!L[id]) { L[id] = 1; setTimeout(() => info('📓 Apuntado en la libreta: ' + PROJ[id].t), 2900); } }
+function projSeen(id) { const L = FLAGS.proj = FLAGS.proj || {}; if (!L[id]) { L[id] = 1; if (!FLAGS.libPin) FLAGS.libPin = 'p_' + id; setTimeout(() => { info('📓 Apuntado en la libreta: ' + PROJ[id].t); drawMissions(); }, 2900); } }
 function pend(o) { const h = o.hint ? o.hint() : 'Aún no puedes hacer nada aquí'; info(h);
   if (o.n === 'Chopper sin arrancar') projSeen('moto'); else libAdd(o.n + '@' + Math.round(o.x || 0) + ',' + Math.round(o.z || 0), { n: o.n, h, zona: zoneName(o.z || player.pos.z) }); return ''; }
 function pendDone(o) { const L = FLAGS.lib; if (!L) return; const k = o.n + '@' + Math.round(o.x || 0) + ',' + Math.round(o.z || 0); if (L[k] && !L[k].ok) L[k].ok = 1; }
-function openLibreta() {
-  let h = '';
-  const pj = Object.keys(FLAGS.proj || {}).filter(id => PROJ[id]);
-  for (const id of pj) { const P = PROJ[id], done = P.done();
-    h += `<div style="margin:8px 0"><b style="color:#e0b33a">${done ? '✔ ' : ''}${P.t}</b> <small>· ${P.where}</small>`;
-    if (!done) h += '<div style="margin:4px 0 0 10px">' + P.parts.map(([k, w]) => has(k) ? `✔ <s>${ITEMS[k][0]}</s> <small>(la llevas)</small>` : `◻ <b>${ITEMS[k][0]}</b>${P.tip() ? ` <small>— ${w}</small>` : ''}`).join('<br>') + '</div>';
-    h += '</div>'; }
-  const L = FLAGS.lib || {}, open = Object.values(L).filter(e => !e.ok), shut = Object.values(L).filter(e => e.ok);
-  if (open.length) { h += '<div style="margin-top:10px;color:#e0b33a"><b>Cosas cerradas o a medias</b></div>';
-    const byZ = {}; for (const e of open) (byZ[e.zona] = byZ[e.zona] || []).push(e);
-    for (const z in byZ) h += `<div style="margin:6px 0 2px"><small style="opacity:.7">${z}</small></div>` + byZ[z].map(e => `◻ <b>${e.n}</b>: <small>${e.h}</small>`).join('<br>'); }
-  if (shut.length) h += `<div style="margin-top:10px;opacity:.6"><small>Resueltas: ${shut.length}</small></div>`;
-  if (!h) h = '<i>Aún no has apuntado nada. Cuando encuentres algo cerrado, roto o a medias, lo apuntarás aquí con lo que falta.</i>';
-  showModal({ title: '📓 Libreta', paper: undefined, text: `<div style="max-height:62vh;overflow:auto;text-align:left">${h}</div>` }); }
+let LIB_OPEN = null;
+function projCount(id) { const P = PROJ[id]; return [P.parts.filter(([k]) => has(k)).length, P.parts.length]; }
+function projActive() { return Object.keys(FLAGS.proj || {}).filter(id => PROJ[id] && !PROJ[id].done()); }
+function libRows() { const rows = [];
+  for (const id of Object.keys(FLAGS.proj || {}).filter(id => PROJ[id])) { const P = PROJ[id], done = P.done(), [a, n] = projCount(id);
+    rows.push({ k: 'p_' + id, done, prio: done ? 9 : a === n ? 0 : 1 - a / n, t: P.t, right: done ? 'hecho' : a === n ? '¡completo!' : `${a}/${n}`, ready: !done && a === n,
+      body: () => done ? `<small>${P.where}</small>` : (a === n ? `<b style="color:#8fd16a">Lo tienes todo: ve a ${P.where.toLowerCase()}.</b><br>` : `<small>${P.where}</small><br>`) + P.parts.map(([k, w]) => has(k) ? `✔ <s>${ITEMS[k][0]}</s>` : `◻ <b>${ITEMS[k][0]}</b> <small>— ${P.tip() ? w : '¿?'}</small>`).join('<br>') }); }
+  for (const [key, e] of Object.entries(FLAGS.lib || {})) rows.push({ k: 'l_' + key, done: !!e.ok, prio: e.ok ? 9 : 2, t: e.n, right: e.ok ? 'hecho' : 'cerrada', body: () => `<small>${e.zona}</small><br>${e.h}` });
+  return rows.sort((a, b) => a.prio - b.prio); }
+function libHTML() { const rows = libRows(); if (!rows.length) return '<i>Aún no has apuntado nada. Cuando encuentres algo cerrado, roto o a medias, se apuntará aquí con lo que falta.</i>';
+  let h = '', doneHdr = false;
+  for (const r of rows) { if (r.done && !doneHdr) { doneHdr = true; h += '<div style="margin:10px 0 4px;opacity:.6"><small>Hechas</small></div>'; }
+    const op = LIB_OPEN === r.k, pin = FLAGS.libPin === r.k;
+    h += `<div style="border-bottom:1px solid #e0b33a33;padding:7px 2px;${r.done ? 'opacity:.5' : ''}">
+      <div onclick="libToggle('${r.k.replace(/'/g, "\\'")}')" style="display:flex;gap:8px;align-items:center;cursor:pointer"><span>${op ? '▾' : '▸'}</span><b style="flex:1;${r.done ? 'text-decoration:line-through' : ''};color:${r.ready ? '#8fd16a' : '#f1e6cc'}">${r.t}</b><span style="color:${r.ready ? '#8fd16a' : '#e0b33a'}">${r.right}</span></div>
+      ${op ? `<div style="margin:6px 0 2px 20px">${r.body()}${r.done ? '' : `<div style="margin-top:6px"><button onclick="libPin('${r.k.replace(/'/g, "\\'")}')" style="padding:3px 10px;font-size:13px" class="${pin ? '' : 'alt'}">${pin ? '📌 Fijada' : '📌 Fijar en pantalla'}</button></div>`}</div>` : ''}</div>`; }
+  return h; }
+window.libToggle = k => { LIB_OPEN = LIB_OPEN === k ? null : k; const b = document.getElementById('libBody'); if (b) b.innerHTML = libHTML(); };
+window.libPin = k => { FLAGS.libPin = FLAGS.libPin === k ? null : k; const b = document.getElementById('libBody'); if (b) b.innerHTML = libHTML(); drawMissions(); };
+function pinText() { const k = FLAGS.libPin; if (!k) return ''; const r = libRows().find(q => q.k === k); if (!r || r.done) { FLAGS.libPin = null; return ''; } return ` · 📌 ${r.t.replace(/^Arrancar la /, '').replace(/^Encender la /, '')} ${r.right}`; }
+function openLibreta() { LIB_OPEN = null; showModal({ title: '📓 Libreta', text: `<div id="libBody" style="max-height:64vh;overflow:auto;text-align:left;min-width:min(78vw,460px)">${libHTML()}</div>` }); }
+// piezas de una tarea: al cogerlas no ocupan hueco en la mochila y avisan de para qué sirven
+function isPart(k) { return projActive().some(id => PROJ[id].parts.some(([q]) => q === k)); }
+function partNote(k) { for (const id of projActive()) { const P = PROJ[id]; if (!P.parts.some(([q]) => q === k)) continue; const [a, n] = projCount(id); setTimeout(() => info(`📓 ¡${ITEMS[k][0]}! Sirve para ${P.t.toLowerCase()}: ${a}/${n}`), 2700); if (!FLAGS.libPin) FLAGS.libPin = 'p_' + id; drawMissions(); } }
 
 const KEYDESC = { llave_bodega: 'abre una puerta vieja con candado', llave_archivo: 'abren el archivo del ayuntamiento', llave_pinar: 'abre el armario de la caseta del guarda forestal',
   llave_barca: 'arranca la barca a motor del puerto', tarjeta_bodega: 'abre la escotilla de la bodega del Mistral', fusible: 'sirve para devolver la luz a una cámara sin corriente', cortacadenas: 'corta cadenas y candados', plano: 'marca las tapas de alcantarilla que se pueden usar',
@@ -4591,7 +4602,7 @@ function dropBag(x, z, k) { // la mochila del zombi cae al suelo y se puede regi
   info('Al zombi se le ha caído una mochila: regístrala');
 }
 function drawMissions() {
-  const done = MIS.list.filter(m => m.c >= m.n).length; $('misb').textContent = `Nivel ${LV.lvl} · Encargos ${done}/${MIS.list.length || 3}${HORDE.active ? ' · ¡HORDA!' : world.day >= HORDE.next - 2 && world.day < HORDE.next ? ' · horda en ' + (HORDE.next - world.day) + ' d' : ''}`;
+  const done = MIS.list.filter(m => m.c >= m.n).length; $('misb').textContent = `Nivel ${LV.lvl} · Encargos ${done}/${MIS.list.length || 3}${HORDE.active ? ' · ¡HORDA!' : world.day >= HORDE.next - 2 && world.day < HORDE.next ? ' · horda en ' + (HORDE.next - world.day) + ' d' : ''}${typeof pinText === 'function' ? pinText() : ''}`;
   $('mis').innerHTML = '<h4>Encargos de Bruno · día ' + MIS.day + '</h4>' + MIS.list.map(m => `<div class="${m.c >= m.n ? 'ok' : ''}"><span>${m.t}</span><b>${Math.min(m.c, m.n)}/${m.n}</b></div>`).join('') +
     `<p>Nivel ${LV.lvl} (${LV.xp}/${xpNext()} exp.) · Secretos ${secretCount()}/12 · Notas ${NOTES_GOT.size}/10 · Recuerdos ${COLL_GOT.size}/16${ocultoCount() ? ' · Escondites ' + ocultoCount() + '/' + OCULTOS.length : ''}${DOG.on ? ' · perro contigo' : ''}${FLAGS.colOn ? ' · Tizón ' + (FLAGS.colStay ? 'esperando' : 'contigo') : ''}${WX.k !== 'despejado' ? ' · ' + WX.k : ''}</p><p>Próxima horda: noche del día ${HORDE.next}</p>`;
 }
