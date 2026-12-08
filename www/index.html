@@ -97,6 +97,12 @@ canvas{display:block}
 #modal .paper{background:#efe3c4;color:#2b2218;border-radius:4px;padding:12px 14px;font:italic 500 16px Georgia,serif;line-height:1.45;box-shadow:inset 0 0 30px #b9a27a}
 #modal .bb{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#modal button{font:500 15px Oswald,sans-serif;color:#1c1712;background:#e0b33a;border:0;border-radius:8px;padding:7px 12px;cursor:pointer}#modal button.alt{background:#8a7d68}
 #modal small{opacity:.75}
+@media (max-height:560px){ /* móvil en horizontal: la imagen a la izquierda y el texto a la derecha, todo visible sin desplazar */
+#modal .card:has(> img){display:grid;grid-template-columns:minmax(0,46%) minmax(0,1fr);column-gap:14px;align-items:start;max-width:min(96vw,980px);max-height:94vh;overflow:hidden}
+#modal .card:has(> img) > img{grid-column:1;grid-row:1 / span 20;height:calc(94vh - 28px);width:100%;object-fit:cover;margin:0}
+#modal .card:has(> img) > :not(img){grid-column:2}
+#modal .card:has(> img) > div:not(.bb){max-height:calc(94vh - 120px);overflow:auto}
+#modal .card{max-height:94vh}}
 #loot img.gold{filter:drop-shadow(0 0 10px #ffd24a) drop-shadow(0 0 4px #fff3b0)}
 #mis{position:fixed;left:80px;top:150px;z-index:6;width:230px;background:#0b0907cc;border:1px solid #e0b33a55;border-radius:10px;padding:8px 10px;font:500 12px Oswald,sans-serif;color:#f1e6cc;display:none;pointer-events:none;line-height:1.35}
 #mis h4{margin:0 0 4px;font:600 13px Oswald,sans-serif;color:#e0b33a}#mis div{display:flex;justify-content:space-between;gap:6px}#mis div.ok{color:#9bd06a;text-decoration:line-through}#mis p{margin:4px 0 0;opacity:.8;font-size:11px}
@@ -1206,6 +1212,7 @@ function chalet(name, x0, z0, wall, col) {
   const fx0 = x0 - 2.5, fx1 = x1 + 2, fz0 = z0 - 2, fz1 = z1 + 7;
   fence(fx0, fz0, fx1, fz0, 0xe8e4dc); fence(fx1, fz0, fx1, fz1, 0xe8e4dc); fence(fx0, fz1, fx1, fz1, 0xe8e4dc); fence(fx0, fz0, fx0, (fz0 + fz1) / 2 - 1.5, 0xe8e4dc); fence(fx0, (fz0 + fz1) / 2 + 1.5, fx0, fz1, 0xe8e4dc);
   bush(fx1 - 1, fz0 + 1.2); palm(fx1 - 1.5, fz1 - 1.5);
+  for (let z = z0 + 3.6; z < z1 + 3.5; z += 1.65) prop3d('m_seto', fx1 - 0.6, z, 1.2, Math.PI / 2, 0.45);   // seto de jardín junto a la valla
   // terraza y jardín (lote M10): escalera de la piscina, tumbona de lona, mesa, balancín, limonero y carro de la manguera
   prop3d('m_escalera_piscina', px + 1.2, pz + 0.35, 1.0, 0, 0.01); prop3d('m_silla_playa', x0 + 0.9, pz + 1.8, 0.9, Math.PI / 2, 0.4);
   prop3d('m_mesa_terraza', x0 + 1.3, z1 + 1.2, 0.75, 0, 0.45); prop3d('m_balancin', x0 + 5, z0 - 1.05, 1.6, Math.PI, 0.7);
@@ -1315,7 +1322,7 @@ function shipCrane(x, z, ry) { const g = new THREE.Group(), yel = M(0xc9a12a);
   propSlots.push({ key: 'm_bote_abierto', x: 5.4, z: 277.5, h: 1.2, ry: Math.PI / 2 }); blockers.push({ x: 5.4, z: 276.3, r: 0.8 }, { x: 5.4, z: 278.7, r: 0.8 });
   propSlots.push({ key: 'm_barca_motor', x: SHIP.x1 + 2.2, z: 302, h: 1.1, ry: 0.2, y: -5.9, noBlock: true });
 }
-const LOAD_KEYS = ['m_guardarrail', 'm_reja_calabozo', 'm_camaras_morgue', 'm_yate', 'm_grua_puerto', 'm_furgon_blindado', 'v_helicoptero', 'm_semaforo', 'm_surtidor', 'm_mesa_conservera', 'v_autobus', 'm_marquesina', 'm_expendedora', 'm_quiosco', 'm_puesto_mercado', 'm_pila_bendita', 'm_escalera_incendios', 'm_aire', 'm_estacas', 'm_olivo_milenario', 'm_linterna_faro', 'm_bloque_espigon', 'm_pecio', 'm_cofre', 'm_torre_vigia', 'm_nido_gaviotas', 'm_ancla', 'a_gaviota', 'm_colmena', 'm_tinaja', 'm_prensa_aceite', 'm_molino_almazara', 'm_parra', 'm_mesa_piedra', 'm_hogar_lena', 'm_barricas', 'm_carro_madera', 'm_banco_rustico', 'm_portal_pilares', 'm_camilla', 'm_panel_palancas', 'm_ventilador_seta', 'm_caravana', 'm_caravana_azul', 'm_recepcion_camping', 'm_fregaderos_camping', 'm_deposito_agua', 'm_mesa_camping', 'm_horno_pan', 'm_lavadero', 'm_campanario_ermita', 'm_puente_roto', 'v_pickup_toro', 'm_remolque_volcado', 'm_senal_rocas', 'm_puerta_bunker', 'm_bidones_militares', 't_arbol_seco', 'n_perro_pastor', 'n_perro_calle', 'n_oveja', 'n_vaca', 'n_cerdo', 'n_gallina', 'n_cabra', 'n_burro', 'n_gallo', 'n_pato', 'n_conejo', 'n_gato', 'm_prismaticos', 'm_conos', 'm_caseta_control', 'm_barricada_pales', 'm_ametralladora', 'm_sirena', 'm_caja_municion', 'm_foco', 'm_bidon_rojo', 'p_tomatera', 'p_naranjo', 'p_pimientos', 'p_lechugas', 'p_calabaza', 'p_higuera', 't_olivo_n', 't_algarrobo_n', 't_palmera_n', 't_adelfa_n', 't_romero', 't_pita', 'm_silla_playa', 'm_escalera_piscina', 'm_balancin', 'm_mesa_terraza', 'm_limonero', 'm_carro_manguera', 'm_bote_cerrado', 'm_grua_cubierta', 'm_contenedor_abierto', 'm_ventilador_cuello', 'm_molinete', 'm_salvavidas', 'm_jaula_lab', 'm_montacargas', 'm_traje_nbq', 'm_bomba_achique', 'm_taquilla', 'm_cabina_grua', 'm_bote_abierto', 'm_escala_cuerda', 'm_bolardo', 'm_litera_barco', 'm_consola_puente', 'm_radio_barco', 'm_cocina_barco', 'm_mesa_comedor', 'm_puerta_estanca', 'm_nevera_medica', 'm_maletines', 'm_mesa_lab', 'm_centrifuga', 'm_congelador_lab', 'm_bidon_quimico', 'm_banco_iglesia', 'm_altar', 'm_candelabro', 'm_atril', 'm_cepillo', 'm_reclinatorio', 'm_cama_hospital', 'm_silla_ruedas', 'm_vitrina_medica', 'm_carro_medico', 'm_arcon', 'm_carrito', 'm_caja_super', 'm_cestas', 'm_burro_ropa', 'm_carro_herramientas', 'm_neumaticos', 'm_gato', 'm_compresor', 'm_estanteria_taller', 'm_motor', 'm_escritorio', 'm_silla_oficina', 'm_archivador', 'm_estanteria_archivos', 'm_fotocopiadora', 'm_mostrador_recepcion', 'm_velador', 'm_silla_cafe', 'm_cafetera', 'm_vitrina_tapas', 'm_sillas_apiladas', 'm_botellero', 'm_sofa_cuero', 'm_mecedora', 'm_vitrina', 'm_mesa_redonda_madera', 'm_aparador', 'm_piano', 'm_ducha', 'm_botiquin_pared', 'm_toallero', 'm_sacos', 'm_litera', 'm_panel_solar', 'm_tocador', 'm_lampara_pie', 'm_perchero', 'm_cuna', 'm_bomba_agua', 'm_aljibe', 'm_bidon_lluvia', 'm_molino', 'm_abrevadero', 'm_bancal', 'm_aperos', 'm_arado', 'm_espantapajaros', 'm_invernadero', 'm_gallinero', 'm_carretilla', 'm_compost', 'm_riego', 'm_regadera', 'm_manguera', 'm_nevera_playa', 'm_silla_camping', 'm_radio_portatil', 'm_garrafa_gasolina', 'm_maleta', 's16', 'm_sofa_moderno', 'm_cocina_moderna', 'm_cama_doble', 'm_armario_espejo', 'm_mesa_cristal', 'm_nevera_grande', 's12', 's13', 'z5', 'z6', 'z7', 'z8', 'z9', 'z10', 'z11', 'z12', 'z13', 'z14', 'z15', 'z16', 's14', 's15', 's2', 's3', 's5', 's6', 's7', 's8', 's9', 's10', 's11', 'm_radio', 'm_caja_cielo', 'm_caja_fuerte', 'm_trampilla', 'm_cuadro_electrico', 'm_tumba', 'm_perro', 'm_pinchos', 'm_alambrada', 'm_caseta_caza', 'm_tienda', 'm_mesa_picnic', 'm_troncos', 'm_pozo', 'm_lavavajillas', 'm_termo', 'm_silla_blanca', 'm_silla_plegable', 'm_mesa_redonda', 'w_virote', 'a_carcaj', 'v_chopper', 'w_pistola', 'w_revolver', 'w_porra', 'w_tirachinas', 'w_bengala', 'w_ballesta', 'v_utilitario', 'v_berlina', 'v_furgoneta', 'v_quemado', 'v_pickup', 'v_policia', 'v_todoterreno', 'v_ambulancia', 'v_camion', 'v_moto', 'v_vespa', 'm_barca_motor', 'w_linterna', 'w_bate', 'w_tuberia', 'w_martillo', 'w_palanca', 'w_hacha', 'w_machete', 'w_cuchillo', 'w_llave', 'w_pala', 'w_hacha_bombero', 'w_bichero', 'w_escopeta', 'a_mochila_escolar', 'a_mochila_montana', 'a_mochila_militar', 'a_casco_moto', 'a_casco_bombero', 'a_casco_militar', 'a_gorra', 'a_mascara_gas', 'a_gafas_esqui', 'a_gafas_sol', 'a_panuelo', 'a_mascarilla', 'm_chumbera', 'm_canas', 'm_roca', 'm_contenedores', 'm_farola', 'm_banco', 'm_fuente', 'm_maceta', 'm_valla', 'm_parada', 'm_senal', 'm_generador', 'm_deposito', 'm_barbacoa', 'm_barca', 'm_cajas_pescado', 'm_redes', 'm_noray', 'm_boya', 'm_pales', 'm_bidon', 'm_sombrilla', 'm_tumbona', 'm_chiringuito', 'm_banera', 'm_inodoro', 'm_lavabo', 'm_barra', 'm_taburete', 'm_terraza', 'm_nevera_bebidas', 'm_mostrador_farmacia', 'm_estante_farmacia', 'm_estante_super', 'm_caja_registradora', 'm_estante_ferreteria', 'm_banco_trabajo', 'm_cajas', 'm_mesita_noche', 'm_cama_hierro', 'm_comoda', 'm_sofa', 'm_sillon', 'm_mesita', 'm_mueble_tv', 'm_estanteria', 'm_cama', 'm_mesa', 'm_cocina_gas', 'm_fregadero', 'm_lavadora', 'm_armario', 'm_mueble_bajo', 'm_nevera', 'm_cocina_rustica', 'm_silla_enea', 'm_mesa_mantel', 's1', 'z1', 'z2', 'z3', 'z4', 't_pino', 't_olivo', 't_algarrobo', 't_palmera', 't_cipres', 't_adelfa', 't_carrasco', 't_arbol', 't_palmito', 't_chumbera'];
+const LOAD_KEYS = ['w_fusil', 'm_seto', 'm_trillo', 'm_pino_viento', 'm_confesionario', 'm_contenedor_ropa', 'm_guardarrail', 'm_reja_calabozo', 'm_camaras_morgue', 'm_yate', 'm_grua_puerto', 'm_furgon_blindado', 'v_helicoptero', 'm_semaforo', 'm_surtidor', 'm_mesa_conservera', 'v_autobus', 'm_marquesina', 'm_expendedora', 'm_quiosco', 'm_puesto_mercado', 'm_pila_bendita', 'm_escalera_incendios', 'm_aire', 'm_estacas', 'm_olivo_milenario', 'm_linterna_faro', 'm_bloque_espigon', 'm_pecio', 'm_cofre', 'm_torre_vigia', 'm_nido_gaviotas', 'm_ancla', 'a_gaviota', 'm_colmena', 'm_tinaja', 'm_prensa_aceite', 'm_molino_almazara', 'm_parra', 'm_mesa_piedra', 'm_hogar_lena', 'm_barricas', 'm_carro_madera', 'm_banco_rustico', 'm_portal_pilares', 'm_camilla', 'm_panel_palancas', 'm_ventilador_seta', 'm_caravana', 'm_caravana_azul', 'm_recepcion_camping', 'm_fregaderos_camping', 'm_deposito_agua', 'm_mesa_camping', 'm_horno_pan', 'm_lavadero', 'm_campanario_ermita', 'm_puente_roto', 'v_pickup_toro', 'm_remolque_volcado', 'm_senal_rocas', 'm_puerta_bunker', 'm_bidones_militares', 't_arbol_seco', 'n_perro_pastor', 'n_perro_calle', 'n_oveja', 'n_vaca', 'n_cerdo', 'n_gallina', 'n_cabra', 'n_burro', 'n_gallo', 'n_pato', 'n_conejo', 'n_gato', 'm_prismaticos', 'm_conos', 'm_caseta_control', 'm_barricada_pales', 'm_ametralladora', 'm_sirena', 'm_caja_municion', 'm_foco', 'm_bidon_rojo', 'p_tomatera', 'p_naranjo', 'p_pimientos', 'p_lechugas', 'p_calabaza', 'p_higuera', 't_olivo_n', 't_algarrobo_n', 't_palmera_n', 't_adelfa_n', 't_romero', 't_pita', 'm_silla_playa', 'm_escalera_piscina', 'm_balancin', 'm_mesa_terraza', 'm_limonero', 'm_carro_manguera', 'm_bote_cerrado', 'm_grua_cubierta', 'm_contenedor_abierto', 'm_ventilador_cuello', 'm_molinete', 'm_salvavidas', 'm_jaula_lab', 'm_montacargas', 'm_traje_nbq', 'm_bomba_achique', 'm_taquilla', 'm_cabina_grua', 'm_bote_abierto', 'm_escala_cuerda', 'm_bolardo', 'm_litera_barco', 'm_consola_puente', 'm_radio_barco', 'm_cocina_barco', 'm_mesa_comedor', 'm_puerta_estanca', 'm_nevera_medica', 'm_maletines', 'm_mesa_lab', 'm_centrifuga', 'm_congelador_lab', 'm_bidon_quimico', 'm_banco_iglesia', 'm_altar', 'm_candelabro', 'm_atril', 'm_cepillo', 'm_reclinatorio', 'm_cama_hospital', 'm_silla_ruedas', 'm_vitrina_medica', 'm_carro_medico', 'm_arcon', 'm_carrito', 'm_caja_super', 'm_cestas', 'm_burro_ropa', 'm_carro_herramientas', 'm_neumaticos', 'm_gato', 'm_compresor', 'm_estanteria_taller', 'm_motor', 'm_escritorio', 'm_silla_oficina', 'm_archivador', 'm_estanteria_archivos', 'm_fotocopiadora', 'm_mostrador_recepcion', 'm_velador', 'm_silla_cafe', 'm_cafetera', 'm_vitrina_tapas', 'm_sillas_apiladas', 'm_botellero', 'm_sofa_cuero', 'm_mecedora', 'm_vitrina', 'm_mesa_redonda_madera', 'm_aparador', 'm_piano', 'm_ducha', 'm_botiquin_pared', 'm_toallero', 'm_sacos', 'm_litera', 'm_panel_solar', 'm_tocador', 'm_lampara_pie', 'm_perchero', 'm_cuna', 'm_bomba_agua', 'm_aljibe', 'm_bidon_lluvia', 'm_molino', 'm_abrevadero', 'm_bancal', 'm_aperos', 'm_arado', 'm_espantapajaros', 'm_invernadero', 'm_gallinero', 'm_carretilla', 'm_compost', 'm_riego', 'm_regadera', 'm_manguera', 'm_nevera_playa', 'm_silla_camping', 'm_radio_portatil', 'm_garrafa_gasolina', 'm_maleta', 's16', 'm_sofa_moderno', 'm_cocina_moderna', 'm_cama_doble', 'm_armario_espejo', 'm_mesa_cristal', 'm_nevera_grande', 's12', 's13', 'z5', 'z6', 'z7', 'z8', 'z9', 'z10', 'z11', 'z12', 'z13', 'z14', 'z15', 'z16', 's14', 's15', 's2', 's3', 's5', 's6', 's7', 's8', 's9', 's10', 's11', 'm_radio', 'm_caja_cielo', 'm_caja_fuerte', 'm_trampilla', 'm_cuadro_electrico', 'm_tumba', 'm_perro', 'm_pinchos', 'm_alambrada', 'm_caseta_caza', 'm_tienda', 'm_mesa_picnic', 'm_troncos', 'm_pozo', 'm_lavavajillas', 'm_termo', 'm_silla_blanca', 'm_silla_plegable', 'm_mesa_redonda', 'w_virote', 'a_carcaj', 'v_chopper', 'w_pistola', 'w_revolver', 'w_porra', 'w_tirachinas', 'w_bengala', 'w_ballesta', 'v_utilitario', 'v_berlina', 'v_furgoneta', 'v_quemado', 'v_pickup', 'v_policia', 'v_todoterreno', 'v_ambulancia', 'v_camion', 'v_moto', 'v_vespa', 'm_barca_motor', 'w_linterna', 'w_bate', 'w_tuberia', 'w_martillo', 'w_palanca', 'w_hacha', 'w_machete', 'w_cuchillo', 'w_llave', 'w_pala', 'w_hacha_bombero', 'w_bichero', 'w_escopeta', 'a_mochila_escolar', 'a_mochila_montana', 'a_mochila_militar', 'a_casco_moto', 'a_casco_bombero', 'a_casco_militar', 'a_gorra', 'a_mascara_gas', 'a_gafas_esqui', 'a_gafas_sol', 'a_panuelo', 'a_mascarilla', 'm_chumbera', 'm_canas', 'm_roca', 'm_contenedores', 'm_farola', 'm_banco', 'm_fuente', 'm_maceta', 'm_valla', 'm_parada', 'm_senal', 'm_generador', 'm_deposito', 'm_barbacoa', 'm_barca', 'm_cajas_pescado', 'm_redes', 'm_noray', 'm_boya', 'm_pales', 'm_bidon', 'm_sombrilla', 'm_tumbona', 'm_chiringuito', 'm_banera', 'm_inodoro', 'm_lavabo', 'm_barra', 'm_taburete', 'm_terraza', 'm_nevera_bebidas', 'm_mostrador_farmacia', 'm_estante_farmacia', 'm_estante_super', 'm_caja_registradora', 'm_estante_ferreteria', 'm_banco_trabajo', 'm_cajas', 'm_mesita_noche', 'm_cama_hierro', 'm_comoda', 'm_sofa', 'm_sillon', 'm_mesita', 'm_mueble_tv', 'm_estanteria', 'm_cama', 'm_mesa', 'm_cocina_gas', 'm_fregadero', 'm_lavadora', 'm_armario', 'm_mueble_bajo', 'm_nevera', 'm_cocina_rustica', 'm_silla_enea', 'm_mesa_mantel', 's1', 'z1', 'z2', 'z3', 'z4', 't_pino', 't_olivo', 't_algarrobo', 't_palmera', 't_cipres', 't_adelfa', 't_carrasco', 't_arbol', 't_palmito', 't_chumbera'];
 let pkIndexP = null; const pkMods = {}; // los modelos van en paquetes pk_*.js (menos archivos); el índice dice en cuál está cada uno
 async function modelB64(key) {
   pkIndexP = pkIndexP || fetch('a/pk_index.json').then(r => r.json()).catch(() => ({})); const idx = await pkIndexP, p = idx[key];
@@ -1766,7 +1773,7 @@ const ITEMS = {
   agua: ['Agua', 'drink', 30], garrafa: ['Garrafa de agua', 'drink', 60], refresco: ['Refresco', 'drink', 18], zumo: ['Zumo', 'drink', 20], leche: ['Leche', 'drink', 18], huevo: ['Huevo', 'food', 6], lana: ['Lana', 'mat', 0],
   cuchillo: ['Cuchillo de cocina', 'weapon', 1.5], pala: ['Pala', 'weapon', 2.5], hacha_bombero: ['Hacha de bombero', 'weapon', 3.5], bichero: ['Bichero', 'weapon', 2],
   escopeta: ['Escopeta', 'gun', 4], cartuchos: ['Cartuchos', 'ammo', 0],
-  pistola: ['Pistola', 'gun', 3], revolver: ['Revólver', 'gun', 4.5], ballesta: ['Ballesta', 'gun', 5], tirachinas: ['Tirachinas', 'gun', 0.6], porra: ['Porra extensible', 'weapon', 1.8],
+  pistola: ['Pistola', 'gun', 3], revolver: ['Revólver', 'gun', 4.5], ballesta: ['Ballesta', 'gun', 5], fusil: ['Fusil de caza', 'gun', 6], tirachinas: ['Tirachinas', 'gun', 0.6], porra: ['Porra extensible', 'weapon', 1.8],
   balas: ['Balas', 'ammo', 0],
   tomate: ['Tomate', 'food', 8], pimiento: ['Pimiento', 'food', 8], calabaza: ['Calabaza', 'food', 18], higo: ['Higos', 'food', 7], lechuga: ['Lechuga', 'food', 6], cebolla: ['Cebolla', 'food', 4], miel: ['Miel', 'food', 14], conserva: ['Conserva de tomate', 'food', 10],
   patata: ['Patatas crudas', 'raw', 0], filete: ['Filete crudo', 'raw', 0], dorada: ['Dorada fresca', 'raw', 0], arroz: ['Arroz', 'raw', 0], macarrones: ['Macarrones', 'raw', 0], aceite: ['Aceite de oliva', 'raw', 0],
@@ -1883,8 +1890,8 @@ function distToBox(sx, p) { // distancia del jugador al rectángulo del mueble o
 let nearS = null, searching = null;
 // ---- armas en la mano (provisionales hechas por código hasta tener los modelos 3D) ----
 // armas 3D: se orientan solas (eje largo = mango → cabeza, la cabeza es el extremo más ancho) y se escalan a su largo real
-const GRIP = { escopeta: 0.35, pistola: 0.0, revolver: 0.0, ballesta: 0.3, tirachinas: -0.02 }; const ROLL = { ballesta: -Math.PI / 2, pistola: Math.PI / 2 }; // dónde coge la mano, desde el extremo de atrás
-const WLEN = { linterna: 0.26, bate: 0.85, tuberia: 0.7, martillo: 0.34, palanca: 0.75, hacha: 0.75, machete: 0.6, cuchillo: 0.33, llave: 0.3, pala: 1.0, hacha_bombero: 0.85, bichero: 1.2, escopeta: 1.05, pistola: 0.21, revolver: 0.27, porra: 0.52, tirachinas: 0.2, bengala: 0.3, ballesta: 0.8, virote: 0.4 };
+const GRIP = { fusil: 0.33, escopeta: 0.35, pistola: 0.0, revolver: 0.0, ballesta: 0.3, tirachinas: -0.02 }; const ROLL = { ballesta: -Math.PI / 2, pistola: Math.PI / 2 }; // dónde coge la mano, desde el extremo de atrás
+const WLEN = { fusil: 1.1, linterna: 0.26, bate: 0.85, tuberia: 0.7, martillo: 0.34, palanca: 0.75, hacha: 0.75, machete: 0.6, cuchillo: 0.33, llave: 0.3, pala: 1.0, hacha_bombero: 0.85, bichero: 1.2, escopeta: 1.05, pistola: 0.21, revolver: 0.27, porra: 0.52, tirachinas: 0.2, bengala: 0.3, ballesta: 0.8, virote: 0.4 };
 const wCache = {};
 function weaponModel(k) {
   const src = models['w_' + k]; if (!src) return null;
@@ -1898,7 +1905,7 @@ function weaponModel(k) {
     if (k === 'revolver' || k === 'pistola') { const bb = new THREE.Box3().setFromPoints(P), e = bb.getSize(new THREE.Vector3()); d = e.x >= e.y && e.x >= e.z ? new THREE.Vector3(1, 0, 0) : e.z >= e.y ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0); } // el cañón: eje más largo de la caja
     let lo = Infinity, hi = -Infinity; const proj = P.map(p => { const t = p.clone().sub(cen).dot(d); lo = Math.min(lo, t); hi = Math.max(hi, t); return t; });
     const L = hi - lo, spread = (t0, t1) => { let m = 0, n = 0; P.forEach((p, i) => { const f = (proj[i] - lo) / L; if (f >= t0 && f <= t1) { m += p.clone().sub(cen).addScaledVector(d, -proj[i]).length(); n++; } }); return n ? m / n : 0; };
-    let headHigh = spread(0.8, 1) >= spread(0, 0.2); if (k === 'escopeta' || k === 'pistola' || k === 'revolver') headHigh = !headHigh; // en las armas de fuego la culata es lo ancho: la boca va arriba
+    let headHigh = spread(0.8, 1) >= spread(0, 0.2); if (k === 'escopeta' || k === 'fusil' || k === 'pistola' || k === 'revolver') headHigh = !headHigh; // en las armas de fuego la culata es lo ancho: la boca va arriba
     const mid = cen.clone().addScaledVector(d, (lo + hi) / 2);
     wCache[k] = { dir: headHigh ? d : d.clone().negate(), L, center: mid };
   }
@@ -2275,12 +2282,13 @@ const SWING = 0.5;
 const GUNS = { escopeta: { ammo: 'cartuchos', cone: 0.82, range: 9, multi: true, noise: 34, push: 0.9, fire: true },
   pistola: { ammo: 'balas', cone: 0.965, range: 18, dmg: 3, noise: 26, push: 0.3, fire: true },
   revolver: { ammo: 'balas', cone: 0.97, range: 20, dmg: 4.5, noise: 30, push: 0.5, fire: true },
+  fusil: { ammo: 'balas', cone: 0.985, range: 28, dmg: 6, noise: 36, push: 0.7, fire: true, two: true },
   ballesta: { ammo: 'virotes', cone: 0.975, range: 22, dmg: 5, noise: 0, push: 0.4, two: true },
   tirachinas: { ammo: null, cone: 0.95, range: 15, dmg: 0.6, noise: 0, push: 0.15, lure: true } };
 GUNS.escopeta.two = true;
 // apuntado fino (mantener y arrastrar el botón): close = segundos quieto para cerrar el cono; wide/narrow = medio ángulo en grados; range = alcance apuntando
 const GCLOSE = { pistola: 7, revolver: 7, escopeta: 9, ballesta: 5, tirachinas: 5 }; // distancia a la que el disparo rápido nunca falla
-const AIMP = { escopeta: [0.5, 30, 18, 10], pistola: [0.6, 14, 3, 20], revolver: [0.8, 14, 2.5, 22], ballesta: [1.5, 12, 1.5, 28], tirachinas: [0.8, 14, 4, 16] };
+const AIMP = { escopeta: [0.5, 30, 18, 10], pistola: [0.6, 14, 3, 20], revolver: [0.8, 14, 2.5, 22], ballesta: [1.5, 12, 1.5, 28], fusil: [1.6, 11, 1.3, 30], tirachinas: [0.8, 14, 4, 16] };
 const AIM = { on: false, active: false, dir: 0, s: 0, shot: null, cone: null };
 function aimGeo() { if (AIM.cone) return; const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(-1, 1); sh.lineTo(1, 1); sh.lineTo(0, 0);
   AIM.cone = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: 0xffcf6a, transparent: true, opacity: 0.22, depthWrite: false })); AIM.cone.rotation.x = -Math.PI / 2; AIM.cone.visible = false; scene.add(AIM.cone);
@@ -2448,13 +2456,18 @@ function update(dt) {
       if (z.dead > 9) { z.obj.visible = false; } if (z.dead > 20) respawn(z);
       continue;
     }
-    const dx = player.pos.x - z.pos.x, dz = player.pos.z - z.pos.z, dUp = ROOF.on ? 80 : 0, d = Math.hypot(dx, dz) + dUp; // en las azoteas no te alcanzan
+    if ((z.preyT = (z.preyT || 0) - dt) <= 0) { z.preyT = 0.6; z.prey = null; // ¿hay un vecino más cerca que tú? va a por él
+      let bd = Math.min(9, Math.hypot(player.pos.x - z.pos.x, player.pos.z - z.pos.z) + (ROOF.on ? 80 : 0) - 0.5); const zin = inside(z.pos.x, z.pos.z);
+      for (const o of NPCS) { const U = o.userData; if (!U.key || U.down > 0) continue; const e = Math.hypot(o.position.x - z.pos.x, o.position.z - z.pos.z); if (e < bd && inside(o.position.x, o.position.z) === zin) { bd = e; z.prey = o; } } }
+    const TX = z.prey ? z.prey.position.x : player.pos.x, TZ = z.prey ? z.prey.position.z : player.pos.z;
+    const dx = TX - z.pos.x, dz = TZ - z.pos.z, dUp = ROOF.on && !z.prey ? 80 : 0, d = Math.hypot(dx, dz) + dUp; // en las azoteas no te alcanzan
     if (z.sleep) { // horda dormida (túnel): tumbados hasta que los despiertas con luz, carreras, golpes o si pasas pegado
       if (d < 2.2 || (d < 10 && (running || flashOn)) || z.hp < z.T.hp || z.flash > 0) { for (const o of zombies) if (o.sleep && Math.hypot(o.pos.x - z.pos.x, o.pos.z - z.pos.z) < 16) { o.sleep = false; o.state = 'chase'; o.obj.userData.pivot.rotation.x = 0; o.obj.userData.pivot.position.y = 0; } info('¡La horda del túnel se despierta!'); }
       else { zp.rotation.x = -Math.PI / 2 * 0.96; zp.position.y = 0.05; z.obj.position.copy(z.pos); z.obj.visible = d < 34; continue; } }
     z.stun -= dt; z.cd -= dt; z.flash -= dt;
     const seen = d < sight && (Math.sin(z.dir) * dx + Math.cos(z.dir) * dz) / (d || 1) > 0.35;
     const was = z.state;
+    if (z.prey && d < 8) z.state = 'chase';
     if (d < noise || seen || (z.state === 'chase' && d < 4)) z.state = 'chase'; else if (d > 26) z.state = 'wander';
     if (z.type === 'chillon' && seen && was !== 'chase' && !z.screamed) { // al verte chilla: los zombis cercanos vienen a por ti
       z.screamed = true; z.stun = 0.9; info('¡Un zombi chilla y avisa a los demás!');
@@ -2466,7 +2479,7 @@ function update(dt) {
     else if (z.state === 'chase') {
       for (const dr of doors) if (dr.hp > 0 && Math.hypot(z.pos.x - dr.x, z.pos.z - dr.z) < 1.0) { dr.hp -= dt * 7; z.cd = Math.max(z.cd, 0.2); if (dr.hp <= 0) { unbarricade(dr); info('¡Un zombi ha roto una barricada!'); } }
       // ir por la puerta: si tú estás en otro edificio (o él está dentro de uno), primero busca la puerta más cercana
-      let gx = player.pos.x, gz = player.pos.z; const pB = inside(player.pos.x, player.pos.z), zB = inside(z.pos.x, z.pos.z);
+      let gx = TX, gz = TZ; const pB = inside(TX, TZ), zB = inside(z.pos.x, z.pos.z);
       if (pB !== zB) { const B = zB || pB, ds = doors.filter(q => q.b === B);
         if (ds.length) { let dr = ds[0], bd2 = 1e9; for (const q of ds) { const e = Math.hypot(q.x - z.pos.x, q.z - z.pos.z); if (e < bd2) { bd2 = e; dr = q; } }
           let nx = -dr.uz, nz = dr.ux; if (nx * (dr.x - (B.x0 + B.x1) / 2) + nz * (dr.z - (B.z0 + B.z1) / 2) < 0) { nx = -nx; nz = -nz; } // hacia fuera
@@ -2502,6 +2515,7 @@ function update(dt) {
     z.k = (z.k || 0) + ((spd > 0 ? 1 : 0.15) - (z.k || 0)) * Math.min(1, dt * 6);
     zp.rotation.z = Math.sin(z.walk) * 0.04 * z.k;
     z.atkT = Math.max(0, (z.atkT || 0) - dt);
+    if (z.hitDue && z.atkT < Z_ATK * 0.47 && z.prey) { z.hitDue = false; if (d < 1.5 && z.stun <= 0) npcHurt(z.prey, z.T.dmg); }
     if (z.hitDue && z.atkT < Z_ATK * 0.47) { z.hitDue = false; if (d < 1.5 && z.stun <= 0) { player.hp -= z.T.dmg * (1 - Math.min(0.6, wornDef() + (FLAGS.chaleco ? 0.2 : 0))); player.hurt = 0.3; if (!player.bleed && Math.random() < 0.3) { player.bleed = true; info('¡Arañazo! Sangras: usa una venda'); } } }
     const za = z.atkT > 0 ? 1 - z.atkT / Z_ATK : 0;
     z.ch = (z.ch || 0) + ((z.state === 'chase' ? 1 : 0) - (z.ch || 0)) * Math.min(1, dt * 3);
@@ -2714,11 +2728,41 @@ function shipEnsure() { // los zombis marineros solo existen mientras estás a b
   for (let i = have; i < n; i++) { const zb = spawnZombie(pick(zone === 'deck' ? ['z13', 'z13', 'z14'] : ['z13', 'z14', 'z15', 'z15'])); zb.zone = zone; const [x, z] = spot(); zb.pos.set(x, 0, z); zb.obj.position.copy(zb.pos); } }
 let shipT = 0;
 function shipTick(dt) { if ((shipT -= dt) > 0) return; shipT = 2; shipEnsure(); }
-const NPCS = []; // personajes quietos: respiran, bajan los brazos y miran al jugador cuando está cerca
+// los vecinos también se defienden: los que saben pelear golpean o disparan; los demás huyen y piden ayuda.
+// Nunca mueren: si les pegan mucho caen heridos y los levantas con una venda, gasas o un botiquín (o se levantan solos al rato).
+const NPC_NAME = { s2: 'Lena', s3: 'El motorista', s5: 'Alma', s6: 'Bruno', s7: 'Marcos', s8: 'El soldado', s9: 'El socorrista', s10: 'Ramón', s11: 'Nerea', s12: 'Paco', s13: 'Carmen', s14: 'El marinero', s15: 'El marinero', s16: 'Sonia' };
+const NPC_FIGHT = new Set(['s3', 's6', 's7', 's8', 's9', 's14', 's15']), NPC_GUN = new Set(['s7', 's8']);
+function npcZombie(o, r) { const oin = inside(o.position.x, o.position.z); let best = null, bd = r;
+  for (const z of zombies) { if (z.dead || z.sleep) continue; const d = Math.hypot(z.pos.x - o.position.x, z.pos.z - o.position.z); if (d < bd && inside(z.pos.x, z.pos.z) === oin) { bd = d; best = z; } } return best ? [best, bd] : null; }
+function npcFight(o, U, dt) {
+  if (U.hp === undefined) { U.hp = 100; U.cd = 0; }
+  const pv = U.pivot, nm = NPC_NAME[U.key] || 'El vecino';
+  if (U.down > 0) { U.down -= dt; if (pv) { pv.rotation.x = -Math.PI / 2 * 0.92; pv.position.y = 0.05; } U.bl.x = o.position.x; U.bl.z = o.position.z;
+    const dp = Math.hypot(player.pos.x - o.position.x, player.pos.z - o.position.z);
+    if (dp < 1.9 && !npcZombie(o, 5)) { const k = ['botiquin', 'gasas', 'venda'].find(q => inv[q] > 0);
+      if (k) { inv[k]--; if (!inv[k]) delete inv[k]; drawInv(); U.down = 0; U.hp = 70; gainXP(25); FLAGS.animo = (FLAGS.animo || 0) + 1;
+        say('prota', 'aliviado', `Aguanta, ${nm.replace(/^El /, '')}… ya está.`, 4); info(`${nm} se levanta: «Te debo una. Toma, me sobra esto.»`); give([[pick(['agua', 'pan', 'atun', 'balas', 'venda', 'chocolate']), 1]]); }
+      else if (!U.ask) { U.ask = 1; info(`${nm}, en el suelo: «¡Ayúdame! Necesito una venda o un botiquín…»`); } }
+    if (U.down <= 0 && U.hp <= 0) { U.hp = 40; info(`${nm} se levanta como puede, cojeando.`); }
+    if (U.down <= 0 && pv) { pv.rotation.x = 0; pv.position.y = 0; U.ask = 0; }
+    return 'down'; }
+  U.cd -= dt; const zn = npcZombie(o, NPC_GUN.has(U.key) ? 9 : 6); if (!zn) { if (U.alarm) U.alarm = 0; return null; }
+  const [z, dz] = zn, ex = z.pos.x - o.position.x, ez = z.pos.z - o.position.z;
+  if (!U.alarm) { U.alarm = 1; if (Math.hypot(player.pos.x - o.position.x, player.pos.z - o.position.z) < 25) info(NPC_FIGHT.has(U.key) ? `${nm} se defiende de un zombi` : `${nm} grita: «¡Socorro! ¡Un zombi!»`); }
+  if (NPC_FIGHT.has(U.key)) { o.rotation.y = Math.atan2(ex, ez);
+    if (NPC_GUN.has(U.key) && dz > 1.4) { if (U.cd <= 0) { U.cd = 1.5; muzzle.position.set(o.position.x + ex / dz * 0.8, 1.35, o.position.z + ez / dz * 0.8); muzzle.intensity = 18; setTimeout(() => muzzle.intensity = 0, 60);
+        addLure(o.position.x, o.position.z, 2, 14); if (Math.random() < 0.7) npcHitZ(z, ex, ez, dz, 2); } return 'fight'; }
+    if (dz < 1.3 && U.cd <= 0) { U.cd = 1.1; npcHitZ(z, ex, ez, dz, 1); } return 'fight'; }
+  if (dz < 5) { const v = new THREE.Vector3(o.position.x - ex / dz * dt * 2.2, 0, o.position.z - ez / dz * dt * 2.2); collide(v, 0.35); o.position.x = v.x; o.position.z = v.z; o.rotation.y = Math.atan2(-ex, -ez); U.wph = (U.wph || 0) + dt * 2.2 / 0.125; U.bl.x = o.position.x; U.bl.z = o.position.z; return 'run'; }
+  return 'fight'; }
+function npcHitZ(z, ex, ez, d, dmg) { z.hp -= dmg; z.flash = 0.2; z.stun = 0.5; z.pos.x += ex / d * 0.4; z.pos.z += ez / d * 0.4; if (z.hp <= 0) z.dead = 0.001; }
+function npcHurt(o, dmg) { const U = o.userData; if (U.down > 0) return; U.hp -= dmg; if (U.hp <= 0) { U.down = 45; U.ask = 0; const nm = NPC_NAME[U.key] || 'El vecino'; info(`¡${nm} ha caído herido! Ayúdale con una venda o un botiquín.`); } }
+const NPCS = []; window.__NPCS = NPCS; // personajes quietos: respiran, bajan los brazos y miran al jugador cuando está cerca
 function npcTick(dt) { const t = performance.now() / 1000;
   for (const o of NPCS) { const dx = player.pos.x - o.position.x, dz = player.pos.z - o.position.z, d = Math.hypot(dx, dz); if (d > 30) continue;
-    const U = o.userData; let walking = false;
-    if (U.home) { // pasea por su casa: cada pocos segundos elige un sitio libre y va andando
+    const U = o.userData; let walking = false; const fr = U.key ? npcFight(o, U, dt) : null; if (fr === 'down') continue;
+    if (fr) { walking = fr === 'run'; }
+    else if (U.home) { // pasea por su casa: cada pocos segundos elige un sitio libre y va andando
       if (U.to) { const ex = U.to[0] - o.position.x, ez = U.to[1] - o.position.z, L = Math.hypot(ex, ez);
         if (d < 2.2) { U.to = null; U.wt = 4; } // si te acercas a hablar, se para
         else if (L < 0.08) { U.to = null; U.wt = 6 + Math.random() * 10; }
@@ -2733,7 +2777,7 @@ function npcTick(dt) { const t = performance.now() / 1000;
     B.chest.rotation.x += Math.sin(ph) * 0.025; const arm = o.userData.armIn ?? -0.45; B.upperArmL.rotation.z = arm + Math.sin(ph) * 0.012; B.upperArmR.rotation.z = -arm - Math.sin(ph) * 0.012; if (!walking) B.foreArmL.rotation.x = B.foreArmR.rotation.x = -0.12; // brazos pegados a los costados
     let look = 0; if (d < 6) { look = Math.atan2(dx, dz) - o.rotation.y; look = Math.atan2(Math.sin(look), Math.cos(look)); look = Math.max(-0.9, Math.min(0.9, look)); }
     o.userData.look = (o.userData.look || 0) + (look - (o.userData.look || 0)) * Math.min(1, dt * 3); B.head.rotation.y += o.userData.look * 0.7; B.chest.rotation.y += o.userData.look * 0.3; } }
-function npc2(key, x, z, ry, h = 1.74) { if (!models[key]) return null; const o = prepare(key, h); o.position.set(x, 0, z); o.rotation.y = ry; scene.add(o); o.userData.seed = Math.random() * 6; NPCS.push(o); const bl = { x, z, r: 0.35 }; blockers.push(bl); o.userData.bl = bl;
+function npc2(key, x, z, ry, h = 1.74) { if (!models[key]) return null; const o = prepare(key, h); o.position.set(x, 0, z); o.rotation.y = ry; scene.add(o); o.userData.seed = Math.random() * 6; o.userData.key = key; NPCS.push(o); const bl = { x, z, r: 0.35 }; blockers.push(bl); o.userData.bl = bl;
   const hb = buildings.find(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1); if (hb && !hb.hold && x < 200) { o.userData.home = hb; o.userData.wt = 3 + Math.random() * 8; } return o; } // personaje con su propio modelo 3D
 function npc(x, z, ry, hsl, cap) { const o = prepare('s1', 1.74); o.userData.seed = Math.random() * 6; NPCS.push(o); o.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.material.color.offsetHSL(...hsl); } }); o.position.set(x, 0, z); o.rotation.y = ry; scene.add(o); if (cap) wearOn(o, cap); blockers.push({ x, z, r: 0.35 }); return o; }
 function shipRooms() {
@@ -3116,6 +3160,7 @@ function m5Build() {
   noisyPatch(-27.5, 1384, 16.5, 1398.5, 't_losas_piedra', 3, 0.014, 0.5, 0.6);
   { const era = new THREE.Mesh(new THREE.CircleGeometry(4.4, 40), new THREE.MeshStandardMaterial({ map: tex('t_era_losas', 2, 2), roughness: 0.95 })); era.rotation.x = -Math.PI / 2; era.position.set(6, 0.03, 1392.5); groundLayer(era.material, 0.09); era.receiveShadow = true; scene.add(era);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(4.45, 0.12, 4, 40), m5Mat(0x9a8e7a)); rim.rotation.x = Math.PI / 2; rim.position.set(6, 0.05, 1392.5); scene.add(rim); }
+  prop3d('m_trillo', 7.2, 1393.4, 0.18, 0.5, 0.01);   // el trillo, olvidado sobre la era
   prop3d('m_pozo', -12, 1391, 2.3, 0, 0.9);
   m5P('m_parra', -22.5, 1393, 2.65, 0, 0, null, FB.parra); m5P('m_mesa_piedra', -22.5, 1393, 0.8, 0, 1.0, 'Mesa de piedra', FB.mesaPiedra);
   prop3d('m_horno_pan', 13.4, 1395.5, 2.2, -Math.PI / 2, 1.2, 'Horno de la masía');
@@ -3487,7 +3532,7 @@ function leaveBase(x, z) { teleport(x, z); if (M4.lamp) { freeLight(M4.lamp); M4
 const M4SEC = [
   { id: 1, n: 'Puerta del laboratorio', x: 0.6, z: 1907, need: () => FLAGS.pase, hint: () => 'Detrás de la morgue, una puerta de acero con lector de tarjetas: «Nereo Biotech · Acceso restringido». Hace falta un pase.', open() { FLAGS.lab = 1; M4.labDoor.x = 9999; M4.labMesh.visible = false; m4Doctor(); setTimeout(() => story('h9_laboratorio', 'El laboratorio oculto', 'Ordenadores aún encendidos con un generador, neveras con muestras y jaulas vacías. En la pantalla, el informe: «Cepa NB-7. Liberación accidental en el Mistral. La vacuna funciona en fase temprana». Algo se mueve detrás de las jaulas…', null), 500); give([['papeles_nereo', 1], ['muestra', 1]]); return 'El pase abre la puerta: el laboratorio de Nereo Biotech, escondido bajo el hospital.'; } },
   { id: 2, n: 'Galería de servicio', x: -18.6, z: 1921.6, open() { FLAGS.galeria = 1; return 'Una galería de calefacción, oscura y llena de vapor, sale del sótano hacia el cuartel. Ya puedes usarla para ir y venir.'; } },
-  { id: 3, n: 'Armería del cuartel', x: -21, z: 1616.6, need: () => FLAGS.codArm, hint: () => 'Un armero cerrado con candado de combinación. El comandante tendría el código apuntado en algún sitio.', open() { give([['pistola', 1], ['balas', 30], ['cartuchos', 16], ['porra', 1]]); return 'El código del comandante funciona: pistola, munición y una porra extensible.'; } },
+  { id: 3, n: 'Armería del cuartel', x: -21, z: 1616.6, need: () => FLAGS.codArm, hint: () => 'Un armero cerrado con candado de combinación. El comandante tendría el código apuntado en algún sitio.', open() { give([['pistola', 1], ['fusil', 1], ['balas', 30], ['cartuchos', 16], ['porra', 1]]); return 'El código del comandante funciona: pistola, un fusil de caza con mira, munición y una porra extensible.'; } },
   { id: 4, n: 'Calabozo de Nico', x: -26, z: 1622.8, need: () => FLAGS.llavesCal, hint: () => '«¡Eh! ¡Sácame de aquí!». Un hombre flaco agarra los barrotes. Las llaves de los calabozos estarán en la oficina.', open() { FLAGS.nico = 1; give([['llave_maestra', 1]]); setTimeout(() => say('cerrajero', 'aliviado', 'Nico, cerrajero. Me encerraron por abrir lo que no debía… y ahora te debo la vida. Cualquier cerradura vieja de esta ciudad, me la dices y la abro: cajas fuertes incluidas.', 9), 400); return 'Abres el calabozo. Nico el cerrajero sale tambaleándose y te da su juego de ganzúas.'; } },
   { id: 5, n: 'Parking subterráneo', x: 12, z: 1659.2, need: () => flashOn || has('generador'), hint: () => 'La rampa baja a un parking negro como la boca de un lobo. Se oyen respiraciones. Sin luz, mejor no.', open() { give([['monedas', 25], ['anillo', 1]]); for (let k = 0; k < 6; k++) { const zb = spawnZombie(); zb.zone = 'puerto'; zb.horde = true; zb.state = 'chase'; zb.pos.set(12 + rnd(-3, 3), 0, 1663 + rnd(-2, 2)); } return 'Con luz ves la horda dormida… que se despierta. Al fondo, la furgoneta blindada del banco con las puertas abiertas: bolsas de monedas y un anillo de oro. ¡Corre!'; } },
   { id: 6, n: 'Nido del francotirador', x: 29, z: 1657, roof: 'ens', open() { FLAGS.m4All = 1; give([['revolver', 1], ['balas', 24], ['prismaticos_n', 0]].filter(x => x[1])); return 'En la azotea del B2, un nido de francotirador hecho con colchones: un revólver con mira, munición y una vista de media ciudad. Apuntas en el mapa todo lo que ves.'; } },
@@ -3634,6 +3679,7 @@ function m6Build() {
   for (let x = -120; x < -60.5; x += rnd(5.5, 8)) for (let z = 2000; z < 2058; z += rnd(5, 7)) tree3d(pick(['pino', 'carrasco']), x, z, rnd(0.85, 1.1));
   // punta: matorral, pinos torcidos por el viento y rocas
   for (let k = 0; k < 40; k++) { const mx = rnd(2, 84), mz = rnd(2, 30); if ((mx > 15 && mx < 40 && mz < 40) || (mx > 70 && mz > 18)) continue; tree3d(pick(['pino', 'carrasco', 'romero', 'palmito', 'pino']), X6(mx), Z6(mz), rnd(0.8, 1.1)); }
+  for (let k = 0, n = 0; k < 30 && n < 9; k++) { const mx = rnd(2, 84), mz = rnd(2, 30); if ((mx > 15 && mx < 40 && mz < 40) || (mx > 70 && mz > 18) || !m6land(X6(mx), Z6(mz))) continue; n++; m5P('m_pino_viento', X6(mx), Z6(mz), rnd(5, 6.5), -0.7 + rnd(-0.2, 0.2), 0.5, null, sl => tree3d('pino', sl.x, sl.z, 1)); }   // pinos doblados por el viento del mar
   for (let k = 0; k < 26; k++) { const mx = rnd(0, 120), mz = rnd(0, 60); const [x, z] = P(mx, mz); if (!m6land(x, z) || (mx > 33 && mx < 64 && mz > 33) || (mx > 8 && mx < 26 && mz > 30 && mz < 47)) continue; propSlots.push({ key: 'm_roca', x, z, h: rnd(0.6, 1.6), ry: rnd(0, 6) }); }
   // camino del faro con barandilla
   const path = [[20, 0], [21, 8], [27, 15], [30, 22], [33, 29], [36, 35]].map(([a, b]) => P(a, b)); dirtPath(path, 2.6, 't_losas_piedra');
