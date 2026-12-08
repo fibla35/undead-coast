@@ -41,7 +41,7 @@ canvas{display:block}
 .st{display:flex;align-items:center;gap:8px;font:500 13px Oswald,sans-serif;text-shadow:0 1px 2px #000}
 .st b{display:block;width:120px;height:9px;border-radius:5px;background:#0008;overflow:hidden;border:1px solid #ffffff30}
 .st b i{display:block;height:100%}
-#info{position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);font:500 15px Oswald,sans-serif;background:#0009;padding:4px 14px;border-radius:20px;z-index:5;pointer-events:none;white-space:nowrap}
+#info{position:fixed;left:50%;top:calc(max(12px,env(safe-area-inset-top)) + 96px);transform:translateX(-50%);font:500 15px Oswald,sans-serif;background:#000b;padding:6px 16px;border-radius:14px;z-index:5;pointer-events:none;max-width:min(62vw,560px);text-align:center;line-height:1.3;transition:opacity .3s}
 #where{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);font:500 16px Oswald,sans-serif;background:#000a;padding:5px 16px;border-radius:20px;z-index:5;pointer-events:none;opacity:0;transition:opacity .4s}
 #joy{position:fixed;left:0;bottom:0;width:50vw;height:60vh;z-index:4}
 #mgPad{position:fixed;inset:0;z-index:5;display:none;touch-action:none;cursor:crosshair}#mgLine{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#mgLine line{stroke:#ffcf6a;stroke-width:3;stroke-dasharray:6 6}#mgLine circle{fill:none;stroke:#ffcf6a;stroke-width:3}
@@ -135,7 +135,7 @@ canvas{display:block}
 <button class="btn" id="bSearch" aria-label="Registrar"></button>
 <button class="btn" id="bLight" aria-label="Linterna"></button>
 <button class="btn" id="bMap" aria-label="Mapa"></button><button class="btn" id="bBag" aria-label="Mochila"><span></span></button><button class="btn" id="bCraft" aria-label="Cocinar y fabricar"><i></i></button>
-<div id="mapv"><canvas id="mapc" width="1199" height="1312"></canvas></div>
+<div id="mapv"><canvas id="mapc" width="1199" height="1312"></canvas><button id="bLib" style="position:absolute;left:12px;top:12px;font:600 16px Oswald,sans-serif;background:#e0b33a;color:#1c1712;border:0;border-radius:10px;padding:8px 14px">📓 Libreta</button></div>
 <button class="btn" id="bBar" aria-label="Tapiar puerta"></button>
 <button class="btn" id="bSleep" aria-label="Dormir"></button>
 <button class="btn" id="bCrouch" aria-label="Agacharse"></button>
@@ -2005,7 +2005,7 @@ function finishSearch(sx) {
   const gr = GLOOT.find(r => r[0].test(sx.kind)); if (gr && Math.random() < gr[2]) got.push(pick(gr[1]));
   const mr = MLOOT.find(r => r[0].test(sx.kind)); if (Math.random() < mr[2]) { const k = pick(mr[1]); got.push(k); if (k === 'tablas' && Math.random() < 0.5) got.push('tablas'); }
   const took = [], left = []; for (const k of got) (addItem(k, AMMO_N[k] || 1) ? took : left).push(k);
-  showLoot(took, gold && took.includes(gold) ? [gold] : []); for (const k of took) missionEvent('got', k);
+  showLoot(took, gold && took.includes(gold) ? [gold] : []); for (const k of took) missionEvent('got', k); clearTimeout(window.svT); window.svT = setTimeout(() => saveGame(), 1500); // lo registrado queda guardado
   if (gold && took.includes(gold)) { info('¡Hallazgo raro! ' + ITEMS[gold][0]); drawInv(); const bag0 = took.find(k => BAGCAP[k]); if (bag0) setTimeout(() => openBagPanel(bag0), 700); return; }
   info(took.length || left.length ? (took.length ? 'Encontrado: ' + took.map(k => ITEMS[k][0]).join(', ') : '') + (left.length ? (took.length ? ' · ' : '') + 'No te cabe: ' + left.map(k => ITEMS[k][0]).join(', ') : '') : 'No hay nada útil');
   drawInv();
@@ -2141,6 +2141,7 @@ $('bCrouch').addEventListener('pointerdown', e => { e.stopPropagation(); crouch(
 addEventListener('keydown', e => { if (e.code === 'KeyM') toggleMap(); if (e.code === 'KeyC') crouch(); if (e.code === 'KeyB') startBar(); if (e.code === 'KeyZ') sleep(); });
 $('bBar').addEventListener('pointerdown', e => { e.stopPropagation(); startBar(); });
 $('bMap').addEventListener('pointerdown', e => { e.stopPropagation(); toggleMap(true); });
+$('bLib').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); toggleMap(false); openLibreta(); });
 $('mapv').addEventListener('pointerdown', e => { e.stopPropagation(); toggleMap(false); });
 $('bSleep').addEventListener('pointerdown', e => { e.stopPropagation(); sleep(); });
 
@@ -2284,7 +2285,7 @@ function storyTriggers() {
 }
 
 // ---------- combat ----------
-function info(t) { const el = $('info'); el.textContent = t; el.style.opacity = 1; clearTimeout(info.t); info.t = setTimeout(() => el.style.opacity = 0, 1600); }
+function info(t) { const el = $('info'); el.textContent = t; el.style.opacity = 1; clearTimeout(info.t); info.t = setTimeout(() => el.style.opacity = 0, Math.min(7000, Math.max(2600, 1200 + String(t).length * 55))); }
 function attack() {
   if (!playing || player.atkCd > 0 || player.st < 8) return;
   player.atkCd = 0.6; player.st -= PK.has('aguante') ? 5 : 8; player.swing = SWING; player.hitDue = true;
@@ -2615,6 +2616,7 @@ function askQuit() { if (!playing || modalOpen) return; // menú de opciones (bo
   showModal({ title: 'Opciones', text: 'Día ' + world.day + ' · ' + String(Math.floor(world.hour)).padStart(2, '0') + ':00. La partida también se guarda sola al dormir y en los momentos importantes.', btns: [
     { t: 'Seguir jugando' },
     { t: 'Guardar partida', fn: () => { saveGame(); info('Partida guardada'); } },
+    { t: '📓 Libreta', fn: () => setTimeout(openLibreta, 50) },
     { t: 'Viajar a un mapa (prueba)', alt: true, fn: travelMenu },
     { t: 'Controles', alt: true, fn: () => showModal({ title: 'Controles', text: $('help').textContent.split(' · ').join('<br>') }) },
     { t: 'Guardar y salir al menú', alt: true, fn: () => showModal({ title: 'Salir al menú', text: 'Se guarda la partida y vuelves a la portada. Podrás seguir con CONTINUAR.', btns: [{ t: 'Salir', fn: quitToTitle }, { t: 'Cancelar', alt: true }] }) }] }); }
@@ -2651,6 +2653,34 @@ function closeModal(next = false) { modalOpen = false; $('modal').style.display 
   if (!next) { MQ.length = 0; return; } setTimeout(() => { if (!modalOpen && MQ.length) showModal(MQ.shift()); }, 0); }
 $('modal').addEventListener('pointerdown', e => e.stopPropagation());
 const FLAGS = {};
+// ---------- libreta: apunta lo que está cerrado o a medias, qué falta y dónde podría estar ----------
+const PROJ = {
+  moto: { t: 'Arrancar la chopper', where: 'Cala Morena, junto a la casa del motorista', done: () => !!FLAGS.moto, tip: () => !!FLAGS.motoTip,
+    parts: [['bateria', 'El foso del taller mecánico, o el panel solar de los chalets'], ['bujia', 'Los carros de herramientas del taller, o el armario del guarda forestal'],
+      ['rueda', 'Una cueva entre las rocas al oeste del muelle: solo se entra con la marea baja, al amanecer'], ['gasolina', 'La gasolinera, las garrafas y los bidones del pueblo']] },
+  faro: { t: 'Encender la linterna del faro', where: 'El Faro, arriba del todo', done: () => !!FLAGS.senal, tip: () => true,
+    parts: [['bombilla', 'El cajón del farero, en su casa'], ['fusible', 'El cuadro eléctrico de la segunda planta del faro'], ['bateria', 'Cualquier batería: el taller, un panel solar, la caja de la orquesta…']] } };
+function zoneName(z) { return z < 200 ? 'Cala Morena' : z < 900 ? 'El Mistral' : z < 1250 ? 'La carretera' : z < 1550 ? 'La Masía' : z < 1880 ? 'Puerto Alto' : z < 1960 ? 'Sótano del hospital' : 'El Faro'; }
+function libAdd(key, e) { const L = FLAGS.lib = FLAGS.lib || {}; const nw = !L[key]; L[key] = { ...(L[key] || {}), ...e }; if (nw) setTimeout(() => info('📓 Apuntado en la libreta'), 2900); }
+function projSeen(id) { const L = FLAGS.proj = FLAGS.proj || {}; if (!L[id]) { L[id] = 1; setTimeout(() => info('📓 Apuntado en la libreta: ' + PROJ[id].t), 2900); } }
+function pend(o) { const h = o.hint ? o.hint() : 'Aún no puedes hacer nada aquí'; info(h);
+  if (o.n === 'Chopper sin arrancar') projSeen('moto'); else libAdd(o.n + '@' + Math.round(o.x || 0) + ',' + Math.round(o.z || 0), { n: o.n, h, zona: zoneName(o.z || player.pos.z) }); return ''; }
+function pendDone(o) { const L = FLAGS.lib; if (!L) return; const k = o.n + '@' + Math.round(o.x || 0) + ',' + Math.round(o.z || 0); if (L[k] && !L[k].ok) L[k].ok = 1; }
+function openLibreta() {
+  let h = '';
+  const pj = Object.keys(FLAGS.proj || {}).filter(id => PROJ[id]);
+  for (const id of pj) { const P = PROJ[id], done = P.done();
+    h += `<div style="margin:8px 0"><b style="color:#e0b33a">${done ? '✔ ' : ''}${P.t}</b> <small>· ${P.where}</small>`;
+    if (!done) h += '<div style="margin:4px 0 0 10px">' + P.parts.map(([k, w]) => has(k) ? `✔ <s>${ITEMS[k][0]}</s> <small>(la llevas)</small>` : `◻ <b>${ITEMS[k][0]}</b>${P.tip() ? ` <small>— ${w}</small>` : ''}`).join('<br>') + '</div>';
+    h += '</div>'; }
+  const L = FLAGS.lib || {}, open = Object.values(L).filter(e => !e.ok), shut = Object.values(L).filter(e => e.ok);
+  if (open.length) { h += '<div style="margin-top:10px;color:#e0b33a"><b>Cosas cerradas o a medias</b></div>';
+    const byZ = {}; for (const e of open) (byZ[e.zona] = byZ[e.zona] || []).push(e);
+    for (const z in byZ) h += `<div style="margin:6px 0 2px"><small style="opacity:.7">${z}</small></div>` + byZ[z].map(e => `◻ <b>${e.n}</b>: <small>${e.h}</small>`).join('<br>'); }
+  if (shut.length) h += `<div style="margin-top:10px;opacity:.6"><small>Resueltas: ${shut.length}</small></div>`;
+  if (!h) h = '<i>Aún no has apuntado nada. Cuando encuentres algo cerrado, roto o a medias, lo apuntarás aquí con lo que falta.</i>';
+  showModal({ title: '📓 Libreta', paper: undefined, text: `<div style="max-height:62vh;overflow:auto;text-align:left">${h}</div>` }); }
+
 const KEYDESC = { llave_bodega: 'abre una puerta vieja con candado', llave_archivo: 'abren el archivo del ayuntamiento', llave_pinar: 'abre el armario de la caseta del guarda forestal',
   llave_barca: 'arranca la barca a motor del puerto', tarjeta_bodega: 'abre la escotilla de la bodega del Mistral', fusible: 'sirve para devolver la luz a una cámara sin corriente', cortacadenas: 'corta cadenas y candados', plano: 'marca las tapas de alcantarilla que se pueden usar',
   radio: 'escuchas el canal de la Dra. Weber', vacuna: 'importante para la historia: no la pierdas', cinta: 'un mensaje grabado del capitán', bateria: 'pieza para arrancar la chopper', bujia: 'pieza para arrancar la chopper',
@@ -3041,7 +3071,7 @@ const m3SecCount = () => M3SEC.filter(o => FLAGS['m3s' + o.id]).length, m3OcCoun
 function m3Use(o, sx, oc) {
   const key = (oc ? 'm3o' : 'm3s') + o.id, done = FLAGS[key];
   if (done && !o.again) return info('Ya lo has registrado');
-  if (o.need && !o.need()) return info(o.hint());
+  if (o.need && !o.need()) return pend(o); pendDone(o);
   const txt = o.open(); if (!done) { FLAGS[key] = 1; gainXP(oc ? 25 : 40); }
   const n = oc ? m3OcCount() : m3SecCount(), tot = oc ? 8 : 10;
   showModal({ title: (oc ? 'Escondite oculto: ' : 'Secreto: ') + o.n, text: txt + `<br><br><small>${oc ? 'Escondites de la carretera' : 'Secretos de la carretera'} ${n}/${tot}</small>` });
@@ -3279,7 +3309,7 @@ const m5SecCount = () => M5SEC.filter(o => FLAGS['m5s' + o.id]).length, m5OcCoun
 function m5Use(o, sx, oc) {
   const key = (oc ? 'm5o' : 'm5s') + o.id, done = FLAGS[key];
   if (done && !o.again) return info('Ya lo has registrado');
-  if (o.need && !o.need()) return info(o.hint());
+  if (o.need && !o.need()) return pend(o); pendDone(o);
   const txt = o.open(); if (!done) { FLAGS[key] = 1; gainXP(oc ? 25 : 40); }
   const n = oc ? m5OcCount() : m5SecCount();
   showModal({ title: (oc ? 'Escondite oculto: ' : 'Secreto: ') + o.n, text: txt + `<br><br><small>${oc ? 'Escondites de la masía' : 'Secretos de la masía'} ${n}/8</small>` });
@@ -3585,7 +3615,7 @@ const m4SecCount = () => M4SEC.filter(o => FLAGS['m4s' + o.id]).length, m4OcCoun
 function m4Use(o, sx, oc) {
   const key = (oc ? 'm4o' : 'm4s') + o.id, done = FLAGS[key];
   if (done && !o.again) return info('Ya lo has registrado');
-  if (o.need && !o.need()) return info(o.hint());
+  if (o.need && !o.need()) return pend(o); pendDone(o);
   const txt = o.open(); if (!done) { FLAGS[key] = 1; gainXP(oc ? 25 : 40); }
   const n = oc ? m4OcCount() : m4SecCount();
   showModal({ title: (oc ? 'Escondite oculto: ' : 'Secreto: ') + o.n, text: txt + `<br><br><small>${oc ? 'Escondites de Puerto Alto' : 'Secretos de Puerto Alto'} ${n}/12</small>` });
@@ -3799,7 +3829,7 @@ const m6SecCount = () => M6SEC.filter(o => FLAGS['m6s' + o.id]).length, m6OcCoun
 function m6Use(o, sx, oc) {
   const key = (oc ? 'm6o' : 'm6s') + o.id, done = FLAGS[key];
   if (done && !o.again) return info('Ya lo has registrado');
-  if (o.need && !o.need()) return info(o.hint());
+  if (o.need && !o.need()) return pend(o); pendDone(o);
   const txt = o.open(); if (!done) { FLAGS[key] = 1; gainXP(oc ? 30 : 50); }
   const n = oc ? m6OcCount() : m6SecCount(), N = oc ? 8 : 6;
   if (!done) showModal({ title: (oc ? 'Escondite oculto: ' : 'Secreto: ') + o.n, text: txt + `<br><br><small>${oc ? 'Escondites del faro' : 'Secretos del faro'} ${n}/${N}</small>` });
@@ -3817,6 +3847,7 @@ function m6WaveTick(dt) { if (!inFaroMap() || !M6.espX) return; const [x0, x1, z
 // la linterna, la radio y el final
 function m6Lamp() { if (FLAGS.senal) return info('La linterna gira y su luz barre el mar cada pocos segundos');
   const need = [['bombilla', 'bombilla del faro'], ['fusible', 'fusible'], ['bateria', 'batería']].filter(([k]) => !has(k));
+  projSeen('faro');
   if (need.length) return showModal({ title: 'Linterna del faro', text: 'La gran lente está entera, pero la linterna no funciona. Para repararla te falta: <b>' + need.map(n => n[1]).join(', ') + '</b>.<br><small>Pistas: el farero guarda una bombilla en su cajón; hay fusibles en el cuadro de la planta 2 y en Puerto Alto; baterías en la masía y en el cobertizo.</small>' });
   useUp('bombilla'); useUp('fusible'); useUp('bateria'); FLAGS.senal = 1; gainXP(120);
   story('h11_linterna_faro', 'La señal del faro', 'Cambias la bombilla, el fusible y la batería. Un zumbido, un chasquido… y la gran lente se enciende. La luz gira y barre el mar, más allá de lo que alcanza la vista. Ahora alguien, en algún barco, la está viendo. Baja a la radio del farero.', null); }
@@ -4000,7 +4031,7 @@ function initProps2() { // modelos 3D sueltos que llegaron después (radio, cuad
   if (npc2('s12', 12, 14, Math.PI, 1.76)) talk(12, 14, 'Paco, el del colmado', () => { if (!FLAGS.paco) { FLAGS.paco = true; give([['atun', 2], ['galletas', 1]]); } info('«Me vaciaron el colmado el primer día. Lo que queda está en el almacén de atrás… y en la ferretería de al lado hay tablas para tapiar.»'); });
   if (npc2('s13', 12, -35, Math.PI / 2, 1.66)) talk(12, -35, 'Carmen, la vecina', () => { if (!FLAGS.carmen) { FLAGS.carmen = true; give([['agua', 1], ['manzana', 2]]); } info('«El padre Ismael sigue en el campanario. Si subes a tocar la campana, desde arriba se ve todo el pueblo.»'); });
   if (npc2('s16', -55, 28, Math.PI * 0.85, 1.7)) talk(-55, 28, 'Sonia', () => { if (!FLAGS.sonia) { FLAGS.sonia = true; give([['refresco', 1], ['venda', 1]]); } info('«Entreno en la playa cada mañana: así no me pillan. En el chiringuito El Rincón aún quedan bebidas detrás de la barra.»'); });
-  if (npc2('s3', 50, 15, -Math.PI / 2, 1.78)) talk(50, 15, 'El motorista', () => { info(FLAGS.moto ? '«Cuídamela. Esa chopper es lo único que me queda.»' : '«Es mi chopper. Le faltan batería, bujía, rueda y gasolina. Si la arrancas, la carretera de la costa es tuya.»'); });
+  if (npc2('s3', 50, 15, -Math.PI / 2, 1.78)) talk(50, 15, 'El motorista', () => { if (!FLAGS.moto) { FLAGS.motoTip = 1; projSeen('moto'); } info(FLAGS.moto ? '«Cuídamela. Esa chopper es lo único que me queda.»' : '«Es mi chopper. Le faltan batería, bujía, rueda y gasolina: mira en el taller, en la gasolinera y en la cueva de las rocas con la marea baja. Si la arrancas, la carretera es tuya.» (apuntado en la libreta)'); });
 }
 // ---------- SECRETOS DEL MISTRAL (8, con su propio contador) ----------
 const SHIP_SEC = [
@@ -4018,7 +4049,7 @@ function shipSecDone(o, sx, txt) { if (!FLAGS['ss_' + o.id]) { FLAGS['ss_' + o.i
   if (txt) showModal({ title: 'Secreto del Mistral: ' + o.n, text: txt + `<br><br><small>Secretos del Mistral ${shipSecCount()}/8</small>` }); if (sx && !o.again) sx.done = true; saveGame(); }
 function initShipSecrets() {
   for (const o of SHIP_SEC) { if (o.auto) continue; const sx = { x: o.x, z: o.z, w: 1.0, d: 1.0, ry: 0, kind: o.n, mesh: null, done: !o.again && !!FLAGS['ss_' + o.id], secret: { n: o.n, need: () => true, again: () => true, reuse() {}, open() {
-    if (!o.again && FLAGS['ss_' + o.id]) { info('Ya lo has registrado'); return ''; } if (!o.need()) { info(o.hint()); return ''; } shipSecDone(o, sx, o.open()); return ''; } } }; searchables.push(sx); }
+    if (!o.again && FLAGS['ss_' + o.id]) { info('Ya lo has registrado'); return ''; } if (!o.need()) { pend(o); return ''; } pendDone(o); shipSecDone(o, sx, o.open()); return ''; } } }; searchables.push(sx); }
   const bomba = { x: 152.5, z: 302.4, w: 1.0, d: 1.0, ry: 0, kind: 'Bomba de achique', mesh: null, done: false, secret: { n: 'Bomba de achique', need: () => true, again: () => true, reuse() {}, open() {
     if (FLAGS.lastreT != null) { info('La bomba ya ha vaciado el tanque de lastre'); return ''; } FLAGS.lastreT = world.day * 24 + world.hour; tone(90, 70, 1.2, 'sawtooth', 0.04); addLure(152.5, 302.4, 12, 15); info('La bomba arranca con un traqueteo (hace ruido). El tanque de lastre se vaciará en media hora.'); return ''; } } };
   searchables.push(bomba);
@@ -4094,7 +4125,7 @@ const OCULTOS = [
 const ocultoCount = () => OCULTOS.filter(o => FLAGS['oc_' + o.id]).length;
 function ocultoUse(o, sx) {
   if (FLAGS['oc_' + o.id]) return info('Ya lo has vaciado');
-  if (o.need && !o.need()) return info(o.hint ? o.hint() : 'No puedes hacer nada aquí');
+  if (o.need && !o.need()) return pend(o); pendDone(o);
   FLAGS['oc_' + o.id] = 1; sx.done = true; gainXP(25); const n = ocultoCount(), txt = o.open();
   showModal({ title: 'Escondite oculto', text: txt + `<br><br><small>Escondites ocultos ${n}/${OCULTOS.length}</small>` });
   if (n === OCULTOS.length) setTimeout(() => { give([['revolver', 1], ['silenciador', 1], ['monedas', 10]]); gainXP(150); showModal({ title: 'Todos los escondites', text: 'Has encontrado todos los escondites ocultos de la costa conocida. En el último había un mapa del contrabandista con una marca al norte, en la Carretera de la Costa: «el búnker tiene otra puerta».' }); }, 900);
@@ -4127,7 +4158,7 @@ function initSecrets() {
 }
 function useSecret(sx) {
   const o = sx.secret, first = o.id && !SECRETS_DONE.has(o.id) && !(o.sub && SECRETS_DONE.has(o.id));
-  if (!o.need()) { info(o.hint ? o.hint() : 'No puedes hacer nada aquí todavía'); return; }
+  if (!o.need()) { pend(o); return; } pendDone(o);
   if (o.sewer) { const i = SEWERS.findIndex(([x, z]) => Math.abs(x - sx.x) < 0.1 && Math.abs(z - sx.z) < 0.1), nx = SEWERS[(i + 1) % SEWERS.length];
     if (!SECRETS_DONE.has(6)) { SECRETS_DONE.add(6); gainXP(40); secretToast(); showModal({ title: 'Secreto: el alcantarillado', text: o.open() }); }
     teleport(nx[0] + 1.2, nx[1] + 1.2); info('Sales por la tapa de ' + nx[2]); saveGame(); return; }
