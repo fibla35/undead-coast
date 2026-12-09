@@ -72,7 +72,7 @@ canvas{display:block}
 #mapv.show{display:flex}
 #mapv canvas{max-width:96vw;max-height:94vh;border-radius:6px;box-shadow:0 8px 40px #000}
 body.lbl #bMap,body.lbl #bSleep{top:calc(var(--hb,150px) + 72px)}body.lbl #bBag{top:calc(var(--hb,150px) + 144px)}body.lbl #bCraft{top:calc(var(--hb,150px) + 216px)}
-body.lbl .btn[data-lbl]::after{content:attr(data-lbl);position:absolute;top:calc(100% + 1px);left:50%;transform:translateX(-50%);font:500 10px Oswald,sans-serif;color:#f1e6cc;background:#000b;padding:0 6px;border-radius:6px;white-space:nowrap;pointer-events:none}
+#bSearch.apt::after,body.lbl .btn[data-lbl]::after{content:attr(data-lbl);position:absolute;top:calc(100% + 1px);left:50%;transform:translateX(-50%);font:500 10px Oswald,sans-serif;color:#f1e6cc;background:#000b;padding:0 6px;border-radius:6px;white-space:nowrap;pointer-events:none}
 #bLight.on{filter:drop-shadow(0 0 10px #ffd27a) brightness(1.3)}
 #talk{position:fixed;left:12px;bottom:46px;max-width:min(520px,70vw);display:flex;gap:10px;align-items:flex-end;z-index:7;opacity:0;transform:translateY(12px);transition:opacity .35s,transform .35s;pointer-events:none}
 #talk.show{opacity:1;transform:none}
@@ -583,6 +583,15 @@ const buildings = [];
 const searchables = [];
 const WALL_T = 0.25;
 const propSlots = [];
+// ---------- muebles que se apartan: esconden una trampilla, un hueco o una puerta (la lupa pasa a «Apartar») ----------
+const APT = {}, APT_KIND = new Set(['Trampilla bajo la cómoda', 'Tinajas de la bodega', 'Trampilla del sótano', 'Armario arrastrado', 'Zarzas y piedras sueltas']);
+function dragMarks(x, z, dx, dz) { const L = Math.hypot(dx, dz) + 0.4, a = Math.atan2(dz, dx), m = new THREE.MeshBasicMaterial({ color: 0x1a1410, transparent: true, opacity: 0.35, depthWrite: false });
+  for (const o of [-0.28, 0.28]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(L, 0.05), m); q.rotation.x = -Math.PI / 2; q.rotation.z = -a; q.position.set(x + dx / 2 - Math.sin(a) * o, 0.02, z + dz / 2 + Math.cos(a) * o); scene.add(q); } } // marcas de arrastre: la pista
+function aptCover(id, slots, dx, dz, marks = true) { APT[id] = { slots, dx, dz }; if (marks && slots[0]) dragMarks(slots[0].x, slots[0].z, dx, dz); }
+function aptMove(sl, dx, dz, anim) { const bl = blockers.find(b => Math.abs(b.x - sl.x) < 0.05 && Math.abs(b.z - sl.z) < 0.05); const ox = sl.x, oz = sl.z; sl.x += dx; sl.z += dz; if (bl) { bl.x = sl.x; bl.z = sl.z; }
+  const h = sl.holder || sl.mesh; if (!h) return; if (!anim) { h.position.x = sl.x; h.position.z = sl.z; return; } const t0 = performance.now(); (function go() { const k = Math.min(1, (performance.now() - t0) / 700), e = k * k * (3 - 2 * k); h.position.x = ox + dx * e; h.position.z = oz + dz * e; if (k < 1) requestAnimationFrame(go); })(); }
+function aptOpen(id) { const A = APT[id]; if (!A || A.done) return; A.done = 1; FLAGS['apt_' + id] = 1; for (const sl of A.slots) aptMove(sl, A.dx, A.dz, true); try { burst(0.7, 220, 1, 0.45); blip(70, 50, 0.6, 'square', 0.03); } catch (e) {} }
+function aptSync() { for (const id in APT) { const A = APT[id]; if (!A.done && FLAGS['apt_' + id]) { A.done = 1; for (const sl of A.slots) aptMove(sl, A.dx, A.dz, false); const kd = { armario: 'Armario arrastrado', zarza: 'Zarzas y piedras sueltas' }[id]; if (kd) for (const q of searchables) if (q.kind === kd) q.done = true; } } } // partida cargada: ya estaban apartados
 function building(o) {
   const g = new THREE.Group(); g.userData.b = o; scene.add(g);
   const wallsG = new THREE.Group(); g.add(wallsG);
@@ -760,6 +769,7 @@ prop3d('m_cajas', 9.0, 26.3, 1.2, 0.3, 0.35, 'Cajas');
 building({ name: 'Casa de piedra', x0: -21, z0: -43, x1: -7, z1: -31, h: H2, wall: 't_mamposteria', floor: 't_barro_cocido', split: 'x',
   doors: [{ side: 'S', at: 0.5, w: 1.8, sprite: 'p_masia' }], decals: [winV('S', 0.2, 1.6, 'v_masia'), winV('S', 0.8, 1.6, 'v_masia'), winV('S', 0.2, 4.6, 'v_masia'), winV('S', 0.8, 4.6, 'v_masia'), ['S', 0.5, 4.7, 2.4, 2.4, 'b_balcon']],
   furn: [[-19.8, -38.5, 2.1, 1.6, 1.1, 0xd8d0c0, 'm_cama', Math.PI / 2], [-10, -40, 2, 1, 0.8, 0x7a5232, 'm_mesa_mantel'], [-13, -42.4, 0.7, 1.0, 1.9, 0xd8d0c0, 'm_cocina_rustica', 0]] });
+{ const sl = { key: 'm_comoda', x: -18, z: -34, h: 0.9, ry: Math.PI / 2 }; propSlots.push(sl); blockers.push({ x: -18, z: -34, r: 0.45 }); aptCover('comoda', [sl], 1.3, 0); } // la cómoda tapa la trampilla
 prop3d('m_nevera', -14.4, -42.5, 1.75, 0, 0.45, 'Nevera'); prop3d('m_estanteria', -17.5, -42.6, 1.9, 0, 0.4, 'Estantería'); prop3d('m_mesita_noche', -20.6, -40.15, 0.95, Math.PI / 2, 0.3, 'Mesita de noche'); prop3d('m_comoda', -20.0, -42.6, 1.15, 0, 0.4, 'Cómoda'); prop3d('m_silla_enea', -10, -41, 0.95, 0); prop3d('m_silla_enea', -10, -39, 0.95, Math.PI); prop3d('m_silla_enea', -11.4, -40, 0.95, Math.PI / 2);
 building({ name: 'Casa encalada', x0: 7, z0: -43, x1: 21, z1: -31, h: H2, wall: 't_pared_encalada', floor: 't_barro_cocido', split: 'x',
   doors: [{ side: 'S', at: 0.5, w: 1.4, sprite: 'p_chalet' }], decals: [winV('S', 0.2, 1.6, 'v_verde_ab'), winV('S', 0.8, 1.6, 'v_verde'), winV('S', 0.2, 4.6, 'v_verde'), winV('S', 0.8, 4.6, 'v_verde_ab'), ['S', 0.95, 3.2, 2.6, 3.4, 'b_buganvilla'], ['S', 0.5, 4.6, 2.6, 1.2, 'b_tendedero']],
@@ -2079,7 +2089,7 @@ function updateNeeds(dt, moving, running) {
   // buscar el mueble más cercano sin registrar
   nearS = null; let bd = 1.0;
   for (const sx of searchables) { if (sx.done || (sx.roof || null) !== (ROOF.on ? ROOF.set : null)) continue; const d = distToBox(sx, player.pos); if (d < bd) { bd = d; nearS = sx; } }
-  $('bSearch').style.display = nearS && !searching ? 'block' : 'none';
+  $('bSearch').style.display = nearS && !searching ? 'block' : 'none'; { const ap = nearS && APT_KIND.has(nearS.kind); $('bSearch').dataset.lbl = ap ? 'Apartar' : 'Registrar'; $('bSearch').classList.toggle('apt', !!ap); } aptSync();
   if (searching) {
     if (moving || player.hurt > 0 || distToBox(searching.s, player.pos) > 1.3) { searching = null; progHide(); info('Registro interrumpido'); }
     else { searching.t += dt; $('prog').firstElementChild.style.width = Math.min(100, searching.t / searching.dur * 100) + '%';
@@ -2794,7 +2804,7 @@ function marker(x, z, kind) { // pieza provisional hasta que llegue el modelo 3D
 }
 const SEWERS = [[8, -12, 'la plaza'], [40, -8.6, 'la calle Nueva'], [20, 36, 'el puerto'], [-28.5, 35, 'detrás de la lonja']];
 const SECRETS = [
-  { id: 1, n: 'Trampilla bajo la cómoda', x: -18, z: -34, mk: 'trampilla', need: () => true, open() { give([['fabada', 3], ['atun', 3]]); readNote('elias'); return 'Mueves la cómoda: debajo hay una trampilla. La bodega huele a vino y a humedad. Al fondo, una puerta de madera con candado.'; } },
+  { id: 1, n: 'Trampilla bajo la cómoda', x: -18, z: -34, mk: 'trampilla', need: () => true, open() { aptOpen('comoda'); give([['fabada', 3], ['atun', 3]]); readNote('elias'); return 'Mueves la cómoda: debajo hay una trampilla. La bodega huele a vino y a humedad. Al fondo, una puerta de madera con candado.'; } },
   { id: 2, n: 'Puerta del túnel (candado)', x: -10, z: -41, mk: 'puerta', need: () => SECRETS_DONE.has(1) && has('llave_bodega'), hint: () => SECRETS_DONE.has(1) ? 'Un candado oxidado. Necesitas su llave (alguien del puerto la llevaba).' : 'Una puerta en la pared. No sabes adónde da.',
     open() { give([['escopeta', 1], ['cartuchos', 8], ['bengala', 2]]); teleport(-83, 37); FLAGS.tunnel = true; return 'El túnel de los contrabandistas: 80 metros húmedos bajo el pueblo. Sales a la cala, junto a un alijo escondido. Ahora es un atajo de la plaza a la playa.'; }, again: () => FLAGS.tunnel, reuse: () => { teleport(-83, 37); info('Cruzas el túnel hasta la cala'); } },
   { id: 3, n: 'Altar lateral', x: 19, z: -73.5, mk: 'altarlat', need: () => true, open() { give([['botiquin', 1], ['llave_archivo', 1]]); readNote('ismael'); return 'Empujas el altar lateral: unas escaleras bajan a la cripta. Entre los nichos, el diario del padre Ismael y sus llaves del ayuntamiento.'; } },
@@ -3268,6 +3278,7 @@ function m5Build() {
   iwall(B, -10, 1360, -10, 1372, 6); iwall(B, 2, 1360, 2, 1372, 6); iwall(B, -10, 1372, -10, 1384, 6); iwall(B, 4, 1372, 4, 1384, 6);
   m5P('m_hogar_lena', -15, 1360.6, 2.6, 0, 0.9, null, FB.hogar);
   for (const [x, z, h] of [[-20.2, 1373.6, 1.2], [-19, 1373.6, 1.1], [-17.8, 1373.6, 1.25], [-20, 1382.6, 1.2], [-18.6, 1382.6, 1.15], [-12.2, 1382.6, 1.25]]) m5P('m_tinaja', x, z, h, rnd(0, 6), 0.45, null, FB.tinaja);
+  aptCover('bodega', propSlots.filter(q => q.key === 'm_tinaja' && Math.abs(q.z - 1382.6) < 0.1 && q.x > -20.5 && q.x < -18), 0, -1.3); // se apartan y dejan ver la puerta baja
   m5P('m_barricas', -14, 1378, 1.5, Math.PI / 2, 0.8, 'Barricas de vino', FB.barricas);
   { const st = new THREE.Group(), mt = m5Mat(0x6b4a2e, 't_madera_tablones'); for (let k = 0; k < 10; k++) st.add(BX(1.0, 0.25, 0.32, mt, 0, k * 0.3, -k * 0.32)); st.position.set(2.8, 0, 1383.5); scene.add(st); blockers.push({ x: 2.8, z: 1381.6, r: 0.55 }); } // escalera al desván
   // porche al sur con bancos, y el patio con el pozo, la era y la parra
@@ -3326,7 +3337,11 @@ function m5Build() {
   // búnker de la ladera: talud de roca con la puerta blindada (oeste)
   { const rock = new THREE.Mesh(new THREE.BoxGeometry(9, 4.5, 6), new THREE.MeshStandardMaterial({ map: tex('t_roca_acantilado', 3, 2), roughness: 0.95 })); add(rock, -74.5, 2.25, 1371); rectWalls(-79, 1368, -70, 1374);
     const fr = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.8, 3.4), new THREE.MeshStandardMaterial({ map: tex('t_hormigon_bunker', 1, 1) })); add(fr, -69.8, 1.4, 1371);
-    propSlots.push({ key: 'm_puerta_bunker', x: -69.4, z: 1371, h: 2.3, ry: Math.PI / 2 }); }
+    propSlots.push({ key: 'm_puerta_bunker', x: -69.4, z: 1371, h: 2.3, ry: Math.PI / 2 });
+    const zs = [[-68.4, 1370.4, 1.1], [-68.3, 1371.7, 0.9]].map(([x, z, h]) => { const sl = { key: 'm_roca', x, z, h, ry: rnd(0, 6) }; propSlots.push(sl); blockers.push({ x, z, r: 0.6 }); return sl; });
+    const zm = new THREE.MeshStandardMaterial({ color: 0x4f5a2a, roughness: 1 }); for (const [x, z] of [[-68.0, 1371.0], [-68.6, 1372.3], [-68.5, 1369.8]]) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), zm); b.scale.y = 0.7; b.position.set(x, 0.35, z); scene.add(b); zs.push({ x, z, mesh: b }); }
+    aptCover('zarza', zs, 0, 2.6, false);
+    searchables.push({ x: -67.6, z: 1371, w: 1.4, d: 2.4, ry: 0, kind: 'Zarzas y piedras sueltas', mesh: null, done: !!FLAGS.apt_zarza, secret: { n: 'Zarzas y piedras sueltas', need: () => has('palanca') || player.weapon === 'palanca', hint: () => 'Zarzas y piedras amontonadas contra la roca… detrás brilla algo metálico. Con una palanca podrías apartarlas.', open() { aptOpen('zarza'); return 'Haces palanca y apartas las piedras y las zarzas: detrás hay una puerta blindada metida en la roca, con un teclado.'; } } }); }
   // barranco seco (suroeste), uno de los caminos de la horda
   noisyPatch(-82, 1398, -66, 1446, 't_lecho_barranco', 5, 0.02, 1.4, 0.6);
   for (let k = 0; k < 22; k++) propSlots.push({ key: 'm_roca', x: rnd(-80, -67), z: rnd(1400, 1440), h: rnd(0.4, 1.2), ry: rnd(0, 6) });
@@ -3350,8 +3365,8 @@ function goMasia(back) {
 
 // ---------- MAPA 5: secretos (8), escondites ocultos (8), trabajos de la finca, horda cada 3 noches ----------
 const M5SEC = [
-  { id: 1, n: 'Tinajas de la bodega', x: -18.2, z: 1382.4, open() { FLAGS.m5pasadizo = 1; setTimeout(() => story('h10_bodega', 'La cueva del manantial', 'Detrás de las tinajas, una puerta baja de tablas. Un pasadizo húmedo baja hasta una cueva con un manantial que no se seca nunca… y sigue hasta salir al barranco. Si la masía cae, por aquí se escapa.', null), 600); give([['agua', 3]]); return 'Al mover las tinajas notas corriente de aire: hay un pasadizo detrás.'; } },
-  { id: 2, n: 'Puerta blindada de la ladera', x: -69, z: 1371, need: () => FLAGS.codigoWeber, hint: () => 'Una puerta blindada metida en la roca, con teclado. Hace falta un código militar… la doctora Weber lo sabrá.', open() { FLAGS.m5bunker = 1; give([['generador', 1], ['cartuchos', 12], ['conserva', 4], ['agua', 4], ['botiquin', 1]]); return 'El código de Weber funciona también aquí. Dentro: generador, literas, comida y munición. Es el refugio de último recurso de la finca: aquí puedes dormir aunque haya horda.'; } },
+  { id: 1, n: 'Tinajas de la bodega', x: -18.2, z: 1382.4, open() { aptOpen('bodega'); FLAGS.m5pasadizo = 1; setTimeout(() => story('h10_bodega', 'La cueva del manantial', 'Detrás de las tinajas, una puerta baja de tablas. Un pasadizo húmedo baja hasta una cueva con un manantial que no se seca nunca… y sigue hasta salir al barranco. Si la masía cae, por aquí se escapa.', null), 600); give([['agua', 3]]); return 'Al mover las tinajas notas corriente de aire: hay un pasadizo detrás.'; } },
+  { id: 2, n: 'Puerta blindada de la ladera', x: -69, z: 1371, need: () => FLAGS.apt_zarza && FLAGS.codigoWeber, hint: () => !FLAGS.apt_zarza ? 'Zarzas y piedras tapan la roca. Primero hay que apartarlas.' : 'Una puerta blindada metida en la roca, con teclado. Hace falta un código militar… la doctora Weber lo sabrá.', open() { FLAGS.m5bunker = 1; give([['generador', 1], ['cartuchos', 12], ['conserva', 4], ['agua', 4], ['botiquin', 1]]); return 'El código de Weber funciona también aquí. Dentro: generador, literas, comida y munición. Es el refugio de último recurso de la finca: aquí puedes dormir aunque haya horda.'; } },
   { id: 3, n: 'Pozo seco del bancal alto', x: -50.5, z: 1402.2, need: () => has('cuerda'), hint: () => 'Un pozo viejo y seco en la esquina del bancal. Sin cuerda no hay forma de bajar.', open() { give([['monedas', 15], ['escopeta', 1], ['semillas', 3]]); return 'Atas la cuerda y bajas al pozo seco. Al fondo, envuelto en una manta, el alijo del abuelo: monedas, una escopeta vieja bien engrasada y semillas antiguas.'; } },
   { id: 4, n: 'Pajar del granero', x: 21.4, z: 1366.6, open() { const B = BIKES.find(b => b.n === 'Moto vieja'); if (B) B.hint = 'Le falta una bujía para arrancar.'; return 'Apartas la paja: debajo hay una moto vieja cubierta con una lona. Las ruedas aguantan. Le falta una bujía para arrancar.'; } },
   { id: 5, n: 'Sagrario de la capilla', x: 57, z: 1318.6, need: () => has('llave_capilla'), hint: () => 'El sagrario de la capilla está cerrado con llave. ¿Dónde guardaría el abuelo una llave… lejos de los curiosos?', open() { give([['monedas', 6], ['botiquin', 1]]); setTimeout(() => showModal({ title: 'Diario de la familia', paper: '«Cuatro generaciones en esta tierra. Si llegas aquí y nosotros no estamos: el pozo nunca se seca si la acequia corre, y desde la caseta del pastor se ve el faro. Si alguna vez hay que huir, que sea por mar. — Familia Olivé»' }), 700); return 'Con la llave de la colmena abres el sagrario: el diario de la familia y algunas cosas guardadas.'; } },
@@ -3552,6 +3567,8 @@ function m4Build() {
     building({ name: 'Casa del casco', x0, z0, x1, z1, h: 6.4, wall: pick(['t_estuco_ocre', 't_estuco_rosa', 't_revoque_blanco', 't_revoque_amarillo', 't_pared_encalada']), floor: 't_barro_cocido', doors: [{ side, at: (side === 'N' || side === 'S') ? (Math.floor((x0 + x1) / 2) + 0.5 - x0) / (x1 - x0) : (Math.floor((z0 + z1) / 2) + 0.5 - z0) / (z1 - z0), w: 1.5, sprite: pick(['p_verde', 'p_marron']) }], // puerta centrada en la rejilla: los zombis también entran
       decals: [...['N', 'S', 'E', 'W'].map(s => [s, 0.3, 4.6, 0.9, 1.2, pick(['v_verde', 'v_marron', 'b_buganvilla'])]), ...['N', 'S', 'E', 'W'].filter(s => s !== side).map(s => [s, 0.7, 1.7, 0.9, 1.2, 'v_verde'])],
       furn: [[x0 + 1.2, z0 + 1.2, 0.9, 1.9, 0.6, 0xc8c0b0, 'm_cama_hierro', 0], [x1 - 1.2, z1 - 1.2, 1.0, 0.8, 0.8, 0x7a5232, 'm_mesa_mantel', 0]] }); });
+  { const sl = { key: 'm_armario', x: -47.5, z: 1723.5, h: 2.0, ry: Math.PI }; propSlots.push(sl); blockers.push({ x: -47.5, z: 1723.5, r: 0.5 }); aptCover('armario', [sl], -1.2, 0); // un armario con marcas de arrastre en una casa del casco
+    searchables.push({ x: -47.5, z: 1723.4, w: 1.2, d: 0.8, ry: 0, kind: 'Armario arrastrado', mesh: null, done: !!FLAGS.apt_armario, secret: { n: 'Armario arrastrado', need: () => true, open() { aptOpen('armario'); give([['conserva', 3], ['agua', 2], ['balas', 12], ['botiquin', 1]]); gainXP(30); return 'El suelo tiene marcas de arrastre… Apartas el armario: detrás hay un hueco en la pared con provisiones de alguien que pensaba volver.'; } } }); }
   // 7 · Estación de autobuses
   for (const x of [-4, 4, 12, 20]) m5P('v_autobus', x, 1722, 3.05, 0, 0, null, FB4.bus);
   for (const x of [-4, 4, 12, 20]) { blockers.push({ x, z: 1718, r: 1.3 }, { x, z: 1722, r: 1.3 }, { x, z: 1726, r: 1.3 }); }
@@ -3812,6 +3829,9 @@ function m6Build() {
     const d = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.2, 0.2), m5Mat(0x4a3424)); d.position.set(x + 0.8, 1.1, z + 3.25); d.rotation.y = 0.25; scene.add(d);
     M6.beam = new THREE.SpotLight(0xfff0c0, 0, 120, 0.12, 0.5, 1); M6.beam.position.set(x, 20.5, z); M6.beam.target.position.set(x + 50, 0, z); scene.add(M6.beam, M6.beam.target); }
   // casa del farero
+  { const rug = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.15), new THREE.MeshStandardMaterial({ color: 0x7a2e22, roughness: 1 })); rug.rotation.x = -Math.PI / 2; rug.position.set(X6(57.5), 0.035, Z6(36.6)); scene.add(rug);
+    const bd = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.9), new THREE.MeshStandardMaterial({ color: 0xc89a52, roughness: 1 })); bd.rotation.x = -Math.PI / 2; bd.position.set(X6(57.5), 0.04, Z6(36.6)); scene.add(bd);
+aptCover('alfombra', [{ x: X6(57.5), z: Z6(36.6), mesh: rug }, { x: X6(57.5), z: Z6(36.6), mesh: bd }], 0, -1.25, false); } // la alfombra tapa la trampilla
   building({ name: 'Casa del farero', x0: X6(46.5), z0: Z6(30), x1: X6(61), z1: Z6(38), h: 5.2, wall: 't_revoque_blanco', floor: 't_barro_cocido', roofCol: null, doors: [{ side: 'S', at: 0.35, w: 1.6, sprite: 'p_verde' }, { side: 'W', at: 0.5, w: 1.5 }],
     decals: [['S', 0.15, 1.7, 0.9, 1.2, 'v_verde'], ['S', 0.65, 1.7, 0.9, 1.2, 'v_verde'], ['S', 0.88, 1.7, 0.9, 1.2, 'v_verde'], ['N', 0.3, 1.7, 0.9, 1.2, 'v_verde'], ['N', 0.75, 1.7, 0.9, 1.2, 'v_verde'], ['E', 0.5, 1.7, 0.9, 1.2, 'v_verde']],
     furn: [[X6(59.6), Z6(31.4), 1.6, 0.8, 1.0, 0x6b6b6b, 'm_radio', 0], [X6(55.5), Z6(31.0), 1.4, 0.7, 0.75, 0x7a5232, 'm_escritorio', 0], [X6(48), Z6(31.2), 1.6, 0.8, 1.0, 0x6b4a2e, 'm_cocina_rustica', 0], [X6(50.5), Z6(35), 1.2, 0.8, 0.75, 0x7a5232, 'm_mesa_mantel', 0], [X6(59.6), Z6(36.2), 0.9, 1.9, 0.6, 0xc8c0b0, 'm_cama_hierro', 0], [X6(55), Z6(37.3), 1.4, 0.5, 1.9, 0x6b4a2e, 'm_estanteria', Math.PI]] });
@@ -3874,7 +3894,7 @@ function faroFloor(f, top) { const R = FARO_F[f]; teleport(top ? R.x1 - 1.6 : R.
   info(f === 4 ? 'La linterna del faro' : 'Faro · planta ' + (f + 1)); }
 const M6SEC = [
   { id: 1, n: 'Gruta bajo el faro', x: X6(29), z: Z6(59.6), need: () => M6.tide(), hint: () => 'Al pie del acantilado se abre una gruta, pero el mar la cubre. Con la marea baja (6-9 h o 18-20 h) se podría entrar.', open() { FLAGS.gruta = 1; setTimeout(() => teleport(-15, 2253), 400); return 'Con la marea baja, las rocas asoman y se puede entrar en la gruta. Dentro, medio hundido en el agua, el casco de un velero antiguo: un pecio.'; }, again: true },
-  { id: 2, n: 'Trampilla del sótano', x: X6(57.5), z: Z6(36.6), open() { give([['carta_nautica', 1]]); FLAGS.ruta = 1; return 'Bajo la alfombra de la casa del farero, una trampilla. En el sótano: cartas náuticas de toda la costa y la ruta de evacuación marcada en rojo, con la frecuencia de radio del barco.'; } },
+  { id: 2, n: 'Trampilla del sótano', x: X6(57.5), z: Z6(36.6), open() { aptOpen('alfombra'); give([['carta_nautica', 1]]); FLAGS.ruta = 1; return 'Bajo la alfombra de la casa del farero, una trampilla. En el sótano: cartas náuticas de toda la costa y la ruta de evacuación marcada en rojo, con la frecuencia de radio del barco.'; } },
   { id: 3, n: 'Escalera de la torre vigía', x: X6(83), z: Z6(74.8), need: () => (inv.tablas || 0) >= 2, hint: () => 'La escalera de piedra de la torre vigía tiene los peldaños de arriba rotos. Con 2 tablas podrías repararlos.', open() { inv.tablas -= 2; if (!inv.tablas) delete inv.tablas; drawInv(); FLAGS.torre = 1; FLAGS.m6All = 1; return 'Reparas los peldaños con las tablas y subes a lo alto de la torre: se ve todo, el faro, el espigón… y bajo la ermita, una cueva que solo se ve desde aquí.'; } },
   { id: 4, n: 'Diario de la ermita', x: X6(96.5), z: Z6(70), open() { setTimeout(() => showModal({ title: 'Diario del padre Ismael', paper: '«Vine al islote a rezar por los que no pudieron huir. Desde aquí veo el faro cada noche, apagado. Si alguien lo enciende, que sepa que no estaba solo: cada noche encendí una vela por quien lo intentara. — Ismael»' }), 600); gainXP(30); return 'Sobre el altar de la ermita, un cuaderno con la letra del padre Ismael.'; } },
   { id: 5, n: 'Nido de gaviotas', x: X6(70.2), z: Z6(30.5), need: () => has('cuerda'), hint: () => 'Las gaviotas chillan siempre en lo alto de esta roca. Algo brilla en su nido… sin cuerda no se puede trepar.', open() { give([['anillo_alc', 1], ['llave', 1], ['monedas', 8]]); FLAGS.anilloAlc = 1; setTimeout(() => story('h12_nido_gaviotas', 'El nido de gaviotas', 'Las gaviotas lo han llenado de cosas que brillan: chapas, cucharas, llaves… y un anillo de plata con un sello. Es el de Rosa, la alcaldesa de Cala Morena.', null), 500); return 'Trepas con la cuerda hasta el nido.'; } },
