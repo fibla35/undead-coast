@@ -37,9 +37,9 @@ canvas{display:block}
 <div id="dead"><h1>HAS MUERTO</h1><p id="deadinfo"></p><button class="big" id="again">VOLVER A EMPEZAR</button></div>
 
 <style>
-#hud{position:fixed;left:12px;top:max(12px,env(safe-area-inset-top));display:flex;flex-direction:column;gap:6px;z-index:5;pointer-events:none}
-.st{display:flex;align-items:center;gap:8px;font:500 13px Oswald,sans-serif;text-shadow:0 1px 2px #000}
-.st b{display:block;width:120px;height:9px;border-radius:5px;background:#0008;overflow:hidden;border:1px solid #ffffff30}
+#hud{position:fixed;left:12px;top:max(10px,env(safe-area-inset-top));display:flex;flex-direction:column;gap:2px;z-index:5;pointer-events:none}
+.st{display:flex;align-items:center;gap:6px;font:500 11px Oswald,sans-serif;line-height:1.25;text-shadow:0 1px 2px #000}.st:has(b){display:grid;grid-template-columns:44px auto}
+.st b{display:block;width:96px;height:7px;border-radius:5px;background:#0008;overflow:hidden;border:1px solid #ffffff30}
 .st b i{display:block;height:100%}
 #info{position:fixed;left:50%;top:calc(max(12px,env(safe-area-inset-top)) + 96px);transform:translateX(-50%);font:500 15px Oswald,sans-serif;background:#000b;padding:6px 16px;border-radius:14px;z-index:5;pointer-events:none;max-width:min(62vw,560px);text-align:center;line-height:1.3;transition:opacity .3s}
 #where{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);font:500 16px Oswald,sans-serif;background:#000a;padding:5px 16px;border-radius:20px;z-index:5;pointer-events:none;opacity:0;transition:opacity .4s}
@@ -61,12 +61,12 @@ canvas{display:block}
 #bSearch{right:150px;bottom:126px;width:70px;height:70px;background-image:url(a/ui_buscar.webp);display:none}
 #bBar{right:150px;bottom:206px;width:70px;height:70px;background-image:url(a/ui_tapiar.webp);display:none}
 #bCrouch{right:226px;bottom:40px;width:62px;height:62px;background-image:url(a/ui_agachar.webp)}
-#bSleep{left:14px;top:212px;width:54px;height:54px;background-image:url(a/ui_dormir.webp);display:none}
+#bSleep{left:14px;top:calc(var(--hb,150px) + 60px);width:54px;height:54px;background-image:url(a/ui_dormir.webp);display:none}
 #fade{position:fixed;inset:0;background:#05070c;opacity:0;pointer-events:none;z-index:15;transition:opacity 1.2s;display:flex;align-items:center;justify-content:center;font:700 28px Oswald,sans-serif;color:#e9d8b8}
-#bLight{left:14px;top:150px;width:54px;height:54px;background-image:url(a/ui_linterna.webp)}
-#bMap{left:14px;top:212px;width:54px;height:54px;background-image:url(a/ui_mapa.webp)}
-#bCraft{left:76px;top:274px;width:54px;height:54px;background:radial-gradient(circle,#2a2420 55%,#6b5034 57%,#3a2c20 70%,transparent 72%);}#bCraft i{position:absolute;inset:8px;background:url(a/it_hornillo.webp) center/contain no-repeat}
-#bBag{left:14px;top:274px;width:54px;height:54px;background-image:url(a/ui_mochila.webp)}#bBag span{position:absolute;right:-6px;bottom:-4px;font:600 11px Oswald,sans-serif;color:#f1e6cc;background:#000c;border-radius:8px;padding:1px 5px}
+#bLight{left:14px;top:var(--hb,150px);width:54px;height:54px;background-image:url(a/ui_linterna.webp)}
+#bMap{left:14px;top:calc(var(--hb,150px) + 60px);width:54px;height:54px;background-image:url(a/ui_mapa.webp)}
+#bCraft{left:21px;top:calc(var(--hb,150px) + 182px);width:40px;height:40px;background:radial-gradient(circle,#2a2420 55%,#6b5034 57%,#3a2c20 70%,transparent 72%);}#bCraft i{position:absolute;inset:6px;background:url(a/it_hornillo.webp) center/contain no-repeat}
+#bBag{left:14px;top:calc(var(--hb,150px) + 120px);width:54px;height:54px;background-image:url(a/ui_mochila.webp)}#bBag span{position:absolute;right:-6px;bottom:-4px;font:600 11px Oswald,sans-serif;color:#f1e6cc;background:#000c;border-radius:8px;padding:1px 5px}
 #inv.off{display:none}
 #mapv{position:fixed;inset:0;background:#000c;z-index:20;display:none;align-items:center;justify-content:center}
 #mapv.show{display:flex}
@@ -164,10 +164,13 @@ const $ = id => document.getElementById(id);
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 // ---------- renderer / scene ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); renderer.domElement.addEventListener('webglcontextlost', () => window.__diag && window.__diag('Se ha perdido el contexto 3D (memoria de gráficos llena)'));
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const CFG = (() => { let c = {}; try { c = JSON.parse(localStorage.getItem('uc_cfg') || '{}'); } catch (e) {} const mob = matchMedia('(pointer:coarse)').matches;
+  return { q: c.q || (mob ? 'medio' : 'alto'), mus: c.mus ?? 0.5, sfx: c.sfx ?? 0.8, eco: c.eco ?? mob }; })();   // calidad, volumen de música y efectos, ahorro de batería
+function saveCfg() { try { localStorage.setItem('uc_cfg', JSON.stringify(CFG)); } catch (e) {} }
+const renderer = new THREE.WebGLRenderer({ antialias: CFG.q !== 'bajo', powerPreference: CFG.q === 'alto' ? 'high-performance' : 'default' }); renderer.domElement.addEventListener('webglcontextlost', () => window.__diag && window.__diag('Se ha perdido el contexto 3D (memoria de gráficos llena)'));
+renderer.setPixelRatio(Math.min(devicePixelRatio, { bajo: 1, medio: 1.5, alto: 2 }[CFG.q]));
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = CFG.q !== 'bajo';
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
@@ -182,7 +185,7 @@ const hemi = new THREE.HemisphereLight(0xffe2c0, 0x4a5a6a, 1.15);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffc98f, 2.4);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(CFG.q === 'alto' ? 2048 : 1024, CFG.q === 'alto' ? 2048 : 1024);
 const sc = sun.shadow.camera; sc.left = -38; sc.right = 38; sc.top = 38; sc.bottom = -38; sc.near = 1; sc.far = 160;
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
 const _sf = new THREE.Vector3(), _sr = new THREE.Vector3(), _su = new THREE.Vector3(), _sp = new THREE.Vector3();
@@ -1972,7 +1975,7 @@ function setWeapon(k) {
 }
 function progShow(t) { $('prog').firstElementChild.style.width = '0%'; $('prog').style.display = 'block'; $('progt').textContent = t; $('progt').style.display = 'block'; }
 function progHide() { $('prog').style.display = 'none'; $('progt').style.display = 'none'; }
-function showLoot(list, golds) { const L = $('loot'); L.innerHTML = list.map(k => `<img src="${IC('it_' + k)}" alt="${ITEMS[k][0]}"${golds.includes(k) ? ' class="gold"' : ''}>`).join(''); L.style.opacity = 1; clearTimeout(L.t); L.t = setTimeout(() => L.style.opacity = 0, golds.length ? 2600 : 1500); }
+function showLoot(list, golds) { if (list && list.length) SFX.pick(); const L = $('loot'); L.innerHTML = list.map(k => `<img src="${IC('it_' + k)}" alt="${ITEMS[k][0]}"${golds.includes(k) ? ' class="gold"' : ''}>`).join(''); L.style.opacity = 1; clearTimeout(L.t); L.t = setTimeout(() => L.style.opacity = 0, golds.length ? 2600 : 1500); }
 const RARE = ['revolver', 'mochila_militar', 'botiquin', 'ballesta', 'silenciador', 'casco_militar', 'carcaj', 'pistola'];
 // ---------- la chopper: una vez arreglada se puede montar (F para montar y bajar) ----------
 const RIDE = { on: false, b: null };
@@ -2389,7 +2392,8 @@ function throwFlare() {
 }
 function doHit() {
   const fx = Math.sin(player.dir), fz = Math.cos(player.dir); let hit = false;
-  const GG = GUNS[player.weapon]; if (GG && (!GG.ammo || (inv[GG.ammo] || 0) > 0)) { const a = AIM.shot; AIM.shot = null; return fireGun(player.weapon, a); }
+  const GG = GUNS[player.weapon]; if (GG && (!GG.ammo || (inv[GG.ammo] || 0) > 0)) { const a = AIM.shot; AIM.shot = null; SFX.shot(player.weapon); return fireGun(player.weapon, a); }
+  SFX.swing();
   const dmg = player.weapon ? (player.weapon === 'martillo' ? 1.5 : GUNS[player.weapon] ? 1 : ITEMS[player.weapon][2]) : 1, reach = player.weapon ? (player.weapon === 'bichero' || player.weapon === 'pala' ? 2.6 : player.weapon === 'cuchillo' ? 1.8 : 2.2) : 1.7; let wearHit = false;
   for (const z of zombies) {
     if (z.dead) continue;
@@ -2399,13 +2403,13 @@ function doHit() {
       if (z.hp <= 0) { z.dead = 0.001; player.kills++; killQuiet = true; onKill(z); info('Zombi abatido · ' + player.kills); }
     }
   }
-  if (!hit) player.st += 2;
+  if (!hit) player.st += 2; if (wearHit) SFX.hit();
   const k = player.weapon;
   if (k && wearHit) { if (wdur[k] == null) wdur[k] = WDUR[k]; if (--wdur[k] <= 0) { inv[k]--; if (!inv[k]) delete inv[k]; delete wdur[k]; setWeapon(inv[k] ? k : null); info('¡Se ha roto: ' + ITEMS[k][0] + '!'); drawInv(); } }
 }
 function push() {
   if (!playing || player.pushCd > 0 || player.st < 12) return;
-  player.pushCd = 0.9; player.st -= 12; player.pushT = 0.35;
+  player.pushCd = 0.9; player.st -= 12; player.pushT = 0.35; SFX.push();
   for (const z of zombies) {
     if (z.dead) continue;
     const dx = z.pos.x - player.pos.x, dz = z.pos.z - player.pos.z, d = Math.hypot(dx, dz);
@@ -2417,7 +2421,7 @@ function push() {
 let playing = false, last = performance.now(), tSea = 0, whereName = '';
 const tmpV = new THREE.Vector3(), ray = new THREE.Raycaster();
 function update(dt) {
-  missionsTick(dt); systemsTick(dt);
+  missionsTick(dt); systemsTick(dt); musicTick(dt);
   // player move
   let mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x, mz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0) + joy.y;
   if (MG.on) { mx = 0; mz = 0; }
@@ -2503,6 +2507,7 @@ function update(dt) {
     const was = z.state;
     if (z.prey && d < 8) z.state = 'chase';
     if (d < noise || seen || (z.state === 'chase' && d < 4)) z.state = 'chase'; else if (d > 26) z.state = 'wander';
+    if (z.state === 'chase' && was !== 'chase' && d < 22 && performance.now() - (window.grT || 0) > 1800) { window.grT = performance.now(); SFX.groan(d); } // gruñido al verte
     if (z.type === 'chillon' && seen && was !== 'chase' && !z.screamed) { // al verte chilla: los zombis cercanos vienen a por ti
       z.screamed = true; z.stun = 0.9; info('¡Un zombi chilla y avisa a los demás!');
       for (const o of zombies) if (!o.dead && o !== z && Math.hypot(o.pos.x - z.pos.x, o.pos.z - z.pos.z) < 24) o.state = 'chase'; }
@@ -2550,7 +2555,7 @@ function update(dt) {
     zp.rotation.z = Math.sin(z.walk) * 0.04 * z.k;
     z.atkT = Math.max(0, (z.atkT || 0) - dt);
     if (z.hitDue && z.atkT < Z_ATK * 0.47 && z.prey) { z.hitDue = false; if (d < 1.5 && z.stun <= 0) npcHurt(z.prey, z.T.dmg); }
-    if (z.hitDue && z.atkT < Z_ATK * 0.47) { z.hitDue = false; if (d < 1.5 && z.stun <= 0) { player.hp -= z.T.dmg * (1 - Math.min(0.6, wornDef() + (FLAGS.chaleco ? 0.2 : 0))); player.hurt = 0.3; if (!player.bleed && Math.random() < 0.3) { player.bleed = true; info('¡Arañazo! Sangras: usa una venda'); } } }
+    if (z.hitDue && z.atkT < Z_ATK * 0.47) { z.hitDue = false; if (d < 1.5 && z.stun <= 0) { SFX.hurt(); player.hp -= z.T.dmg * (1 - Math.min(0.6, wornDef() + (FLAGS.chaleco ? 0.2 : 0))); player.hurt = 0.3; if (!player.bleed && Math.random() < 0.3) { player.bleed = true; info('¡Arañazo! Sangras: usa una venda'); } } }
     const za = z.atkT > 0 ? 1 - z.atkT / Z_ATK : 0;
     z.ch = (z.ch || 0) + ((z.state === 'chase' ? 1 : 0) - (z.ch || 0)) * Math.min(1, dt * 3);
     const sprint = z.type === 'corredor' && z.state === 'chase' && spd > 2 && za === 0;
@@ -2594,12 +2599,16 @@ function update(dt) {
   document.body.style.boxShadow = player.hurt > 0 ? 'inset 0 0 80px #b0000099' : '';
   if (player.hp <= 0) die();
 }
+let lastDraw = 0;
 function loop(now) {
+  requestAnimationFrame(loop);
+  if (document.hidden) { last = now; return; }                                   // en segundo plano no se dibuja ni se calcula nada
+  const cap = CFG.eco || (!playing && !modalOpen) ? 30 : 60; if (now - lastDraw < 1000 / cap - 3) return; lastDraw = now; // tope de fps: ahorra batería
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (playing && !sleeping && !modalOpen) update(dt);
   renderer.render(scene, camera);
-  requestAnimationFrame(loop);
 }
+document.addEventListener('visibilitychange', () => { try { if (actx) document.hidden ? actx.suspend() : actx.resume(); } catch (e) {} if (document.hidden && playing) try { saveGame(); } catch (e) {} });
 function die() {
   closeModal(); saveLegacy(); const rec = saveRecords(); clearSave(); playing = false; const s = Math.round((performance.now() - player.t0) / 1000);
   $("deadinfo").textContent = `Has aguantado ${Math.floor(s / 60)} min ${s % 60} s (día ${world.day}) · Zombis abatidos: ${player.kills} · Secretos ${secretCount()}/12 · Nivel ${LV.lvl}\n${recordsText()}`;
@@ -2627,9 +2636,23 @@ function askQuit() { if (!playing || modalOpen) return; // menú de opciones (bo
     { t: 'Seguir jugando' },
     { t: 'Guardar partida', fn: () => { saveGame(); info('Partida guardada'); } },
     { t: '📓 Libreta', fn: () => setTimeout(openLibreta, 50) },
+    { t: '⚙ Ajustes: gráficos y sonido', alt: true, fn: () => setTimeout(openCfg, 50) },
     { t: 'Viajar a un mapa (prueba)', alt: true, fn: travelMenu },
     { t: 'Controles', alt: true, fn: () => showModal({ title: 'Controles', text: $('help').textContent.split(' · ').join('<br>') }) },
     { t: 'Guardar y salir al menú', alt: true, fn: () => showModal({ title: 'Salir al menú', text: 'Se guarda la partida y vuelves a la portada. Podrás seguir con CONTINUAR.', btns: [{ t: 'Salir', fn: quitToTitle }, { t: 'Cancelar', alt: true }] }) }] }); }
+// ajustes: calidad gráfica, ahorro de batería y volumen de música y efectos (se guardan en el móvil)
+function applyQ() { renderer.setPixelRatio(Math.min(devicePixelRatio, { bajo: 1, medio: 1.5, alto: 2 }[CFG.q])); renderer.setSize(innerWidth, innerHeight);
+  const sh = CFG.q !== 'bajo'; if (renderer.shadowMap.enabled !== sh) { renderer.shadowMap.enabled = sh; scene.traverse(o => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.needsUpdate = true); }); }
+  const ms = CFG.q === 'alto' ? 2048 : 1024; if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } }
+function cfgHTML() { const b = (on, t, f) => `<button onclick="${f}" class="${on ? '' : 'alt'}" style="padding:5px 12px;margin:2px">${t}</button>`;
+  return `<div style="text-align:left;line-height:2">
+  <b>Gráficos</b><br>${['bajo', 'medio', 'alto'].map(q => b(CFG.q === q, q[0].toUpperCase() + q.slice(1), `cfgSet('q','${q}')`)).join('')}<br><small style="opacity:.7">Bajo: sin sombras y menos resolución (va en cualquier móvil y gasta menos). Alto: sombras finas y máxima nitidez.</small><br>
+  <b>Ahorro de batería</b> ${b(CFG.eco, 'Sí (30 fps)', "cfgSet('eco',true)")}${b(!CFG.eco, 'No (60 fps)', "cfgSet('eco',false)")}<br>
+  <b>Música</b> <input type="range" min="0" max="100" value="${Math.round(CFG.mus * 100)}" oninput="cfgSet('mus',this.value/100,1)" style="width:55%;vertical-align:middle"><br>
+  <b>Efectos</b> <input type="range" min="0" max="100" value="${Math.round(CFG.sfx * 100)}" oninput="cfgSet('sfx',this.value/100,1)" onchange="SFX.pick()" style="width:55%;vertical-align:middle"></div>`; }
+window.cfgSet = (k, v, keep) => { CFG[k] = v; saveCfg(); if (k === 'q') applyQ(); setVol(); if (!keep) { const b = document.getElementById('cfgBody'); if (b) b.innerHTML = cfgHTML(); } };
+window.openCfg = () => openCfg();
+function openCfg() { audio(); showModal({ title: '⚙ Ajustes', text: `<div id="cfgBody">${cfgHTML()}</div>` }); }
 // modo prueba: viajar a cualquier mapa sin haberlo desbloqueado
 const TRAVEL = [['1 · Cala Morena', () => { if (RIDE.on) dismountBike(); teleport(0, -10); }], ['2 · El Mistral (barco)', () => goShip()], ['3 · Carretera de la Costa', () => goRoad()], ['5 · Masía del Olivar', () => goMasia()],
   ['4 · Puerto Alto', () => goPuerto()], ['4 · Sótano del hospital', () => { goPuerto(); goBase(-17, 1904); }], ['6 · El Faro y el Islote', () => { FLAGS.faroVisto = 1; goFaro(); }]];
@@ -2825,11 +2848,12 @@ function npcFight(o, U, dt) {
   const [z, dz] = zn, ex = z.pos.x - o.position.x, ez = z.pos.z - o.position.z;
   if (!U.alarm) { U.alarm = 1; if (Math.hypot(player.pos.x - o.position.x, player.pos.z - o.position.z) < 25) info(NPC_FIGHT.has(U.key) ? `${nm} se defiende de un zombi` : `${nm} grita: «¡Socorro! ¡Un zombi!»`); }
   if (NPC_FIGHT.has(U.key)) { o.rotation.y = Math.atan2(ex, ez);
-    if (NPC_GUN.has(U.key) && dz > 1.4) { if (U.cd <= 0) { U.cd = 1.5; muzzle.position.set(o.position.x + ex / dz * 0.8, 1.35, o.position.z + ez / dz * 0.8); muzzle.intensity = 18; setTimeout(() => muzzle.intensity = 0, 60);
+    if (NPC_GUN.has(U.key) && dz > 1.4) { if (U.cd <= 0) { U.cd = 1.5; muzzle.position.set(o.position.x + ex / dz * 0.8, 1.35, o.position.z + ez / dz * 0.8); muzzle.intensity = 18; setTimeout(() => muzzle.intensity = 0, 60); U.swing = 0.35; SFX.shot('pistola', Math.hypot(player.pos.x - o.position.x, player.pos.z - o.position.z));
         addLure(o.position.x, o.position.z, 2, 14); if (Math.random() < 0.7) npcHitZ(z, ex, ez, dz, 2); } return 'fight'; }
-    if (dz < 1.3 && U.cd <= 0) { U.cd = 1.1; npcHitZ(z, ex, ez, dz, 1); } return 'fight'; }
+    if (dz < 1.3 && U.cd <= 0) { U.cd = 1.1; U.swing = 0.4; npcHitZ(z, ex, ez, dz, 1); if (Math.hypot(player.pos.x - o.position.x, player.pos.z - o.position.z) < 15) SFX.hit(); } return 'fight'; }
   if (dz < 5) { const v = new THREE.Vector3(o.position.x - ex / dz * dt * 2.2, 0, o.position.z - ez / dz * dt * 2.2); collide(v, 0.35); o.position.x = v.x; o.position.z = v.z; o.rotation.y = Math.atan2(-ex, -ez); U.wph = (U.wph || 0) + dt * 2.2 / 0.125; U.bl.x = o.position.x; U.bl.z = o.position.z; return 'run'; }
   return 'fight'; }
+window.__nz = (o, r) => npcZombie(o, r); window.__nf = (o, U, dt) => npcFight(o, U, dt);
 function npcHitZ(z, ex, ez, d, dmg) { z.hp -= dmg; z.flash = 0.2; z.stun = 0.5; z.pos.x += ex / d * 0.4; z.pos.z += ez / d * 0.4; if (z.hp <= 0) z.dead = 0.001; }
 function npcHurt(o, dmg) { const U = o.userData; if (U.down > 0) return; U.hp -= dmg; if (U.hp <= 0) { U.down = 45; U.ask = 0; const nm = NPC_NAME[U.key] || 'El vecino'; info(`¡${nm} ha caído herido! Ayúdale con una venda o un botiquín.`); } }
 const NPCS = []; window.__NPCS = NPCS; // personajes quietos: respiran, bajan los brazos y miran al jugador cuando está cerca
@@ -2848,7 +2872,7 @@ function npcTick(dt) { const t = performance.now() / 1000;
         for (let k = 0; k < 8 && !U.to; k++) { const tx = H.x0 + 0.9 + Math.random() * (H.x1 - H.x0 - 1.8), tz = H.z0 + 0.9 + Math.random() * (H.z1 - H.z0 - 1.8), L = Math.hypot(tx - o.position.x, tz - o.position.z); if (L < 1.2 || L > 7) continue;
           let ok = true; for (let f = 0.15; f <= 1.001 && ok; f += 0.4 / L) ok = free(o.position.x + (tx - o.position.x) * f, o.position.z + (tz - o.position.z) * f); if (ok) U.to = [tx, tz]; }
         if (U.to) { if (U.sx) U.sx.x = 9999; } else U.bl.x = bx; } }
-    pose(o, 'walk', U.wph || 0, walking ? 0.75 : 0); const B = U.bones; if (!B.chest) continue; const ph = t * 1.6 + U.seed;
+    if (U.swing > 0) U.swing -= dt; pose(o, 'walk', U.wph || 0, walking ? 0.75 : 0, U.swing > 0 ? 1 - U.swing / 0.4 : 0); const B = U.bones; if (!B.chest) continue; const ph = t * 1.6 + U.seed;
     B.chest.rotation.x += Math.sin(ph) * 0.025; const arm = o.userData.armIn ?? -0.45; B.upperArmL.rotation.z = arm + Math.sin(ph) * 0.012; B.upperArmR.rotation.z = -arm - Math.sin(ph) * 0.012; if (!walking) B.foreArmL.rotation.x = B.foreArmR.rotation.x = -0.12; // brazos pegados a los costados
     let look = 0; if (d < 6) { look = Math.atan2(dx, dz) - o.rotation.y; look = Math.atan2(Math.sin(look), Math.cos(look)); look = Math.max(-0.9, Math.min(0.9, look)); }
     o.userData.look = (o.userData.look || 0) + (look - (o.userData.look || 0)) * Math.min(1, dt * 3); B.head.rotation.y += o.userData.look * 0.7; B.chest.rotation.y += o.userData.look * 0.3; } }
@@ -4234,8 +4258,31 @@ function dogTick(dt) {
 // ---------- ASEDIO: oleadas desde la carretera norte con ametralladora fija (apuntar tirando hacia atrás, como un tirachinas) ----------
 const MG = { x: -1.5, z: -62.3, on: false, aim: [0, -1], drag: null, heat: 0, jam: 0, ammo: 0, cd: 0, barrels: [], st: 'idle', wave: 0, t: 0, ws: [], hp0: 0, boxT: 0, cone: null };
 const WAVES = [{ n: 8 }, { n: 10, run: 3 }, { n: 12, big: 1 }, { n: 14, run: 4, scream: 2 }, { n: 8, run: 2, boss: 1 }];
-let actx = null; function tone(f0, f1, dur, type = 'sawtooth', vol = 0.05) { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
-  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(vol, t); g.gain.linearRampToValueAtTime(0, t + dur); o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur); } catch (e) { } }
+let actx = null, sfxBus = null, musBus = null;
+function audio() { if (!actx) { actx = new (window.AudioContext || window.webkitAudioContext)(); sfxBus = actx.createGain(); musBus = actx.createGain(); sfxBus.gain.value = CFG.sfx; musBus.gain.value = CFG.mus * 0.6; sfxBus.connect(actx.destination); musBus.connect(actx.destination); } if (actx.state === 'suspended' && !document.hidden) actx.resume(); return actx; }
+function setVol() { if (!actx) return; sfxBus.gain.value = CFG.sfx; musBus.gain.value = CFG.mus * 0.6; }
+let NOISE = null; function noiseBuf() { if (!NOISE) { const a = audio(), n = a.sampleRate; NOISE = a.createBuffer(1, n, n); const d = NOISE.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; } return NOISE; }
+function burst(dur, f, q, vol, t0 = 0, type = 'lowpass', bus) { try { const a = audio(), t = a.currentTime + t0, src = a.createBufferSource(), fl = a.createBiquadFilter(), g = a.createGain(); src.buffer = noiseBuf(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); src.connect(fl); fl.connect(g); g.connect(bus || sfxBus); src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05); } catch (e) {} }
+function blip(f0, f1, dur, type, vol, t0 = 0, bus) { try { const a = audio(), t = a.currentTime + t0, o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(g); g.connect(bus || sfxBus); o.start(t); o.stop(t + dur + 0.05); } catch (e) {} }
+const SFX = { // efectos hechos al vuelo (sin archivos): disparos, golpes, gruñidos, recoger
+  shot(k, far = 0) { const v = 1 - Math.min(0.85, far / 40); if (k === 'ballesta') { burst(0.12, 2400, 1, 0.25 * v, 0, 'bandpass'); blip(900, 300, 0.1, 'triangle', 0.12 * v); return; } if (k === 'tirachinas') { blip(700, 200, 0.12, 'triangle', 0.15 * v); return; }
+    const big = k === 'escopeta' || k === 'fusil'; burst(big ? 0.45 : 0.25, big ? 1600 : 2600, 0.7, (big ? 0.9 : 0.6) * v); blip(big ? 140 : 190, 40, big ? 0.35 : 0.2, 'sine', 0.5 * v); if (inv.silenciador && k === 'pistola' && !far) {} },
+  swing() { burst(0.16, 900, 2, 0.12, 0, 'bandpass'); }, hit() { burst(0.12, 380, 1, 0.5); blip(110, 60, 0.12, 'sine', 0.35); },
+  push() { burst(0.2, 500, 1, 0.25); }, hurt() { blip(240, 150, 0.22, 'sawtooth', 0.08); burst(0.15, 300, 1, 0.25); },
+  groan(far = 0) { const v = 0.12 * (1 - Math.min(0.9, far / 25)), f = rnd(70, 95); blip(f, f * 0.7, rnd(0.7, 1.1), 'sawtooth', v); blip(f * 1.5, f, rnd(0.6, 0.9), 'triangle', v * 0.5, 0.05); burst(0.8, 420, 3, v * 0.7, 0, 'bandpass'); },
+  pick() { blip(660, 660, 0.08, 'triangle', 0.1); blip(990, 990, 0.12, 'triangle', 0.08, 0.07); }, door() { burst(0.25, 250, 1, 0.3); blip(90, 70, 0.2, 'square', 0.04); },
+  step() { burst(0.05, 600, 1, 0.04); } }; window.SFX = SFX;
+// música generada: toques cortos de guitarra en escala menor, sin bajo de fondo; de noche más escasa; con horda, batería "tu-pa" bien cuadrada
+const MUS = { t: 0, beat: 0, on: false };
+function pluck(f, t0, vol) { blip(f, f * 0.995, 0.5, 'triangle', vol, t0, musBus); blip(f * 2, f * 2, 0.18, 'sine', vol * 0.25, t0, musBus); }
+const SCALE = [220, 246.9, 261.6, 293.7, 329.6, 349.2, 392, 440, 493.9, 523.3]; // la menor
+function musicTick(dt) { if (!actx || CFG.mus <= 0.01 || document.hidden) return; MUS.t += dt; const bpm = HORDE.active || MG.on ? 120 : 84, step = 60 / bpm / 2; if (MUS.t < step) return; MUS.t -= step; const b = MUS.beat++ % 16, night = nightAmount() > 0.5, tense = HORDE.active || MG.on;
+  if (tense) { if (b % 8 === 0) { blip(120, 45, 0.18, 'sine', 0.5, 0, musBus); burst(0.08, 300, 1, 0.2, 0, 'lowpass', musBus); } if (b % 8 === 4) burst(0.14, 1800, 0.8, 0.25, 0, 'bandpass', musBus); if (b % 2 === 1) burst(0.03, 7000, 1, 0.04, 0, 'highpass', musBus); }
+  const p = night ? 0.18 : 0.32; if (b % 2 === 0 && Math.random() < (tense ? 0.45 : p)) { const i = Math.floor(Math.random() * (night ? 6 : SCALE.length)); pluck(SCALE[i], 0, night ? 0.05 : 0.065); if (Math.random() < 0.3) pluck(SCALE[Math.max(0, i - 2)], 0.02, 0.04); } }
+function tone(f0, f1, dur, type = 'sawtooth', vol = 0.05) { try { audio(); const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(vol, t); g.gain.linearRampToValueAtTime(0, t + dur); o.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + dur); } catch (e) { } }
 function siren() { for (let i = 0; i < 3; i++) setTimeout(() => { tone(300, 820, 1.4, 'sawtooth', 0.04); setTimeout(() => tone(820, 300, 1.4, 'sawtooth', 0.04), 1400); }, i * 2800); }
 const SITES = { norte: { k: '', x: -1.5, z: -62.3, name: 'el puesto norte', from: 'la carretera norte', boss: 'el pescador gigante', barrels: [],
     spawn: w => { const side = w >= 3 && Math.random() < 0.3; return side ? [(Math.random() < 0.5 ? -24 : 22) + rnd(-2, 2), rnd(-84, -76)] : [rnd(-9, 9), rnd(-85.5, -82)]; } },
@@ -4704,5 +4751,8 @@ Promise.all([...LOAD_KEYS.map(loadModel), loadAtlas('atlas_it'), loadAtlas('atla
 window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
-</body>
+<script>// los botones de la izquierda van justo debajo de los indicadores, midan lo que midan
+(function () { const fit = () => { const h = document.getElementById('hud'); if (h) document.documentElement.style.setProperty('--hb', Math.round(h.getBoundingClientRect().bottom + 8) + 'px'); };
+  addEventListener('resize', fit); setInterval(fit, 700); setTimeout(fit, 50); })();
+</script></body>
 </html>
