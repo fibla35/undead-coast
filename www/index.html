@@ -71,6 +71,8 @@ canvas{display:block}
 #mapv{position:fixed;inset:0;background:#000c;z-index:20;display:none;align-items:center;justify-content:center}
 #mapv.show{display:flex}
 #mapv canvas{max-width:96vw;max-height:94vh;border-radius:6px;box-shadow:0 8px 40px #000}
+body.lbl #bMap,body.lbl #bSleep{top:calc(var(--hb,150px) + 72px)}body.lbl #bBag{top:calc(var(--hb,150px) + 144px)}body.lbl #bCraft{top:calc(var(--hb,150px) + 216px)}
+body.lbl .btn[data-lbl]::after{content:attr(data-lbl);position:absolute;top:calc(100% + 1px);left:50%;transform:translateX(-50%);font:500 10px Oswald,sans-serif;color:#f1e6cc;background:#000b;padding:0 6px;border-radius:6px;white-space:nowrap;pointer-events:none}
 #bLight.on{filter:drop-shadow(0 0 10px #ffd27a) brightness(1.3)}
 #talk{position:fixed;left:12px;bottom:46px;max-width:min(520px,70vw);display:flex;gap:10px;align-items:flex-end;z-index:7;opacity:0;transform:translateY(12px);transition:opacity .35s,transform .35s;pointer-events:none}
 #talk.show{opacity:1;transform:none}
@@ -4754,5 +4756,11 @@ requestAnimationFrame(loop);
 <script>// los botones de la izquierda van justo debajo de los indicadores, midan lo que midan
 (function () { const fit = () => { const h = document.getElementById('hud'); if (h) document.documentElement.style.setProperty('--hb', Math.round(h.getBoundingClientRect().bottom + 8) + 'px'); };
   addEventListener('resize', fit); setInterval(fit, 700); setTimeout(fit, 50); })();
+</script><script>// primera partida: cada botón lleva su nombre debajo hasta llegar al día 2
+(function () { const L = { bAtk: 'Atacar', bPush: 'Empujar', bRun: 'Correr', bCrouch: 'Agacharse', bSearch: 'Registrar', bBar: 'Tapiar', bLight: 'Linterna', bMap: 'Mapa', bBag: 'Mochila', bCraft: 'Cocinar', bSleep: 'Dormir', bL: 'Girar', bR: 'Girar' };
+  for (const id in L) { const e = document.getElementById(id); if (e) e.dataset.lbl = L[id]; }
+  let seen = false; try { seen = localStorage.getItem('uc_lbl') === '1'; } catch (e) {}
+  if (!seen) document.body.classList.add('lbl');
+  const iv = setInterval(() => { const c = document.getElementById('clock'); if (c && /Día ([2-9]|\d\d)/.test(c.textContent)) { document.body.classList.remove('lbl'); try { localStorage.setItem('uc_lbl', '1'); } catch (e) {} clearInterval(iv); } }, 3000); })();
 </script></body>
 </html>
