@@ -2417,15 +2417,18 @@ function push() {
     const dx = z.pos.x - player.pos.x, dz = z.pos.z - player.pos.z, d = Math.hypot(dx, dz);
     if (d < 2.2) { z.pos.x += dx / d * 2.2; z.pos.z += dz / d * 2.2; z.stun = 1.4; pushed = true; }
   }
-  if (!pushed) pushProp();
+  // (mover objetos con la mano se probó y se quitó: para cerrar el paso ya está Tapiar)
 }
 // empujar también mueve cosas ligeras (bidones, contenedores con ruedas, cajas, sillas…): sirven para cerrar un callejón o una puerta
 const PUSHABLE = new Set(['m_contenedores', 'm_bidon', 'm_cajas', 'm_cajas_pescado', 'm_carrito', 'm_nevera_playa', 'm_silla_plegable', 'm_silla_blanca', 'm_silla_enea', 'm_sillas_apiladas', 'm_neumaticos', 'm_pales', 'm_cubo_verde', 'm_papelera']);
 function pushProp() { const fx = Math.sin(player.dir), fz = Math.cos(player.dir); let best = null, bd = 1.9;
   for (const sl of propSlots) { if (!PUSHABLE.has(sl.key) || !sl.holder || sl.y) continue; const dx = sl.x - player.pos.x, dz = sl.z - player.pos.z, d = Math.hypot(dx, dz); if (d < bd && (dx * fx + dz * fz) / (d || 1) > 0.5) { bd = d; best = sl; } }
   if (!best) return; const bl = blockers.find(b => Math.abs(b.x - best.x) < 0.05 && Math.abs(b.z - best.z) < 0.05), r = bl ? bl.r : 0.4;
-  const v = new THREE.Vector3(best.x + fx * 1.3, 0, best.z + fz * 1.3); if (bl) bl.r = 0; collide(v, r); if (bl) bl.r = r;
-  if (inB(v.x, v.z) !== inB(best.x, best.z) || Math.hypot(v.x - best.x, v.z - best.z) < 0.3) { info('No se mueve: hay algo detrás'); return; }
+  let v = null; if (bl) bl.r = 0;
+  for (const [ux, uz] of [[fx, fz], [fz, -fx], [-fz, fx]]) { // hacia delante; si hay algo detrás, lo aparta a un lado (así nunca te quedas encerrado)
+    const w = new THREE.Vector3(best.x + ux * 1.3, 0, best.z + uz * 1.3); collide(w, r);
+    if (inB(w.x, w.z) === inB(best.x, best.z) && Math.hypot(w.x - best.x, w.z - best.z) > 0.5 && Math.hypot(w.x - player.pos.x, w.z - player.pos.z) > r + 0.4) { v = w; break; } }
+  if (bl) bl.r = r; if (!v) { info('No se mueve: está encajado'); return; }
   const sx = searchables.find(q => Math.abs(q.x - best.x) < 0.05 && Math.abs(q.z - best.z) < 0.05);
   const ox = best.x, oz = best.z; best.x = v.x; best.z = v.z; if (bl) { bl.x = v.x; bl.z = v.z; } if (sx) { sx.x = v.x; sx.z = v.z; }
   const h = best.holder, t0 = performance.now(); (function slide() { const k = Math.min(1, (performance.now() - t0) / 260); h.position.x = ox + (v.x - ox) * k; h.position.z = oz + (v.z - oz) * k; if (k < 1) requestAnimationFrame(slide); })();
