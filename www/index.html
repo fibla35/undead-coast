@@ -653,7 +653,13 @@ function building(o) {
     new THREE.MeshStandardMaterial({ color: 0x8c4a33 }), new THREE.MeshStandardMaterial({ color: 0x8c4a33 }),
     new THREE.MeshStandardMaterial({ map: rt, roughness: 0.9 }), new THREE.MeshStandardMaterial({ color: 0x6d3a28 }),
     new THREE.MeshStandardMaterial({ color: 0x8c4a33 }), new THREE.MeshStandardMaterial({ color: 0x8c4a33 })]);
-  if (o.roofCol) roof.material = new THREE.MeshStandardMaterial({ color: o.roofCol, roughness: 0.85, metalness: 0.2 });
+  if (o.roofCol) { const c = new THREE.Color(o.roofCol), hl = {}; c.getHSL(hl); const onShip = z0 > 200 && z0 < 900;
+    if (onShip) roof.material = new THREE.MeshStandardMaterial({ color: o.roofCol, roughness: 0.85, metalness: 0.2 });
+    else { // azotea con textura: teja si es rojiza, chapa si es gris oscura, grava si es clara
+      const red = (hl.h < 0.09 || hl.h > 0.95) && hl.s > 0.3, grey = !red && hl.l < 0.5, side = new THREE.MeshStandardMaterial({ color: c.clone().multiplyScalar(0.8), roughness: 0.85 });
+      let top; if (red) { const t = roofTex.clone(); t.needsUpdate = true; t.repeat.set((x1 - x0) / 2.5, (z1 - z0) / 2.5); top = new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }); }
+      else top = new THREE.MeshStandardMaterial({ map: tex(grey ? 't_chapa_estriada' : 't_azotea_grava', (x1 - x0) / (grey ? 3 : 5), (z1 - z0) / (grey ? 3 : 5)), color: c.clone().lerp(new THREE.Color(0xffffff), grey ? 0.45 : 0.6), roughness: grey ? 0.6 : 0.92, metalness: grey ? 0.3 : 0.02 });
+      roof.material = [side, side, top, side, side, side]; } }
   roof.position.set((x0 + x1) / 2, h + 0.17, (z0 + z1) / 2); roof.castShadow = true; g.add(roof);
   // facade decals (windows etc.)
   const decals = new THREE.Group(); wallsG.add(decals);
@@ -719,7 +725,7 @@ function swap3d(key, box, h, o = {}) { // cambia una pieza provisional por su mo
   if (placed && models[key]) placeSlot(sl); else propSlots.push(sl); return sl; }
 let placed = false;
 function placeSlot(sl) {
-  {
+  { if (sl.holder) return; // nunca dos veces el mismo objeto
     const src = models[sl.key]; if (!src) { if (sl.fb && !sl.fbDone) { sl.fbDone = 1; sl.fb(sl); } return; }
     src.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(src);
     const t = src.clone(true), k = sl.h / (bb.max.y - bb.min.y), holder = new THREE.Group();
@@ -908,13 +914,16 @@ const TREE3D = { pino: [10.5, 0.45], olivo: [5.2, 0.5], algarrobo: [6.2, 0.5], p
 const treeSpots = { pino: [], olivo: [], algarrobo: [], palmera: [], cipres: [], adelfa: [], carrasco: [], arbol: [], palmito: [], chumbera: [], olivo_n: [], algarrobo_n: [], palmera_n: [], adelfa_n: [], romero: [], pita: [], naranjo: [], higuera: [], arbol_seco: [] };
 function tree3d(kind, x, z, s = 1) { if (z > 900 && z < 1250 && typeof m3zc === 'function' && Math.abs(z - m3zc(x)) < 5.5) return; /* nunca encima de la carretera */ treeSpots[kind].push({ x, z, s: s * rnd(0.88, 1.12), ry: rnd(0, 6.28) }); blockers.push({ x, z, r: TREE3D[kind][1] * s }); }
 for (let i = 0; i < 46; i++) { const a = Math.random(); let x, z; if (a < 0.33) { x = rnd(-135, -92); z = rnd(-135, 38); } else if (a < 0.66) { x = rnd(92, 135); z = rnd(-135, 38); } else { x = rnd(-135, 135); z = rnd(-135, -92); } tree3d(Math.random() < 0.6 ? 'pino' : 'carrasco', x, z, rnd(0.85, 1.15)); } // monte fuera del pueblo
+let treesCut = 0;
 function placeTrees3D() {
   for (const kind in treeSpots) {
     const src = models['t_' + kind] || models['p_' + kind]; if (!src) continue;
     src.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(src), k = TREE3D[kind][0] / (bb.max.y - bb.min.y);
     const cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
     src.traverse(o => { if (o.isMesh) { const m = o.material; m.metalness = 0; m.roughness = 0.85; m.side = THREE.DoubleSide; m.needsUpdate = true; } });
+    const mg = /palmera|cipres/.test(kind) ? 0.5 : TREE3D[kind][0] < 3 ? 0.4 : Math.min(2.2, TREE3D[kind][0] * 0.3); // copa que se metería por el tejado
     for (const sp of treeSpots[kind]) { if (sp.done) continue; sp.done = true;
+      if (buildings.some(b => b.roof && sp.x > b.x0 - mg && sp.x < b.x1 + mg && sp.z > b.z0 - mg && sp.z < b.z1 + mg)) { const bi = blockers.findIndex(q => q.x === sp.x && q.z === sp.z); if (bi >= 0) blockers.splice(bi, 1); treesCut++; continue; }
       const t = src.clone(true), holder = new THREE.Group(); t.scale.setScalar(k * sp.s); t.position.set(-cx * k * sp.s, -bb.min.y * k * sp.s, -cz * k * sp.s);
       const mats = []; t.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); mats.push(o.material); o.castShadow = true; o.receiveShadow = true; } });
       holder.add(t); holder.position.set(sp.x, 0, sp.z); holder.rotation.y = sp.ry; scene.add(holder);
@@ -1157,6 +1166,8 @@ prop3d('m_generador', 62.5, -22.2, 0.8, 0.3, 0.5, 'Generador'); prop3d('m_deposi
       if (i % 2 === 1) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 4), bulbM); b.position.set(x, y - 0.12, z); scene.add(b); } }
     scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wireM));
   }
+  // postes de madera donde se atan las guirnaldas
+  for (const [x, z] of [[-21, -8], [21, -8], [-21, -28], [21, -28]]) { const pm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 4.8, 6), M(0x5a4430)); add(pm, x, 2.4, z); blockers.push({ x, z, r: 0.15 }); }
 }
 swapProp('m_contenedores', box(77.3, -4.3, 1.3, 1.1, 1.1, 0x2f6b3a), 1.3, Math.PI); swapProp('m_contenedores', box(79.5, -4.3, 1.3, 1.1, 1.1, 0xd9b52b), 1.3, Math.PI);
 // gasolinera
@@ -1247,7 +1258,7 @@ function chalet(name, x0, z0, wall, col) {
       ...(name === 'Chalet Brisamar' ? [[x1 - 0.5, z0 + 1.45, 0.7, 1.2, 0.85, 0xd8b888, 'm_cuna', Math.PI / 2]] : [])] });
   // piscina al sur, con borde de piedra y valla alrededor de la parcela
   const px = x0 + 2, pz = z1 + 2.5, pw = 6, pd = 3.5;
-  prop3d('m_barbacoa', x0 + 9.3, z1 + 4.2, 1.9, -Math.PI / 2, 0.5, 'Barbacoa');
+  prop3d('m_barbacoa', x0 - 1.0, z1 + 5.9, 1.9, Math.PI / 2, 0.5, 'Barbacoa'); // a la izquierda de la piscina, lejos de la tumbona
   const water = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), new THREE.MeshStandardMaterial({ map: tex('t_agua_mar', 2, 1), color: 0x9fe4ff, roughness: 0.15 }));
   water.rotation.x = -Math.PI / 2; water.position.set(px + pw / 2, 0.03, pz + pd / 2); scene.add(water); pools.push(water);
   edge(px, pz, px + pw, pz); edge(px, pz + pd, px + pw, pz + pd); edge(px, pz, px, pz + pd); edge(px + pw, pz, px + pw, pz + pd);
@@ -1302,7 +1313,7 @@ function shipHull(L, W, H, mats) { // casco con proa en punta: forma extruida
   return new THREE.Mesh(geo, mats); }
 function shipSuper(w, d, floors) { // superestructura (puente de mando)
   const g = new THREE.Group(), wall = M(0xd8d4c8), win = M(0x1c2a30);
-  for (let f = 0; f < floors; f++) { const ww = w - f * 1.2, b = new THREE.Mesh(new THREE.BoxGeometry(ww, 2.8, d - f * 0.8), wall); b.position.y = 1.4 + f * 2.8; g.add(b);
+  for (let f = 0; f < floors; f++) { const ww = w - f * 1.2, b = new THREE.Mesh(new THREE.BoxGeometry(ww, 2.8, d - f * 0.8), new THREE.MeshStandardMaterial({ map: tex('t_mamparo', Math.max(1, Math.round(ww / 3)), 1), color: 0xf2eee4, roughness: 0.75, metalness: 0.15 })); b.position.y = 1.4 + f * 2.8; g.add(b);
     for (let k = -ww / 2 + 1; k < ww / 2 - 0.6; k += 1.5) { const ws = new THREE.Mesh(new THREE.BoxGeometry(0.8, f === floors - 1 ? 1.1 : 0.6, 0.05), win); ws.position.set(k + 0.4, 1.9 + f * 2.8, (d - f * 0.8) / 2 + 0.02); g.add(ws); } }
   const wing = new THREE.Mesh(new THREE.BoxGeometry(w + 3, 0.25, 2.2), wall); wing.position.set(0, (floors - 1) * 2.8 + 0.1, d / 2 - 1.4); g.add(wing);
   const ch = new THREE.Mesh(new THREE.BoxGeometry(2.2, 4, 2.6), M(0x8f2e22)); ch.position.set(0, floors * 2.8 + 1.6, -d / 2 + 1.8); g.add(ch);
@@ -1366,7 +1377,7 @@ function shipCrane(x, z, ry) { const g = new THREE.Group(), yel = M(0xc9a12a);
   propSlots.push({ key: 'm_bote_abierto', x: 5.4, z: 277.5, h: 1.2, ry: Math.PI / 2 }); blockers.push({ x: 5.4, z: 276.3, r: 0.8 }, { x: 5.4, z: 278.7, r: 0.8 });
   propSlots.push({ key: 'm_barca_motor', x: SHIP.x1 + 2.2, z: 302, h: 1.1, ry: 0.2, y: -5.9, noBlock: true });
 }
-const LOAD_KEYS = ['m_armero', 'm_armero_abierto', 'w_fusil', 'm_seto', 'm_trillo', 'm_pino_viento', 'm_confesionario', 'm_contenedor_ropa', 'm_guardarrail', 'm_reja_calabozo', 'm_camaras_morgue', 'm_yate', 'm_grua_puerto', 'm_furgon_blindado', 'v_helicoptero', 'm_semaforo', 'm_surtidor', 'm_mesa_conservera', 'v_autobus', 'm_marquesina', 'm_expendedora', 'm_quiosco', 'm_puesto_mercado', 'm_pila_bendita', 'm_escalera_incendios', 'm_aire', 'm_estacas', 'm_olivo_milenario', 'm_linterna_faro', 'm_bloque_espigon', 'm_pecio', 'm_cofre', 'm_torre_vigia', 'm_nido_gaviotas', 'm_ancla', 'a_gaviota', 'm_colmena', 'm_tinaja', 'm_prensa_aceite', 'm_molino_almazara', 'm_parra', 'm_mesa_piedra', 'm_hogar_lena', 'm_barricas', 'm_carro_madera', 'm_banco_rustico', 'm_portal_pilares', 'm_camilla', 'm_panel_palancas', 'm_ventilador_seta', 'm_caravana', 'm_caravana_azul', 'm_recepcion_camping', 'm_fregaderos_camping', 'm_deposito_agua', 'm_mesa_camping', 'm_horno_pan', 'm_lavadero', 'm_campanario_ermita', 'm_puente_roto', 'v_pickup_toro', 'm_remolque_volcado', 'm_senal_rocas', 'm_puerta_bunker', 'm_bidones_militares', 't_arbol_seco', 'n_perro_pastor', 'n_perro_calle', 'n_oveja', 'n_vaca', 'n_cerdo', 'n_gallina', 'n_cabra', 'n_burro', 'n_gallo', 'n_pato', 'n_conejo', 'n_gato', 'm_prismaticos', 'm_conos', 'm_caseta_control', 'm_barricada_pales', 'm_ametralladora', 'm_sirena', 'm_caja_municion', 'm_foco', 'm_bidon_rojo', 'p_tomatera', 'p_naranjo', 'p_pimientos', 'p_lechugas', 'p_calabaza', 'p_higuera', 't_olivo_n', 't_algarrobo_n', 't_palmera_n', 't_adelfa_n', 't_romero', 't_pita', 'm_silla_playa', 'm_escalera_piscina', 'm_balancin', 'm_mesa_terraza', 'm_limonero', 'm_carro_manguera', 'm_bote_cerrado', 'm_grua_cubierta', 'm_contenedor_abierto', 'm_ventilador_cuello', 'm_molinete', 'm_salvavidas', 'm_jaula_lab', 'm_montacargas', 'm_traje_nbq', 'm_bomba_achique', 'm_taquilla', 'm_cabina_grua', 'm_bote_abierto', 'm_escala_cuerda', 'm_bolardo', 'm_litera_barco', 'm_consola_puente', 'm_radio_barco', 'm_cocina_barco', 'm_mesa_comedor', 'm_puerta_estanca', 'm_nevera_medica', 'm_maletines', 'm_mesa_lab', 'm_centrifuga', 'm_congelador_lab', 'm_bidon_quimico', 'm_banco_iglesia', 'm_altar', 'm_candelabro', 'm_atril', 'm_cepillo', 'm_reclinatorio', 'm_cama_hospital', 'm_silla_ruedas', 'm_vitrina_medica', 'm_carro_medico', 'm_arcon', 'm_carrito', 'm_caja_super', 'm_cestas', 'm_burro_ropa', 'm_carro_herramientas', 'm_neumaticos', 'm_gato', 'm_compresor', 'm_estanteria_taller', 'm_motor', 'm_escritorio', 'm_silla_oficina', 'm_archivador', 'm_estanteria_archivos', 'm_fotocopiadora', 'm_mostrador_recepcion', 'm_velador', 'm_silla_cafe', 'm_cafetera', 'm_vitrina_tapas', 'm_sillas_apiladas', 'm_botellero', 'm_sofa_cuero', 'm_mecedora', 'm_vitrina', 'm_mesa_redonda_madera', 'm_aparador', 'm_piano', 'm_ducha', 'm_botiquin_pared', 'm_toallero', 'm_sacos', 'm_litera', 'm_panel_solar', 'm_tocador', 'm_lampara_pie', 'm_perchero', 'm_cuna', 'm_bomba_agua', 'm_aljibe', 'm_bidon_lluvia', 'm_molino', 'm_abrevadero', 'm_bancal', 'm_aperos', 'm_arado', 'm_espantapajaros', 'm_invernadero', 'm_gallinero', 'm_carretilla', 'm_compost', 'm_riego', 'm_regadera', 'm_manguera', 'm_nevera_playa', 'm_silla_camping', 'm_radio_portatil', 'm_garrafa_gasolina', 'm_maleta', 's16', 'm_sofa_moderno', 'm_cocina_moderna', 'm_cama_doble', 'm_armario_espejo', 'm_mesa_cristal', 'm_nevera_grande', 's12', 's13', 'z5', 'z6', 'z7', 'z8', 'z9', 'z10', 'z11', 'z12', 'z13', 'z14', 'z15', 'z16', 's14', 's15', 's2', 's3', 's5', 's6', 's7', 's8', 's9', 's10', 's11', 'm_radio', 'm_caja_cielo', 'm_caja_fuerte', 'm_trampilla', 'm_cuadro_electrico', 'm_tumba', 'm_perro', 'm_pinchos', 'm_alambrada', 'm_caseta_caza', 'm_tienda', 'm_mesa_picnic', 'm_troncos', 'm_pozo', 'm_lavavajillas', 'm_termo', 'm_silla_blanca', 'm_silla_plegable', 'm_mesa_redonda', 'w_virote', 'a_carcaj', 'v_chopper', 'w_pistola', 'w_revolver', 'w_porra', 'w_tirachinas', 'w_bengala', 'w_ballesta', 'v_utilitario', 'v_berlina', 'v_furgoneta', 'v_quemado', 'v_pickup', 'v_policia', 'v_todoterreno', 'v_ambulancia', 'v_camion', 'v_moto', 'v_vespa', 'm_barca_motor', 'w_linterna', 'w_bate', 'w_tuberia', 'w_martillo', 'w_palanca', 'w_hacha', 'w_machete', 'w_cuchillo', 'w_llave', 'w_pala', 'w_hacha_bombero', 'w_bichero', 'w_escopeta', 'a_mochila_escolar', 'a_mochila_montana', 'a_mochila_militar', 'a_casco_moto', 'a_casco_bombero', 'a_casco_militar', 'a_gorra', 'a_mascara_gas', 'a_gafas_esqui', 'a_gafas_sol', 'a_panuelo', 'a_mascarilla', 'm_chumbera', 'm_canas', 'm_roca', 'm_contenedores', 'm_farola', 'm_banco', 'm_fuente', 'm_maceta', 'm_valla', 'm_parada', 'm_senal', 'm_generador', 'm_deposito', 'm_barbacoa', 'm_barca', 'm_cajas_pescado', 'm_redes', 'm_noray', 'm_boya', 'm_pales', 'm_bidon', 'm_sombrilla', 'm_tumbona', 'm_chiringuito', 'm_banera', 'm_inodoro', 'm_lavabo', 'm_barra', 'm_taburete', 'm_terraza', 'm_nevera_bebidas', 'm_mostrador_farmacia', 'm_estante_farmacia', 'm_estante_super', 'm_caja_registradora', 'm_estante_ferreteria', 'm_banco_trabajo', 'm_cajas', 'm_mesita_noche', 'm_cama_hierro', 'm_comoda', 'm_sofa', 'm_sillon', 'm_mesita', 'm_mueble_tv', 'm_estanteria', 'm_cama', 'm_mesa', 'm_cocina_gas', 'm_fregadero', 'm_lavadora', 'm_armario', 'm_mueble_bajo', 'm_nevera', 'm_cocina_rustica', 'm_silla_enea', 'm_mesa_mantel', 's1', 'z1', 'z2', 'z3', 'z4', 't_pino', 't_olivo', 't_algarrobo', 't_palmera', 't_cipres', 't_adelfa', 't_carrasco', 't_arbol', 't_palmito', 't_chumbera'];
+const LOAD_KEYS = ['m_gotero', 'm_armero', 'm_armero_abierto', 'w_fusil', 'm_seto', 'm_trillo', 'm_pino_viento', 'm_confesionario', 'm_contenedor_ropa', 'm_guardarrail', 'm_reja_calabozo', 'm_camaras_morgue', 'm_yate', 'm_grua_puerto', 'm_furgon_blindado', 'v_helicoptero', 'm_semaforo', 'm_surtidor', 'm_mesa_conservera', 'v_autobus', 'm_marquesina', 'm_expendedora', 'm_quiosco', 'm_puesto_mercado', 'm_pila_bendita', 'm_escalera_incendios', 'm_aire', 'm_estacas', 'm_olivo_milenario', 'm_linterna_faro', 'm_bloque_espigon', 'm_pecio', 'm_cofre', 'm_torre_vigia', 'm_nido_gaviotas', 'm_ancla', 'a_gaviota', 'm_colmena', 'm_tinaja', 'm_prensa_aceite', 'm_molino_almazara', 'm_parra', 'm_mesa_piedra', 'm_hogar_lena', 'm_barricas', 'm_carro_madera', 'm_banco_rustico', 'm_portal_pilares', 'm_camilla', 'm_panel_palancas', 'm_ventilador_seta', 'm_caravana', 'm_caravana_azul', 'm_recepcion_camping', 'm_fregaderos_camping', 'm_deposito_agua', 'm_mesa_camping', 'm_horno_pan', 'm_lavadero', 'm_campanario_ermita', 'm_puente_roto', 'v_pickup_toro', 'm_remolque_volcado', 'm_senal_rocas', 'm_puerta_bunker', 'm_bidones_militares', 't_arbol_seco', 'n_perro_pastor', 'n_perro_calle', 'n_oveja', 'n_vaca', 'n_cerdo', 'n_gallina', 'n_cabra', 'n_burro', 'n_gallo', 'n_pato', 'n_conejo', 'n_gato', 'm_prismaticos', 'm_conos', 'm_caseta_control', 'm_barricada_pales', 'm_ametralladora', 'm_sirena', 'm_caja_municion', 'm_foco', 'm_bidon_rojo', 'p_tomatera', 'p_naranjo', 'p_pimientos', 'p_lechugas', 'p_calabaza', 'p_higuera', 't_olivo_n', 't_algarrobo_n', 't_palmera_n', 't_adelfa_n', 't_romero', 't_pita', 'm_silla_playa', 'm_escalera_piscina', 'm_balancin', 'm_mesa_terraza', 'm_limonero', 'm_carro_manguera', 'm_bote_cerrado', 'm_grua_cubierta', 'm_contenedor_abierto', 'm_ventilador_cuello', 'm_molinete', 'm_salvavidas', 'm_jaula_lab', 'm_montacargas', 'm_traje_nbq', 'm_bomba_achique', 'm_taquilla', 'm_cabina_grua', 'm_bote_abierto', 'm_escala_cuerda', 'm_bolardo', 'm_litera_barco', 'm_consola_puente', 'm_radio_barco', 'm_cocina_barco', 'm_mesa_comedor', 'm_puerta_estanca', 'm_nevera_medica', 'm_maletines', 'm_mesa_lab', 'm_centrifuga', 'm_congelador_lab', 'm_bidon_quimico', 'm_banco_iglesia', 'm_altar', 'm_candelabro', 'm_atril', 'm_cepillo', 'm_reclinatorio', 'm_cama_hospital', 'm_silla_ruedas', 'm_vitrina_medica', 'm_carro_medico', 'm_arcon', 'm_carrito', 'm_caja_super', 'm_cestas', 'm_burro_ropa', 'm_carro_herramientas', 'm_neumaticos', 'm_gato', 'm_compresor', 'm_estanteria_taller', 'm_motor', 'm_escritorio', 'm_silla_oficina', 'm_archivador', 'm_estanteria_archivos', 'm_fotocopiadora', 'm_mostrador_recepcion', 'm_velador', 'm_silla_cafe', 'm_cafetera', 'm_vitrina_tapas', 'm_sillas_apiladas', 'm_botellero', 'm_sofa_cuero', 'm_mecedora', 'm_vitrina', 'm_mesa_redonda_madera', 'm_aparador', 'm_piano', 'm_ducha', 'm_botiquin_pared', 'm_toallero', 'm_sacos', 'm_litera', 'm_panel_solar', 'm_tocador', 'm_lampara_pie', 'm_perchero', 'm_cuna', 'm_bomba_agua', 'm_aljibe', 'm_bidon_lluvia', 'm_molino', 'm_abrevadero', 'm_bancal', 'm_aperos', 'm_arado', 'm_espantapajaros', 'm_invernadero', 'm_gallinero', 'm_carretilla', 'm_compost', 'm_riego', 'm_regadera', 'm_manguera', 'm_nevera_playa', 'm_silla_camping', 'm_radio_portatil', 'm_garrafa_gasolina', 'm_maleta', 's16', 'm_sofa_moderno', 'm_cocina_moderna', 'm_cama_doble', 'm_armario_espejo', 'm_mesa_cristal', 'm_nevera_grande', 's12', 's13', 'z5', 'z6', 'z7', 'z8', 'z9', 'z10', 'z11', 'z12', 'z13', 'z14', 'z15', 'z16', 's14', 's15', 's2', 's3', 's5', 's6', 's7', 's8', 's9', 's10', 's11', 'm_radio', 'm_caja_cielo', 'm_caja_fuerte', 'm_trampilla', 'm_cuadro_electrico', 'm_tumba', 'm_perro', 'm_pinchos', 'm_alambrada', 'm_caseta_caza', 'm_tienda', 'm_mesa_picnic', 'm_troncos', 'm_pozo', 'm_lavavajillas', 'm_termo', 'm_silla_blanca', 'm_silla_plegable', 'm_mesa_redonda', 'w_virote', 'a_carcaj', 'v_chopper', 'w_pistola', 'w_revolver', 'w_porra', 'w_tirachinas', 'w_bengala', 'w_ballesta', 'v_utilitario', 'v_berlina', 'v_furgoneta', 'v_quemado', 'v_pickup', 'v_policia', 'v_todoterreno', 'v_ambulancia', 'v_camion', 'v_moto', 'v_vespa', 'm_barca_motor', 'w_linterna', 'w_bate', 'w_tuberia', 'w_martillo', 'w_palanca', 'w_hacha', 'w_machete', 'w_cuchillo', 'w_llave', 'w_pala', 'w_hacha_bombero', 'w_bichero', 'w_escopeta', 'a_mochila_escolar', 'a_mochila_montana', 'a_mochila_militar', 'a_casco_moto', 'a_casco_bombero', 'a_casco_militar', 'a_gorra', 'a_mascara_gas', 'a_gafas_esqui', 'a_gafas_sol', 'a_panuelo', 'a_mascarilla', 'm_chumbera', 'm_canas', 'm_roca', 'm_contenedores', 'm_farola', 'm_banco', 'm_fuente', 'm_maceta', 'm_valla', 'm_parada', 'm_senal', 'm_generador', 'm_deposito', 'm_barbacoa', 'm_barca', 'm_cajas_pescado', 'm_redes', 'm_noray', 'm_boya', 'm_pales', 'm_bidon', 'm_sombrilla', 'm_tumbona', 'm_chiringuito', 'm_banera', 'm_inodoro', 'm_lavabo', 'm_barra', 'm_taburete', 'm_terraza', 'm_nevera_bebidas', 'm_mostrador_farmacia', 'm_estante_farmacia', 'm_estante_super', 'm_caja_registradora', 'm_estante_ferreteria', 'm_banco_trabajo', 'm_cajas', 'm_mesita_noche', 'm_cama_hierro', 'm_comoda', 'm_sofa', 'm_sillon', 'm_mesita', 'm_mueble_tv', 'm_estanteria', 'm_cama', 'm_mesa', 'm_cocina_gas', 'm_fregadero', 'm_lavadora', 'm_armario', 'm_mueble_bajo', 'm_nevera', 'm_cocina_rustica', 'm_silla_enea', 'm_mesa_mantel', 's1', 'z1', 'z2', 'z3', 'z4', 't_pino', 't_olivo', 't_algarrobo', 't_palmera', 't_cipres', 't_adelfa', 't_carrasco', 't_arbol', 't_palmito', 't_chumbera'];
 let pkIndexP = null; const pkMods = {}; // los modelos van en paquetes pk_*.js (menos archivos); el índice dice en cuál está cada uno
 async function modelB64(key) {
   pkIndexP = pkIndexP || fetch('a/pk_index.json').then(r => r.json()).catch(() => ({})); const idx = await pkIndexP, p = idx[key];
@@ -2210,6 +2221,9 @@ function wallPoint(b, side, at) { const sd = { N: [b.x0, b.z0, b.x1, b.z0], S: [
 function onWall(b, side, at, y, k, h) { // pieza plana pegada a la fachada; baja con las paredes al entrar
   const w = h * SPR[k], m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), sprMat(k)); const [x, z] = wallPoint(b, side, at), n = NORM[side];
   m.position.set(x + n[0] * 0.17, y, z + n[1] * 0.17); m.rotation.y = Math.atan2(n[0], n[1]); m.castShadow = false; b.walls.add(m); return m; }
+function liftFloorDecals() { // marcas, pintadas y señales planas dentro de una casa: por encima del suelo (que está a 0.035), si no, no se ven
+  for (const o of scene.children) { if (!o.isMesh || o.geometry.type !== 'PlaneGeometry' || o.position.y >= 0.036 || o.position.y < 0.004) continue; const p = o.geometry.parameters; if (p.width * p.height > 6) continue;
+    if (buildings.some(b => o.position.x > b.x0 + 0.2 && o.position.x < b.x1 - 0.2 && o.position.z > b.z0 + 0.2 && o.position.z < b.z1 - 0.2)) o.position.y = 0.05; } }
 function onGround(x, z, k, len, rot = 0) { // marca pintada en el suelo; len = largo en metros
   const w = len * SPR[k], m = new THREE.Mesh(new THREE.PlaneGeometry(w, len), sprMat(k)); m.rotation.set(-Math.PI / 2, 0, rot);
   m.position.set(x, 0.025, z); m.material.polygonOffset = true; m.material.polygonOffsetFactor = -2; m.receiveShadow = true; scene.add(m); return m; }
@@ -2478,7 +2492,7 @@ function update(dt) {
     { if (!window.pRing) { const m = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.55, 32), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0, depthTest: false, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 10; scene.add(m); window.pRing = m; }
       const hid = crowns.some(c => c.a < 0.9 && Math.abs(c.x - player.pos.x) < 6 && Math.abs(c.z - player.pos.z) < 6); // anillo bajo el jugador: de noche o bajo los árboles se le sigue viendo
       const ta = Math.max(nightAmount() * 0.5, hid ? 0.45 : 0); pRing.material.opacity += (ta - pRing.material.opacity) * Math.min(1, dt * 4); pRing.visible = pRing.material.opacity > 0.02 && !ROOF.on; pRing.position.set(player.pos.x, (player.pos.y || 0) + 0.06, player.pos.z); }
-    for (const c of crowns) { const dx = c.x - player.pos.x, dz = c.z - player.pos.z; const F = c.far || 16; if (Math.abs(dx) > F || Math.abs(dz) > F) { if (c.a === 1) continue; }
+    for (const c of crowns) { if (c.slot && c.slot.holder && !c.slotOk) { c.slotOk = 1; c.slot.holder.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); c.mats.push(o.material); } }); } /* la linterna se aclara con la torre */ const dx = c.x - player.pos.x, dz = c.z - player.pos.z; const F = c.far || 16; if (Math.abs(dx) > F || Math.abs(dz) > F) { if (c.a === 1) continue; }
       const along = dx * cx + dz * cz, side = Math.abs(dx * cz - dz * cx), dist = Math.hypot(dx, dz);
       const near = dist < 2.5 + (c.r || 3) || (along > -1 && along < F && side < 2.2 + (c.r || 3) * 0.9);
     const ta = near ? (isNight() ? 0.12 : 0.2) : 1; if (Math.abs(c.a - ta) < 0.01) continue; c.a += (ta - c.a) * Math.min(1, dt * 10); if (Math.abs(c.a - ta) < 0.02) c.a = ta;
@@ -3004,9 +3018,9 @@ function m3Build() {
   for (let x = -140; x < 140; x += rnd(14, 22)) { if (x > -30 && x < 42) continue; tree3d(pick(['pino', 'olivo', 'algarrobo']), x, m3zc(x) + rnd(7, 12), rnd(0.8, 1.05)); }
   // 1 · control de la policía rural (sur)
   { const x = -133, zc = m3zc(x);
-    prop3d('m_caseta_control', x - 6, zc - 6.5, 2.6, 0, 1.2); prop3d('m_conos', x + 2, zc - 1.5, 0.7, 0.3, 0.3); prop3d('m_conos', x + 2, zc + 1.8, 0.7, 1.2, 0.3);
+    prop3d('m_caseta_control', x - 6, zc - 6.5, 2.6, 0, 1.2); prop3d('m_conos', x + 6.8, zc - 2.4, 0.7, 0.3, 0.3); prop3d('m_conos', x + 6.8, zc + 0.4, 0.7, 1.2, 0.3);
     car(x, zc - 1.2, 1.2, 0x2f4f6f); car(x + 3.5, zc + 2.0, 2.1, 0xd8d8d8); prop3d('m_barricada_pales', x - 2.5, zc + 0.5, 1.2, Math.PI / 2, 0.6);
-    prop3d('m_sacos', x - 6, zc + 4, 0.8, 0, 0.6); prop3d('m_senal', x - 9, zc - 4.2, 2.4, Math.PI / 2, 0.2); }
+    prop3d('m_sacos', x - 2.5, zc - 4.4, 0.8, 0, 0.6); prop3d('m_senal', x - 9, zc - 4.2, 2.4, Math.PI / 2, 0.2); }
   // 2 · túnel de Punta Negra: espolón de roca con el túnel y el sendero por fuera, junto al acantilado
   { const [a, b] = M3RIDGE, rock = new THREE.MeshStandardMaterial({ map: tex('t_roca_acantilado', 1, 1), roughness: 0.95, vertexColors: true, side: THREE.DoubleSide });
     // espolón como un relieve continuo: sube desde los bordes, techo del túnel sobre la carretera y cae en vertical sobre el sendero
@@ -3066,11 +3080,11 @@ function m3Build() {
     noisyPatch(84, m3zc(84) - 14, 128, m3zc(128) + 14, 't_losas_piedra', 4, 0.008, 1.4, 0.7, { color: 0xddd0bb }); }
   // 7 · barranco y puente roto
   { const [a, b] = M3BAR; noisyPatch(a, 1000, b, 1052, 't_lecho_barranco', 5, 0.022, 0.9, 0.6);
-    for (let k = 0; k < 26; k++) propSlots.push({ key: 'm_roca', x: rnd(a + 0.5, b - 0.5), z: rnd(1002, 1050), h: rnd(0.4, 1.1), ry: rnd(0, 6) });
+    for (let k = 0; k < 26; k++) { const x = rnd(a + 0.5, b - 0.5), z = rnd(1002, 1050); if (Math.hypot(x - 140.5, z - 1047.2) < 3 || Math.abs(z - m3zc(x) - 4.2) < 1.3) continue; propSlots.push({ key: 'm_roca', x, z, h: rnd(0.4, 1.1), ry: rnd(0, 6) }); } // ni encima del coche caído ni en la línea del guardarraíl
     for (const [x, ry] of [[a - 0.5, Math.PI], [b + 0.5, 0]]) prop3d('m_puente_roto', x + (ry ? -2.5 : 2.5), m3zc(x), 3.2, ry + Math.PI / 2, 1.2);
     for (const z of [m3zc(a) - 3.8, m3zc(a) + 3.8]) { addWallSeg(a - 0.2, z, b + 0.2, z); } }
   // guardarraíl a lo largo del lado del mar (con huecos en el mirador y el camping)
-  for (let x = -150; x < 150; x += 4) { if ((x > -52 && x < -32) || (x > -26 && x < 42) || (x > M3RIDGE[0] - 2 && x < M3RIDGE[1] + 2) || (x > M3BAR[0] - 2 && x < M3BAR[1] + 2)) continue;
+  for (let x = -150; x < 150; x += 4) { if ((x > -52 && x < -32) || (x > -26 && x < 42) || (x > 82 && x < 130) /* aldea: las casas del lado del mar dan a la carretera */ || (x > M3RIDGE[0] - 2 && x < M3RIDGE[1] + 2) || (x > M3BAR[0] - 2 && x < M3BAR[1] + 2)) continue;
     const z = m3zc(x + 2) + 4.2, ry = -Math.atan2(m3zc(x + 4) - m3zc(x), 4), x0 = x;
     addWallSeg(x, m3zc(x) + 4.2, x + 4, m3zc(x + 4) + 4.2); // el guardarraíl no se puede saltar: al borde del acantilado se va por el mirador o el camping
     propSlots.push({ key: 'm_guardarrail', x: x + 2, z, h: 0.98, ry, fb: () => { const r = new THREE.Mesh(new THREE.BoxGeometry(4, 0.3, 0.06), M(0xa8acae)); add(r, x0 + 2, 0.6, z, ry); const p = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, 0.1), M(0x7a7e80)); add(p, x0, 0.35, m3zc(x0) + 4.2); } }); }
@@ -3160,7 +3174,7 @@ function m3Secrets() {
   pintada('triangulo', 124, m3mon(124) + 6.6, { s: 0.8 });                  // manantial
   pintada('calavera', 140, m3zc(140) - 5, { s: 0.9 });                      // barranco
   // coche caído y camión volcado, huerto
-  { const g = car(140.5, 1047.2, 2.4, 0x5a6a7a); g.rotation.z = 0.25; }
+  { const g = car(140.5, 1047.2, 2.4, 0x5a6a7a); g.rotation.z = 0.25; placeSlot(propSlots[propSlots.length - 1]); } // este se añadía tarde y se quedaba en caja gris
   propSlots.push({ key: 'm_remolque_volcado', x: 40, z: m3zc(40) - 10, h: 2.6, ry: 0.2 }); blockers.push({ x: 40, z: m3zc(40) - 10, r: 2.2 });
   for (let k = 0; k < 4; k++) propSlots.push({ key: 'm_bancal', x: 92 + k * 2.2, z: m3zc(95) + 19, h: 0.5, ry: 0 });
   propSlots.push({ key: 'p_tomatera', x: 99.5, z: m3zc(95) + 18.4, h: 1.3, ry: 0 }); propSlots.push({ key: 'p_tomatera', x: 100.5, z: m3zc(95) + 19.6, h: 1.2, ry: 1 });
@@ -3519,7 +3533,7 @@ function m4Build() {
   // 2 · Cuartel de la policía rural
   building({ name: 'Cuartel', x0: -39, z0: 1615, x1: -19, z1: 1639, h: 7, wall: 't_revoque_amarillo', floor: 't_linoleo', roofCol: 0x5a6672, doors: [{ side: 'S', at: 0.3, w: 1.8, sprite: 'p_hierro' }, { side: 'E', at: 0.8, w: 3.0, sprite: 'p_garaje' }],
     decals: [...m4Win('S', 5, 2, 'v_reja', { skip: (f, a) => f === 0 && Math.abs(a - 0.3) < 0.12 }), ...m4Win('W', 6, 2, 'v_reja'), ...m4Win('N', 5, 2, 'v_reja')],
-    furn: [[-36, 1636, 1.5, 0.8, 0.75, 0x7a5232, 'm_escritorio', 0], [-33, 1637.6, 1.0, 0.5, 1.3, 0x7a7a7a, 'm_archivador', 0], [-38.3, 1617, 0.5, 2.0, 1.9, 0x8a8a8a, 'm_taquilla', Math.PI / 2], [-38.3, 1620.5, 0.5, 2.0, 1.9, 0x8a8a8a, 'm_taquilla', Math.PI / 2], [-31, 1616, 1.2, 0.6, 0.8, 0x5a4a3a, 'm_banco', 0]] });
+    furn: [[-36, 1636, 1.5, 0.8, 0.75, 0x7a5232, 'm_escritorio', 0], [-30.4, 1637.9, 1.0, 0.5, 1.3, 0x7a7a7a, 'm_archivador', 0], [-38.3, 1617, 0.5, 2.0, 1.9, 0x8a8a8a, 'm_taquilla', Math.PI / 2], [-38.3, 1620.5, 0.5, 2.0, 1.9, 0x8a8a8a, 'm_taquilla', Math.PI / 2], [-31, 1616, 1.2, 0.6, 0.8, 0x5a4a3a, 'm_banco', 0]] });
   { const B = buildings[buildings.length - 1]; iwall(B, -39, 1625, -29, 1625, 5); iwall(B, -29, 1615, -29, 1639, 15); iwall(B, -29, 1627, -19, 1627, 5); }
   m5P(FLAGS.armAb && models.m_armero_abierto ? 'm_armero_abierto' : 'm_armero', -21, 1615.6, 2.0, 0, 0.6, 'Armería', FB4.armero);
   window.armeroAbre = () => { FLAGS.armAb = 1; const sl = propSlots.find(q => q.key === 'm_armero'); if (!sl || !models.m_armero_abierto) return; if (sl.holder) sl.holder.removeFromParent(); sl.holder = null; sl.key = 'm_armero_abierto'; placeSlot(sl); };
@@ -3566,7 +3580,7 @@ function m4Build() {
   const HDOOR = 'EEEESSWWNNSSWW'; HOUSES.forEach(([x0, z0, x1, z1], i) => { const side = HDOOR[i];
     building({ name: 'Casa del casco', x0, z0, x1, z1, h: 6.4, wall: pick(['t_estuco_ocre', 't_estuco_rosa', 't_revoque_blanco', 't_revoque_amarillo', 't_pared_encalada']), floor: 't_barro_cocido', doors: [{ side, at: (side === 'N' || side === 'S') ? (Math.floor((x0 + x1) / 2) + 0.5 - x0) / (x1 - x0) : (Math.floor((z0 + z1) / 2) + 0.5 - z0) / (z1 - z0), w: 1.5, sprite: pick(['p_verde', 'p_marron']) }], // puerta centrada en la rejilla: los zombis también entran
       decals: [...['N', 'S', 'E', 'W'].map(s => [s, 0.3, 4.6, 0.9, 1.2, pick(['v_verde', 'v_marron', 'b_buganvilla'])]), ...['N', 'S', 'E', 'W'].filter(s => s !== side).map(s => [s, 0.7, 1.7, 0.9, 1.2, 'v_verde'])],
-      furn: [[x0 + 1.2, z0 + 1.2, 0.9, 1.9, 0.6, 0xc8c0b0, 'm_cama_hierro', 0], [x1 - 1.2, z1 - 1.2, 1.0, 0.8, 0.8, 0x7a5232, 'm_mesa_mantel', 0]] }); });
+      furn: [[x0 + 1.2, z0 + 1.2, 0.9, 1.9, 0.6, 0xc8c0b0, 'm_cama_hierro', 0], [x1 - 1.2, side === 'S' ? z0 + 2.6 : z1 - 1.2, 1.0, 0.8, 0.8, 0x7a5232, 'm_mesa_mantel', 0]] }); }); // la mesa nunca delante de la puerta
   { const sl = { key: 'm_armario', x: -47.5, z: 1723.5, h: 2.0, ry: Math.PI }; propSlots.push(sl); blockers.push({ x: -47.5, z: 1723.5, r: 0.5 }); aptCover('armario', [sl], -1.2, 0); // un armario con marcas de arrastre en una casa del casco
     searchables.push({ x: -47.5, z: 1723.4, w: 1.2, d: 0.8, ry: 0, kind: 'Armario arrastrado', mesh: null, done: !!FLAGS.apt_armario, secret: { n: 'Armario arrastrado', need: () => true, open() { aptOpen('armario'); give([['conserva', 3], ['agua', 2], ['balas', 12], ['botiquin', 1]]); gainXP(30); return 'El suelo tiene marcas de arrastre… Apartas el armario: detrás hay un hueco en la pared con provisiones de alguien que pensaba volver.'; } } }); }
   // 7 · Estación de autobuses
@@ -3815,22 +3829,26 @@ function m6Build() {
   // punta: matorral, pinos torcidos por el viento y rocas
   for (let k = 0; k < 40; k++) { const mx = rnd(2, 84), mz = rnd(2, 30); if ((mx > 15 && mx < 40 && mz < 40) || (mx > 70 && mz > 18)) continue; tree3d(pick(['pino', 'carrasco', 'romero', 'palmito', 'pino']), X6(mx), Z6(mz), rnd(0.8, 1.1)); }
   for (let k = 0, n = 0; k < 30 && n < 9; k++) { const mx = rnd(2, 84), mz = rnd(2, 30); if ((mx > 15 && mx < 40 && mz < 40) || (mx > 70 && mz > 18) || !m6land(X6(mx), Z6(mz))) continue; n++; m5P('m_pino_viento', X6(mx), Z6(mz), rnd(5, 6.5), -0.7 + rnd(-0.2, 0.2), 0.5, null, sl => tree3d('pino', sl.x, sl.z, 1)); }   // pinos doblados por el viento del mar
-  for (let k = 0; k < 26; k++) { const mx = rnd(0, 120), mz = rnd(0, 60); const [x, z] = P(mx, mz); if (!m6land(x, z) || (mx > 33 && mx < 64 && mz > 33) || (mx > 8 && mx < 26 && mz > 30 && mz < 47)) continue; propSlots.push({ key: 'm_roca', x, z, h: rnd(0.6, 1.6), ry: rnd(0, 6) }); }
+  for (let k = 0; k < 26; k++) { const mx = rnd(0, 120), mz = rnd(0, 60); const [x, z] = P(mx, mz); if (!m6land(x, z) || (x > -2 && x < 58 && z > 2047 && z < 2059) /* espigón */ || (mx > 33 && mx < 64 && mz > 33) || (mx > 8 && mx < 26 && mz > 30 && mz < 47)) continue; propSlots.push({ key: 'm_roca', x, z, h: rnd(0.6, 1.6), ry: rnd(0, 6) }); }
   // camino del faro con barandilla
   const path = [[20, 0], [21, 8], [27, 15], [30, 22], [33, 29], [36, 35]].map(([a, b]) => P(a, b)); dirtPath(path, 2.6, 't_losas_piedra');
   m6Fence(path.map(([x, z]) => [x + 1.7, z]), 1.0, [2, 4]); m6Fence(path.map(([x, z]) => [x - 1.7, z]), 1.0, [1, 3]); // barandilla con tramos caídos para salir al monte
   for (const [i, sd] of [[2, 1.7], [4, 1.7], [1, -1.7], [3, -1.7]]) { const [ax, az] = path[i - 1], [bx, bz] = path[i], t = 0.35; const r = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.07, 0.07), m5Mat(0x7a6448, 't_madera_sal')); r.position.set(ax + (bx - ax) * t + sd + Math.sign(sd) * 0.6, 0.05, az + (bz - az) * t); r.rotation.y = rnd(0, 3); scene.add(r); } // travesaños caídos en el suelo
   // terraza del faro
-  { const t = new THREE.Mesh(new THREE.CircleGeometry(13, 40), new THREE.MeshStandardMaterial({ map: tex('t_losas_piedra', 5, 5), roughness: 0.95 })); t.rotation.x = -Math.PI / 2; const [x, z] = P(46, 41); t.position.set(x, 0.015, z); groundLayer(t.material, 0.08); scene.add(t); }
+  { const [x, z] = P(46, 41), R = 13, sh = new THREE.Shape(), hx0 = X6(46.5) - x, hz0 = Z6(30) - z, hz1 = Z6(38) - z; // círculo menos la casa del farero (que tiene su propio suelo)
+    const a1 = Math.atan2(hz1, Math.sqrt(R * R - hz1 * hz1)), a2 = Math.atan2(hz0, Math.sqrt(R * R - hz0 * hz0)), pts = [];
+    for (let i = 0; i <= 56; i++) { const a = a1 + (a2 + Math.PI * 2 - a1) * i / 56; pts.push([R * Math.cos(a), R * Math.sin(a)]); }
+    pts.push([hx0, hz0], [hx0, hz1]); pts.forEach(([lx, lz], i) => i ? sh.lineTo(lx, -lz) : sh.moveTo(lx, -lz));
+    const t = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshStandardMaterial({ map: tex('t_losas_piedra', 1 / 5.2, 1 / 5.2), roughness: 0.95 })); t.rotation.x = -Math.PI / 2; t.position.set(x, 0.015, z); groundLayer(t.material, 0.08); scene.add(t); }
   m6Fence([P(33, 44), P(37, 49), P(62, 49.3), P(63.5, 46)]);
   // el faro: torre de 5 plantas con franjas, linterna arriba
   { const [x, z] = P(43, 39); const tw = new THREE.Group(); for (let k = 0; k < 6; k++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(3.3 - k * 0.12, 3.4 - k * 0.12, 3.2, 24), new THREE.MeshStandardMaterial({ map: tex(k % 2 ? 't_revoque_blanco' : 't_estuco_rosa', 3, 1), color: k % 2 ? 0xffffff : 0xb02a22, roughness: 0.9 })); c.position.y = 1.6 + k * 3.2; c.castShadow = c.receiveShadow = true; tw.add(c); }
-    tw.position.set(x, 0, z); scene.add(tw); M6.tower = tw; { const mats = []; tw.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); mats.push(o.material); } }); crowns.push({ x, z, mats, a: 1, r: 3.6, far: 34 }); } /* la torre se aclara si te tapa */ blockers.push({ x, z, r: 3.4 }); m5P('m_linterna_faro', x, z, 4.3, 0, 0, null, sl => { FB6.linterna({ ...sl }); }); propSlots[propSlots.length - 1].y = 19.2;
+    tw.position.set(x, 0, z); scene.add(tw); M6.tower = tw; { const mats = []; tw.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); mats.push(o.material); } }); crowns.push({ x, z, mats, a: 1, r: 3.6, far: 34 }); } /* la torre se aclara si te tapa */ blockers.push({ x, z, r: 3.4 }); m5P('m_linterna_faro', x, z, 4.3, 0, 0, null, sl => { FB6.linterna({ ...sl }); }); propSlots[propSlots.length - 1].y = 19; crowns[crowns.length - 1].slot = propSlots[propSlots.length - 1];.2;
     const d = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.2, 0.2), m5Mat(0x4a3424)); d.position.set(x + 0.8, 1.1, z + 3.25); d.rotation.y = 0.25; scene.add(d);
     M6.beam = new THREE.SpotLight(0xfff0c0, 0, 120, 0.12, 0.5, 1); M6.beam.position.set(x, 20.5, z); M6.beam.target.position.set(x + 50, 0, z); scene.add(M6.beam, M6.beam.target); }
   // casa del farero
-  { const rug = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.15), new THREE.MeshStandardMaterial({ color: 0x7a2e22, roughness: 1 })); rug.rotation.x = -Math.PI / 2; rug.position.set(X6(57.5), 0.035, Z6(36.6)); scene.add(rug);
-    const bd = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.9), new THREE.MeshStandardMaterial({ color: 0xc89a52, roughness: 1 })); bd.rotation.x = -Math.PI / 2; bd.position.set(X6(57.5), 0.04, Z6(36.6)); scene.add(bd);
+  { const rug = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.15), new THREE.MeshStandardMaterial({ color: 0x7a2e22, roughness: 1 })); rug.rotation.x = -Math.PI / 2; rug.position.set(X6(57.5), 0.045, Z6(36.6)); scene.add(rug); // la alfombra (por encima del suelo, que está a 0.035)
+    const bd = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.9), new THREE.MeshStandardMaterial({ color: 0xc89a52, roughness: 1 })); bd.rotation.x = -Math.PI / 2; bd.position.set(X6(57.5), 0.055, Z6(36.6)); scene.add(bd);
 aptCover('alfombra', [{ x: X6(57.5), z: Z6(36.6), mesh: rug }, { x: X6(57.5), z: Z6(36.6), mesh: bd }], 0, -1.25, false); } // la alfombra tapa la trampilla
   building({ name: 'Casa del farero', x0: X6(46.5), z0: Z6(30), x1: X6(61), z1: Z6(38), h: 5.2, wall: 't_revoque_blanco', floor: 't_barro_cocido', roofCol: null, doors: [{ side: 'S', at: 0.35, w: 1.6, sprite: 'p_verde' }, { side: 'W', at: 0.5, w: 1.5 }],
     decals: [['S', 0.15, 1.7, 0.9, 1.2, 'v_verde'], ['S', 0.65, 1.7, 0.9, 1.2, 'v_verde'], ['S', 0.88, 1.7, 0.9, 1.2, 'v_verde'], ['N', 0.3, 1.7, 0.9, 1.2, 'v_verde'], ['N', 0.75, 1.7, 0.9, 1.2, 'v_verde'], ['E', 0.5, 1.7, 0.9, 1.2, 'v_verde']],
@@ -3864,7 +3882,7 @@ aptCover('alfombra', [{ x: X6(57.5), z: Z6(36.6), mesh: rug }, { x: X6(57.5), z:
     { const es = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 0.4), new THREE.MeshStandardMaterial({ map: tex('t_pared_encalada', 1, 1) })); es.position.set(X6(96.5), 5.1, Z6(75)); scene.add(es); }
     const pier = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.25, 5), new THREE.MeshStandardMaterial({ map: tex('t_madera_sal', 1, 2) })); pier.position.set(X6(72), -0.1, Z6(72.5)); scene.add(pier); }
   // restos en la costa: ancla, nasas, salvavidas
-  m5P('m_ancla', X6(22), Z6(55), 1.9, 0.6, 0.8, null, FB6.ancla); propSlots.push({ key: 'm_nasas', x: X6(16), z: Z6(58), h: 0.7, ry: 0.3 }); propSlots.push({ key: 'm_salvavidas', x: X6(62.5), z: Z6(47.8), h: 0.75, ry: 0 });
+  m5P('m_ancla', X6(22), Z6(55), 1.9, 0.6, 0.8, null, FB6.ancla); propSlots.push({ key: 'm_redes', x: X6(16), z: Z6(58), h: 0.5, ry: 0.3 }); propSlots.push({ key: 'm_salvavidas', x: X6(62.5), z: Z6(47.8), h: 0.75, ry: 0 });
   // interiores: 5 plantas del faro (escalera de caracol en el centro) y la gruta del pecio
   for (const R of FARO_F) { building({ name: R.f === 4 ? 'Linterna del faro' : 'Faro · planta ' + (R.f + 1), x0: R.x0, z0: R.z0, x1: R.x1, z1: R.z1, h: 3.2, wall: R.f === 4 ? 't_revoque_blanco' : 't_mamposteria', floor: R.f === 4 ? 't_chapa_estriada' : 't_losas_piedra', roofCol: 0x222222, doors: [], furn: [] }); const B = buildings[buildings.length - 1]; B.roof.visible = false; B.noRoof = true;
     const cx = (R.x0 + R.x1) / 2, cz = (R.z0 + R.z1) / 2, col = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 3.2, 10), m5Mat(0xb8b4aa)); col.position.set(cx, 1.6, cz); scene.add(col); blockers.push({ x: cx, z: cz, r: 0.5 });
@@ -3972,8 +3990,8 @@ function m6Init() {
   // asedio final en la raíz del espigón
   SITES.faro = { k: 'Faro', x: X6(61), z: Z6(51.6), name: 'el espigón del faro', from: 'el espigón, las rocas y el camino', boss: 'una mole salida del mar', barrels: [], waves: FINAL_WAVES, onWin: m6Final,
     spawn: w => { const r = Math.random(); if (r < 0.45) return [X6(rnd(108, 116)), Z6(rnd(52, 54.5))]; if (r < 0.75) return [X6(rnd(4, 26)), Z6(rnd(56, 60))]; return [X6(rnd(18, 22)), Z6(rnd(1, 4))]; } };
-  const S = SITES.faro, P0 = propSlots.length; for (const [dx, dz, ry] of [[1.8, -1.4, -0.6], [2.2, 0.6, 1.5], [1.6, 2.0, 0.6]]) prop3d('m_sacos', S.x + dx, S.z + dz, 0.85, ry, 0.9);
-  prop3d('m_sirena', X6(58), Z6(47.6), 3.0, 0.4, 0.25); prop3d('m_caja_municion', X6(57), Z6(49), 0.45, 0.3, 0.4); prop3d('m_foco', X6(63.5), Z6(48.6), 1.6, -1.2, 0.4);
+  const S = SITES.faro, P0 = propSlots.length; for (const [dx, dz, ry] of [[1.8, -0.5, -0.6], [2.2, 1.1, 1.5], [1.6, 2.6, 0.6]]) prop3d('m_sacos', S.x + dx, S.z + dz, 0.85, ry, 0.9);
+  prop3d('m_sirena', X6(58), Z6(47.6), 3.0, 0.4, 0.25); prop3d('m_caja_municion', X6(57), Z6(49), 0.45, 0.3, 0.4); prop3d('m_foco', X6(59.6), Z6(50.4), 1.6, -1.2, 0.4);
   S.gun = new THREE.Group(); S.gun.position.set(S.x, 0, S.z); scene.add(S.gun); propSlots.push({ key: 'm_ametralladora', x: 0, z: 0, h: 1.25, ry: 0, parent: S.gun, box: new THREE.Object3D() }); blockers.push({ x: S.x, z: S.z, r: 0.45 });
   for (const [x, z] of [[X6(88), Z6(52.2)], [X6(12), Z6(57.5)], [X6(21), Z6(10)]]) { const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g); propSlots.push({ key: 'm_bidon_rojo', x: 0, z: 0, h: 1.0, ry: rnd(0, 6), parent: g, box: new THREE.Object3D() }); const b = { x, z, r: 0.45, g }; blockers.push(b); S.barrels.push(b); }
   for (const [x, z, n] of [[S.x - 0.6, S.z, 'Ametralladora del espigón'], [X6(57), Z6(49), 'Munición del espigón']])
@@ -4060,7 +4078,7 @@ function initProps2() { // modelos 3D sueltos que llegaron después (radio, cuad
     searchables.push({ x, z, w: 1.2, d: 1.2, ry: 0, kind: n, mesh: null, done: false, secret: { n, need: () => true, again: () => true, open() { this.reuse(); return ''; }, reuse() { if (MG.st === 'idle') setSite('norte'); asedioUse(n); } } });
   { // puesto de la gasolinera del Cruce (mapa 3): se abre al echar a Toro
     const S = SITES.cruce; S.z = m3zc(S.x) - 4.2; for (const [dx, dz, ry] of [[3.2, -1.5, 1.3], [3.4, 1.4, 1.7], [1.2, 3.1, 0.3], [1.2, -3.4, -0.3]]) P('m_sacos', S.x + dx, S.z + dz, 0.85, ry, 0.9);
-    P('m_sirena', S.x - 6, S.z - 6.5, 3.0, 0.4, 0.25); P('m_caja_municion', S.x - 2.5, S.z - 2.2, 0.45, 0.3, 0.4); P('m_foco', S.x + 1.5, S.z - 4, 1.6, 1.2, 0.4);
+    P('m_sirena', S.x - 6, S.z - 6.5, 3.0, 0.4, 0.25); P('m_caja_municion', S.x - 2.5, S.z - 2.2, 0.45, 0.3, 0.4); P('m_foco', S.x - 1.2, S.z - 4.6, 1.6, 1.2, 0.4);
     S.gun = new THREE.Group(); S.gun.position.set(S.x, 0, S.z); scene.add(S.gun); propSlots.push({ key: 'm_ametralladora', x: 0, z: 0, h: 1.25, ry: 0, parent: S.gun, box: new THREE.Object3D() }); blockers.push({ x: S.x, z: S.z, r: 0.45 });
     for (const [x, z] of [[S.x + 14, S.z + 1], [S.x + 22, S.z - 3], [S.x + 9, S.z - 8]]) { const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g); propSlots.push({ key: 'm_bidon_rojo', x: 0, z: 0, h: 1.0, ry: rnd(0, 6), parent: g, box: new THREE.Object3D() }); const b = { x, z, r: 0.45, g }; blockers.push(b); S.barrels.push(b); }
     for (const [x, z, n] of [[S.x - 6, S.z - 6.5, 'Sirena del Cruce'], [S.x - 0.6, S.z, 'Ametralladora del Cruce'], [S.x - 2.5, S.z - 2.2, 'Munición del Cruce']])
@@ -4779,7 +4797,7 @@ Promise.all([...LOAD_KEYS.map(loadModel), loadAtlas('atlas_it'), loadAtlas('atla
   window.__alleys = clearAlleys(0); placeTrees3D(); placeProps(); placed = true;
   player.obj = prepare('s1', 1.76); scene.add(player.obj);
   for (let i = 0; i < 30; i++) spawnZombie();
-  buildNavGrid(); initSecrets(); initWater(); placeNotes(); tiedDog = dogMesh(); tiedDog.position.set(-74, 0, -60.8); tiedDog.rotation.y = 0.4; scene.add(tiedDog); initShip(); initProps2(); rideSetup();
+  buildNavGrid(); initSecrets(); initWater(); placeNotes(); tiedDog = dogMesh(); tiedDog.position.set(-74, 0, -60.8); tiedDog.rotation.y = 0.4; scene.add(tiedDog); initShip(); initProps2(); rideSetup(); liftFloorDecals();
   { const rt = recordsText(); if (rt) $('msg').textContent += ' · ' + rt; }
   $('bar').style.display = 'none'; $('msg').textContent = 'Cala Morena · prototipo'; $('play').style.display = 'block'; if (loadSave()) { $('cont').style.display = 'block'; $('play').textContent = 'NUEVA PARTIDA'; }
   // first frame so the scene is visible behind the title
