@@ -593,6 +593,7 @@ function aptMove(sl, dx, dz, anim) { const bl = blockers.find(b => Math.abs(b.x 
 function aptOpen(id) { const A = APT[id]; if (!A || A.done) return; A.done = 1; FLAGS['apt_' + id] = 1; for (const sl of A.slots) aptMove(sl, A.dx, A.dz, true); try { burst(0.7, 220, 1, 0.45); blip(70, 50, 0.6, 'square', 0.03); } catch (e) {} }
 function aptSync() { for (const id in APT) { const A = APT[id]; if (!A.done && FLAGS['apt_' + id]) { A.done = 1; for (const sl of A.slots) aptMove(sl, A.dx, A.dz, false); const kd = { armario: 'Armario arrastrado', zarza: 'Zarzas y piedras sueltas' }[id]; if (kd) for (const q of searchables) if (q.kind === kd) q.done = true; } } } // partida cargada: ya estaban apartados
 function building(o) {
+  for (const d of o.doors || []) if ((d.w || 1.4) < 1.35) d.w = 1.35; // puertas con holgura: el personaje pasa sin rozar el marco
   const g = new THREE.Group(); g.userData.b = o; scene.add(g);
   const wallsG = new THREE.Group(); g.add(wallsG);
   const { x0, z0, x1, z1, h } = o;
@@ -673,6 +674,7 @@ function building(o) {
     const off = WALL_T / 2 + 0.03 + decals.children.length * 0.012; // cada pieza un poco más fuera: así no parpadean al solaparse
     m.position.set(ax + ux * at * L + nx * off, y, az + uz * at * L + nz * off);
     m.lookAt(m.position.x + nx, y, m.position.z + nz); decals.add(m);
+    if (/^v_(alu|verde|verde_ab|marron|masia|escaparate)$/.test(name) && y - hh / 2 < 1.5 && y < 2.4 && w >= 0.6) (o.wins || (o.wins = [])).push({ x: ax + ux * at * L, z: az + uz * at * L, nx, nz, w, kind: name === 'v_escaparate' ? 'esc' : 'win' }); // ventanas de planta baja: salida de emergencia
   }
   // furniture placeholders
   for (const f of o.furn || []) {
@@ -1243,7 +1245,7 @@ noisyPatch(-84, 2, -52, 19, 't_rastrojo', 4, 0.003, 1.6, 0.8); // campo de trigo
 // cala de guijarros con rocas al oeste de la playa
 noisyPatch(-90, 34, -80, 47, 't_guijarros', 2.5, 0.012, 1.2, 0.6);
 { const rm = new THREE.MeshStandardMaterial({ map: tex('t_rocas_escollera', 1, 1), roughness: 0.95 });
-  for (let i = 0; i < 9; i++) { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rnd(0.8, 1.7), 0), rm); const x = rnd(-89, -81), z = rnd(42, 50); r.scale.y = rnd(0.5, 0.8); r.rotation.set(rnd(0, 3), rnd(0, 3), 0); r.castShadow = r.receiveShadow = true; r.position.set(x, rnd(-0.6, 0.1), z); scene.add(r); blockers.push({ x, z, r: 1.0 }); swapProp('m_roca', r, r.geometry.parameters.radius * 1.4, rnd(0, 6), -0.3); } }
+  for (let i = 0; i < 9; i++) { const x = rnd(-89, -81), z = rnd(42, 50); if (Math.hypot(x + 84.3, z - 43.6) < 2.8) continue; /* la entrada de la cueva siempre libre */ const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rnd(0.8, 1.7), 0), rm); r.scale.y = rnd(0.5, 0.8); r.rotation.set(rnd(0, 3), rnd(0, 3), 0); r.castShadow = r.receiveShadow = true; r.position.set(x, rnd(-0.6, 0.1), z); scene.add(r); blockers.push({ x, z, r: 1.0 }); swapProp('m_roca', r, r.geometry.parameters.radius * 1.4, rnd(0, 6), -0.3); } }
 
 // ======== ZONA NUEVA: Urbanización Los Pinos (noreste) con chalets y piscinas ========
 rect(42.6, -86, 45.4, -17, 't_asfalto', 5, 0.012); // camino de los chalets: ahora llega hasta la acera de la calle Nueva
@@ -1997,7 +1999,16 @@ function distToBox(sx, p) { // distancia del jugador al rectángulo del mueble o
   if (sx.ry) { const c = Math.cos(-sx.ry), sn = Math.sin(-sx.ry); [dx, dz] = [dx * c - dz * sn, dx * sn + dz * c]; }
   return Math.hypot(Math.max(0, Math.abs(dx) - sx.w / 2), Math.max(0, Math.abs(dz) - sx.d / 2));
 }
-let nearS = null, searching = null;
+let nearS = null, searching = null, nearW = null;
+// ---------- VENTANAS: salida de emergencia desde dentro de una casa (solo hacia fuera, así no se saltan cerraduras) ----------
+const JUMP = { on: false, t: 0, dur: 0.85, a: [0, 0], b: [0, 0] };
+function winOut(w) { const v = new THREE.Vector3(w.x + w.nx * 0.85, 0, w.z + w.nz * 0.85); const x0 = v.x, z0 = v.z; collide(v, 0.35); return Math.hypot(v.x - x0, v.z - z0) < 0.05 && !inside(x0, z0) ? [x0, z0] : null; }
+function winNear() { const b = inside(player.pos.x, player.pos.z); if (!b || !b.wins || (player.pos.z > 200 && player.pos.z < 900)) return null; let best = null, bd = 1.0;
+  for (const w of b.wins) { const ix = w.x - w.nx * 0.45, iz = w.z - w.nz * 0.45, d = Math.hypot(player.pos.x - ix, player.pos.z - iz); if (d < bd && Math.abs((player.pos.x - w.x) * w.nz - (player.pos.z - w.z) * w.nx) < w.w / 2 + 0.2) { if (w.out === undefined) w.out = winOut(w); if (w.out) { bd = d; best = w; } } }
+  if (best) best.dd = bd; return best; }
+function winJump(w) { if (player.st < 8) return info('Estás sin aliento para saltar'); player.st -= 8; JUMP.on = true; JUMP.t = 0; JUMP.a = [player.pos.x, player.pos.z]; JUMP.b = w.out; player.dir = Math.atan2(w.nx, w.nz);
+  if (w.kind === 'esc') { burst(0.35, 4200, 0.8, 0.5, 0, 'highpass'); burst(0.2, 900, 1, 0.3, 0.05); addLure(w.x, w.z, 4, 18); info('¡Rompes el escaparate y sales! Eso ha hecho ruido.'); }
+  else { SFX.push(); addLure(w.x, w.z, 2, 9); if (!FLAGS.tipWin) { FLAGS.tipWin = 1; info('Sales por la ventana. Úsala si te acorralan dentro de una casa.'); } } }
 // ---- armas en la mano (provisionales hechas por código hasta tener los modelos 3D) ----
 // armas 3D: se orientan solas (eje largo = mango → cabeza, la cabeza es el extremo más ancho) y se escalan a su largo real
 const GRIP = { fusil: 0.33, escopeta: 0.35, pistola: 0.0, revolver: 0.0, ballesta: 0.3, tirachinas: -0.02 }; const ROLL = { ballesta: -Math.PI / 2, pistola: Math.PI / 2 }; // dónde coge la mano, desde el extremo de atrás
@@ -2072,7 +2083,7 @@ function rideTick() { if (!RIDE.on) return; const H = RIDE.b.sl.holder; H.positi
   B.thighL.rotation.z = -0.12; B.thighR.rotation.z = 0.12; // rodillas un poco abiertas, a los lados del depósito
   B.spine.rotation.x = 0.22; B.chest.rotation.x = 0.06; B.head.rotation.x = -0.2;
   B.upperArmL.rotation.x = B.upperArmR.rotation.x = -0.95; B.upperArmL.rotation.z = -0.22; B.upperArmR.rotation.z = 0.22; B.foreArmL.rotation.x = B.foreArmR.rotation.x = -0.4; }
-function startSearch() { if (RIDE.on) return dismountBike(); if (MG.on) return mgOff(); if (!playing || !nearS || searching) return; { const ow = shopOwner(nearS); if (ow) return info(ow); } searching = { s: nearS, t: 0, dur: (nearS.kind === 'coche' ? 1.6 : 1.2) * (PK.has('rapido') ? 0.65 : 1) * (nearS.secret ? 1.5 : 1) }; progShow('Registrando ' + (nearS.kind === 'coche' ? 'el coche' : nearS.kind.toLowerCase()) + '…'); }
+function startSearch() { if (RIDE.on) return dismountBike(); if (MG.on) return mgOff(); if (playing && nearW && !searching) return winJump(nearW); if (!playing || !nearS || searching) return; { const ow = shopOwner(nearS); if (ow) return info(ow); } searching = { s: nearS, t: 0, dur: (nearS.kind === 'coche' ? 1.6 : 1.2) * (PK.has('rapido') ? 0.65 : 1) * (nearS.secret ? 1.5 : 1) }; progShow('Registrando ' + (nearS.kind === 'coche' ? 'el coche' : nearS.kind.toLowerCase()) + '…'); }
 const SHOP_OWNERS = [['Colmado', 'paco', 's12', '«Eh, eh… que es mi colmado.» Habla antes con Paco: si te deja, podrás coger lo que queda.']]; // tiendas con el dueño vivo dentro
 function shopOwner(sx) { if (!sx || sx.secret || sx.kind === 'coche' || sx.items) return null; // las tiendas vacías se registran; las de un dueño vivo, solo con su permiso
   for (const [n, flag, k, msg] of SHOP_OWNERS) { const b = buildings.find(q => q.name === n); if (b && sx.x > b.x0 && sx.x < b.x1 && sx.z > b.z0 && sx.z < b.z1 && !FLAGS[flag] && NPCS.some(o => o.userData && o.userData.key === k)) return msg; } return null; }
@@ -2157,7 +2168,8 @@ function updateNeeds(dt, moving, running) {
   // buscar el mueble más cercano sin registrar
   nearS = null; let bd = 1.0;
   for (const sx of searchables) { if (sx.done || (sx.roof || null) !== (ROOF.on ? ROOF.set : null)) continue; const d = distToBox(sx, player.pos) + (sx.lowP ? 0.55 : 0); if (d < bd) { bd = d; nearS = sx; } } // el compañero no le quita el sitio a lo que hay que registrar
-  $('bSearch').style.display = nearS && !searching ? 'block' : 'none'; { const ap = nearS && APT_KIND.has(nearS.kind); $('bSearch').dataset.lbl = ap ? 'Apartar' : 'Registrar'; $('bSearch').classList.toggle('apt', !!ap); } aptSync();
+  nearW = !JUMP.on && !RIDE.on ? winNear() : null; if (nearW && nearS) { if (nearW.dd < bd - 0.1 || nearW.dd < 0.5) nearS = null; else nearW = null; } // lo que tengas más cerca
+  $('bSearch').style.display = (nearS || nearW) && !searching ? 'block' : 'none'; { const ap = nearS && APT_KIND.has(nearS.kind); $('bSearch').dataset.lbl = nearW ? 'Saltar' : ap ? 'Apartar' : 'Registrar'; $('bSearch').classList.toggle('apt', !!ap || !!nearW); } aptSync();
   if (searching) {
     if (moving || player.hurt > 0 || distToBox(searching.s, player.pos) > 1.3) { searching = null; progHide(); info('Registro interrumpido'); }
     else { searching.t += dt; $('prog').firstElementChild.style.width = Math.min(100, searching.t / searching.dur * 100) + '%';
@@ -2278,6 +2290,15 @@ function wallPoint(b, side, at) { const sd = { N: [b.x0, b.z0, b.x1, b.z0], S: [
 function onWall(b, side, at, y, k, h) { // pieza plana pegada a la fachada; baja con las paredes al entrar
   const w = h * SPR[k], m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), sprMat(k)); const [x, z] = wallPoint(b, side, at), n = NORM[side];
   m.position.set(x + n[0] * 0.17, y, z + n[1] * 0.17); m.rotation.y = Math.atan2(n[0], n[1]); m.castShadow = false; b.walls.add(m); return m; }
+function addBackWindows() { // casas sin ventana en la planta baja: una ventana atrás, en la pared contraria a la puerta, para salir si te acorralan
+  const OPP = { N: 'S', S: 'N', E: 'W', W: 'E' };
+  for (const b of buildings) { if (b.wins) for (const w of b.wins) w.out = winOut(w); if (!b.roof || (b.wins && b.wins.filter(w => w.out).length >= 2) || !(b.doors || []).length || (b.z0 > 200 && b.z0 < 900) || b.x1 - b.x0 < 3 || b.z1 - b.z0 < 3) continue;
+    const used = new Set(b.doors.map(d => d.side)), first = OPP[b.doors[0].side], order = [first, ...['N', 'S', 'E', 'W'].filter(q => q !== first)].filter(q => !used.has(q)); let done = false;
+    for (const side of order) { if (done) break; for (const at of [0.5, 0.3, 0.7, 0.18, 0.82]) { let x, z, nx = 0, nz = 0;
+      if (side === 'N') { x = b.x0 + (b.x1 - b.x0) * at; z = b.z0; nz = -1; } else if (side === 'S') { x = b.x0 + (b.x1 - b.x0) * at; z = b.z1; nz = 1; } else if (side === 'W') { x = b.x0; z = b.z0 + (b.z1 - b.z0) * at; nx = -1; } else { x = b.x1; z = b.z0 + (b.z1 - b.z0) * at; nx = 1; }
+      if ((b.wins || []).some(q => Math.hypot(q.x - x, q.z - z) < 1.6)) continue; const w = { x, z, nx, nz, w: 1.0, kind: 'win' }; w.out = winOut(w); if (!w.out) continue;
+      const stone = /piedra|masía|Granero|Capilla|Ermita|pastor|aperos|Caseta|Cobertizo/i.test(b.name), m = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.05), spriteMat(stone ? 'v_masia' : 'v_alu'));
+      m.position.set(x + nx * (WALL_T / 2 + 0.04), 1.45, z + nz * (WALL_T / 2 + 0.04)); m.lookAt(m.position.x + nx, 1.45, m.position.z + nz); scene.add(m); (b.wins || (b.wins = [])).push(w); done = true; break; } } } }
 function liftFloorDecals() { // marcas, pintadas y señales planas dentro de una casa: por encima del suelo (que está a 0.035), si no, no se ven
   for (const o of scene.children) { if (!o.isMesh || o.geometry.type !== 'PlaneGeometry' || o.position.y >= 0.036 || o.position.y < 0.004) continue; const p = o.geometry.parameters; if (p.width * p.height > 6) continue;
     if (buildings.some(b => o.position.x > b.x0 + 0.2 && o.position.x < b.x1 - 0.2 && o.position.z > b.z0 + 0.2 && o.position.z < b.z1 - 0.2)) o.position.y = 0.05; } }
@@ -2534,9 +2555,11 @@ let playing = false, last = performance.now(), tSea = 0, whereName = '';
 const tmpV = new THREE.Vector3(), ray = new THREE.Raycaster();
 function update(dt) {
   missionsTick(dt); systemsTick(dt); musicTick(dt);
+  if (JUMP.on) { JUMP.t += dt; const f = Math.min(1, JUMP.t / JUMP.dur); player.pos.x = JUMP.a[0] + (JUMP.b[0] - JUMP.a[0]) * f; player.pos.z = JUMP.a[1] + (JUMP.b[1] - JUMP.a[1]) * f; if (f >= 1) { JUMP.on = false; } }
   // player move
   let mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x, mz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0) + joy.y;
   if (MG.on) { mx = 0; mz = 0; }
+  if (JUMP.on) { mx = 0; mz = 0; }
   const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
   const ppx = player.pos.x, ppz = player.pos.z;
   const running = !player.cr && (keys.ShiftLeft || runHeld) && player.st > 1 && ml > 0.2;
@@ -2550,7 +2573,7 @@ function update(dt) {
   }
   aimTick(dt, ml > 0.15);
   player.st = Math.max(0, Math.min(100, player.st + (running && !RIDE.on ? -16 : 9) * dt));
-  collide(player.pos, 0.35); collidePier(player.pos);
+  if (!JUMP.on) { collide(player.pos, 0.35); collidePier(player.pos); }
   { // pasos sincronizados con la distancia real recorrida: el pie de apoyo no patina
     const moved = Math.hypot(player.pos.x - ppx, player.pos.z - ppz), kk = player.k || 1;
     const stride = (player.cr ? 0.187 : 0.216 + Math.max(0, kk - 1) / 0.35 * 0.066) * Math.max(0.35, Math.min(1, kk)); // metros por radián de fase (medido en el esqueleto)
@@ -2622,10 +2645,11 @@ function update(dt) {
       if (z.down <= 0) { zp.rotation.x = 0; zp.position.y = 0; z.stun = 0.3; } continue; }
     const seen = d < sight * (z.see || 1) && (Math.sin(z.dir) * dx + Math.cos(z.dir) * dz) / (d || 1) > 0.35;
     const was = z.state, knows = d < noise * (z.ear || 1) || seen || d < 4 || (z.prey && d < 8);
-    if (knows) { z.state = 'chase'; z.lost = 0; z.last = [TX, TZ]; }
+    if (z.state === 'chase' && z.prevSt !== 'chase') { z.lost = 0; z.last = [TX, TZ]; } // le han avisado (un disparo, una alarma): sabe dónde estabas
+    if (knows || z.horde) { if (knows || z.state === 'chase') { z.state = 'chase'; z.lost = 0; z.last = [TX, TZ]; } } // las hordas y los asedios siempre van a por ti
     else if (z.state === 'chase') { z.lost = (z.lost || 0) + dt; // te ha perdido: va a donde te vio por última vez, busca un rato y se rinde
-      if (z.lost > 2.5 && z.last) { z.state = 'wander'; z.tgt = [z.last[0] + rnd(-1.5, 1.5), z.last[1] + rnd(-1.5, 1.5)]; z.t = 7; z.srch = 1; } }
-    if (d > 26) z.state = 'wander';
+      if (z.lost > 4 && z.last) { z.state = 'wander'; z.tgt = [z.last[0] + rnd(-1.5, 1.5), z.last[1] + rnd(-1.5, 1.5)]; z.t = 7; z.srch = 1; } }
+    if (d > 26 && !z.horde) z.state = 'wander'; z.prevSt = z.state;
     if (z.state === 'chase' && was !== 'chase' && d < 6 && d > 1.6 && z.type !== 'corredor' && !z.lungeCd) { z.lunge = 0.75; z.lungeCd = 1; } // al verte de cerca se abalanza un momento
     if (z.lunge > 0) z.lunge -= dt; if (z.state !== 'chase' && d > 12) z.lungeCd = 0;
     if (z.state === 'chase' && was !== 'chase' && d < 22 && performance.now() - (window.grT || 0) > 1800) { window.grT = performance.now(); SFX.groan(d); } // gruñido al verte
@@ -3221,7 +3245,7 @@ function m3Build() {
     for (const [x, side, w, d] of H) { const zc = m3zc(x), z0 = side < 0 ? zc - 6 - d : zc + 6, z1 = z0 + d;
       building({ name: 'Casa de piedra', x0: x - w / 2, z0, x1: x + w / 2, z1, h: 3.1, wall: 't_muro_piedra', floor: 't_barro_cocido', roofCol: 0xa0522d, doors: [{ side: side < 0 ? 'S' : 'N', at: 0.5, w: 1.2 }],
         furn: [[x - w / 2 + 1, z0 + d / 2, 0.7, 1.8, 0.6, 0x6b4a2e, 'm_cama_hierro', Math.PI / 2], [x + w / 2 - 1, z0 + d / 2, 1.2, 0.8, 0.8, 0x7a5232, 'm_mesa_mantel', 0]] }); }
-    prop3d('m_horno_pan', 104, m3zc(104) - 15, 2.4, 0, 1.4, 'Horno de pan'); prop3d('m_lavadero', 114, m3zc(114) + 15, 1.2, 0, 1.6, 'Lavadero');
+    prop3d('m_horno_pan', 98, m3zc(104) - 10.6, 2.4, 0, 1.4, 'Horno de pan'); /* fuera del monte, donde se llega */ prop3d('m_lavadero', 114, m3zc(114) + 15, 1.2, 0, 1.6, 'Lavadero');
     prop3d('m_campanario_ermita', 126, m3mon(126) + 2.5, 6, Math.PI, 2.2, 'Ermita');
     noisyPatch(84, m3zc(84) - 14, 128, m3zc(128) + 14, 't_losas_piedra', 4, 0.008, 1.4, 0.7, { color: 0xddd0bb }); }
   // 7 · barranco y puente roto
@@ -4136,7 +4160,7 @@ function m6Init() {
   // asedio final en la raíz del espigón
   SITES.faro = { k: 'Faro', x: X6(61), z: Z6(51.6), name: 'el espigón del faro', from: 'el espigón, las rocas y el camino', boss: 'una mole salida del mar', barrels: [], waves: FINAL_WAVES, onWin: m6Final,
     spawn: w => { const r = Math.random(); if (r < 0.45) return [X6(rnd(108, 116)), Z6(rnd(52, 54.5))]; if (r < 0.75) return [X6(rnd(4, 26)), Z6(rnd(56, 60))]; return [X6(rnd(18, 22)), Z6(rnd(1, 4))]; } };
-  const S = SITES.faro, P0 = propSlots.length; for (const [dx, dz, ry] of [[1.8, -0.5, -0.6], [2.2, 1.1, 1.5], [1.6, 2.6, 0.6]]) prop3d('m_sacos', S.x + dx, S.z + dz, 0.85, ry, 0.9);
+  const S = SITES.faro, P0 = propSlots.length; for (const [dx, dz, ry] of [[0.7, 2.3, 0.2], [-1.7, 1.8, -0.5]]) prop3d('m_sacos', S.x + dx, S.z + dz, 0.85, ry, 0.9); /* parapeto del lado del mar: el paso entre la barandilla y el espigón queda libre */
   prop3d('m_sirena', X6(58), Z6(47.6), 3.0, 0.4, 0.25); prop3d('m_caja_municion', X6(57), Z6(49), 0.45, 0.3, 0.4); prop3d('m_foco', X6(59.6), Z6(50.4), 1.6, -1.2, 0.4);
   S.gun = new THREE.Group(); S.gun.position.set(S.x, 0, S.z); scene.add(S.gun); propSlots.push({ key: 'm_ametralladora', x: 0, z: 0, h: 1.25, ry: 0, parent: S.gun, box: new THREE.Object3D() }); blockers.push({ x: S.x, z: S.z, r: 0.45 });
   for (const [x, z] of [[X6(88), Z6(52.2)], [X6(12), Z6(57.5)], [X6(21), Z6(10)]]) { const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g); propSlots.push({ key: 'm_bidon_rojo', x: 0, z: 0, h: 1.0, ry: rnd(0, 6), parent: g, box: new THREE.Object3D() }); const b = { x, z, r: 0.45, g }; blockers.push(b); S.barrels.push(b); }
@@ -4234,7 +4258,7 @@ function initProps2() { // modelos 3D sueltos que llegaron después (radio, cuad
   for (const [x, z] of [[-75, 30], [-45, 30.5], [75, 35], [85, 35], [65, 35.5], [-40, -55], [80, -40]]) tree3d('pita', x + rnd(-0.5, 0.5), z + rnd(-0.5, 0.5), rnd(0.8, 1.2));
   animalsInit(); placeTrees3D(); // los árboles añadidos aquí (naranjos, higuera, romero, pitas)
   // lote L15: puesto del soldado en Los Pinos (sacos, bidones, panel solar)
-  P('m_panel_solar', 50.8, -76.2, 1.3, 0.4, 0.6, 'Batería del panel solar');
+  P('m_panel_solar', 54.6, -85.1, 1.3, 0.4, 0.6, 'Batería del panel solar'); /* detrás del chalet: antes tapaba el paso al jardín */
   // lotes M2 y M3: salón y baño repartidos por las casas del pueblo
   propSlots.push({ key: 'm_sofa_cuero', x: -15.90, z: -2.42, h: 0.85, ry: 0.000, y: 0 }); blockers.push({ x: -15.90, z: -2.42, r: 0.82 });
   propSlots.push({ key: 'm_mecedora', x: -17.45, z: 1.60, h: 1.05, ry: 1.571, y: 0 }); blockers.push({ x: -17.45, z: 1.60, r: 0.41 });
@@ -4669,7 +4693,7 @@ function animalsTick(dt) {
       else { const vmax = fol ? A.want : D.spd, tgt = vmax * Math.max(0.15, Math.cos(a)); A.cur = (A.cur || 0) + (tgt - (A.cur || 0)) * Math.min(1, dt * 3); // acelera y frena suave, gira antes de arrancar
         const st = Math.min(L, A.cur * dt), ox = A.x, oz = A.z; A.x += Math.sin(A.dir) * st; A.z += Math.cos(A.dir) * st; v.set(A.x, 0, A.z); collide(v, Math.min(0.4, D.h * 0.3));
         if (Math.hypot(v.x - A.x, v.z - A.z) > st * 0.6 && !fol) { A.x = ox; A.z = oz; A.to = null; A.t = rnd(0.5, 2); A.cur = 0; } else { A.x = v.x; A.z = v.z; sp = st / Math.max(dt, 1e-4); } } }
-    else { A.cur = 0; const sit = A.key === 'n_perro_pastor' && FLAGS.colOn && FLAGS.colStay; if (!fol && !sit && (A.t -= dt) <= 0) { const Z = A.zone; A.to = [rnd(Z[0], Z[2]), rnd(Z[1], Z[3])]; } }
+    else { A.cur = 0; const sit = A.key === 'n_perro_pastor' && FLAGS.colOn && FLAGS.colStay; if (!fol && !sit && (A.t -= dt) <= 0) { const Z = A.zone; A.to = [rnd(Z[0], Z[2]), rnd(Z[1], Z[3])]; if (A.z > -90 && A.z < 45) A.to[0] = Math.max(-85, Math.min(85, A.to[0])); } /* dentro del límite de Cala Morena */ }
     A.v += (sp - A.v) * Math.min(1, dt * 8); animalGait(A, D, dt);
     if (A.sx) { A.sx.x = A.x; A.sx.z = A.z; } }
   if (world.hour > 6.5 && world.hour < 6.6 && FLAGS.galloDia !== world.day && Math.hypot(player.pos.x + 70, player.pos.z + 5) < 40) { FLAGS.galloDia = world.day; tone(500, 900, 0.25, 'triangle', 0.03); setTimeout(() => tone(900, 700, 0.5, 'triangle', 0.03), 260); info('¡Kikirikí! Amanece en la granja'); }
@@ -4943,7 +4967,7 @@ Promise.all([...LOAD_KEYS.map(loadModel), loadAtlas('atlas_it'), loadAtlas('atla
   window.__alleys = clearAlleys(0); placeTrees3D(); placeProps(); placed = true;
   player.obj = prepare('s1', 1.76); scene.add(player.obj);
   for (let i = 0; i < 30; i++) spawnZombie();
-  buildNavGrid(); initSecrets(); initWater(); placeNotes(); tiedDog = dogMesh(); tiedDog.position.set(-74, 0, -60.8); tiedDog.rotation.y = 0.4; scene.add(tiedDog); initShip(); initProps2(); rideSetup(); liftFloorDecals();
+  buildNavGrid(); initSecrets(); initWater(); placeNotes(); tiedDog = dogMesh(); tiedDog.position.set(-74, 0, -60.8); tiedDog.rotation.y = 0.4; scene.add(tiedDog); initShip(); initProps2(); rideSetup(); liftFloorDecals(); addBackWindows();
   { const rt = recordsText(); if (rt) $('msg').textContent += ' · ' + rt; }
   $('bar').style.display = 'none'; $('msg').textContent = 'Cala Morena · prototipo'; $('play').style.display = 'block'; if (loadSave()) { $('cont').style.display = 'block'; $('play').textContent = 'NUEVA PARTIDA'; }
   // first frame so the scene is visible behind the title
