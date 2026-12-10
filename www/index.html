@@ -1643,7 +1643,7 @@ function prepare(key, height) {
   sm.material = sm.material.clone();
   const root = new THREE.Group(), pivot = new THREE.Group(); pivot.add(sm); root.add(pivot);
   const b = {}; sm.skeleton.bones.forEach(x => b[x.name] = x);
-  root.userData = { pivot, bones: b, mesh: sm, sc: height / 1.76 };
+  root.userData = { pivot, bones: b, mesh: sm, sc: height / 1.76, key };
   pivot.scale.setScalar(height / 1.76);
   root.updateMatrixWorld(true); root.userData.h0 = Math.min(b.footL.getWorldPosition(new THREE.Vector3()).y, b.footR.getWorldPosition(new THREE.Vector3()).y);
   return root;
@@ -1661,6 +1661,47 @@ function plant(o, ph = 0, k = 0) {
   u.py = u.py === undefined ? y : u.py + (y - u.py) * 0.35; p.position.y = u.py;
 }
 // pose: m = 'walk' | 'zombie'; ph fase; k intensidad (0 quieto, 1 andar), atk 0..1, push 0..1
+// golpes: preparar (cargar el peso atrás), golpear rápido con giro de cadera y hombros, y recuperar con suavidad
+const _ss = (a, b2, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b2 - a))); return t * t * (3 - 2 * t); };
+const ATK_PH = { jab: [0.38, 0.5], stab: [0.4, 0.52], slash: [0.42, 0.56], chop1: [0.42, 0.58], side2: [0.4, 0.56], over2: [0.48, 0.62], thrust2: [0.38, 0.52] }; // fin de la carga, fin del golpe
+function attackPose(b, atk, st, jabL) {
+  if (st === 'gun') return; const [p1, p2] = ATK_PH[st] || ATK_PH.chop1;
+  const up = _ss(0, p1, atk) * (1 - _ss(p1, p2, atk)), dn = _ss(p1, p2, atk) * (1 - _ss(p2 + 0.12, 1, atk)), body = up - dn; // body: +1 cargado, −1 golpe
+  const lean = (v) => { b.spine.rotation.x += v * 0.6; b.chest.rotation.x += v * 0.4; };
+  if (st === 'jab' || st === 'stab') { // puño o cuchillo: el brazo sale recto, el hombro acompaña y el otro brazo guarda
+    const R = st === 'stab' || !jabL, A = R ? 'R' : 'L', G = R ? 'L' : 'R', sg = R ? 1 : -1;
+    b['upperArm' + A].rotation.x = -0.55 * up - (st === 'stab' ? 1.25 : 1.45) * dn;
+    b['foreArm' + A].rotation.x = -1.7 * up - 0.15 * dn;
+    b['upperArm' + A].rotation.z = sg * (0.15 * up - 0.12 * dn);
+    b['upperArm' + G].rotation.x = -0.75; b['foreArm' + G].rotation.x = -1.75; b['upperArm' + G].rotation.z = -sg * 0.1; // guardia
+    b.spine.rotation.y = sg * (0.25 * up - 0.4 * dn); b.chest.rotation.y = sg * (0.1 * up - 0.2 * dn); lean(0.08 * up + 0.18 * dn); b.head.rotation.y = -sg * 0.3 * dn;
+    if (st === 'stab') b.handR.rotation.x = 0.4 * up - 0.2 * dn;
+    return; }
+  if (st === 'slash') { // machete o porra: de arriba a la derecha, en diagonal hacia abajo y a la izquierda
+    b.upperArmR.rotation.x = -2.1 * up - 0.75 * dn; b.upperArmR.rotation.z = 0.75 * up - 0.45 * dn; b.foreArmR.rotation.x = -1.4 * up - 0.25 * dn; b.handR.rotation.z = 0.4 * up - 0.5 * dn;
+    b.upperArmL.rotation.x = -0.6 * up - 0.3; b.foreArmL.rotation.x = -1.1; b.upperArmL.rotation.z = -0.2;
+    b.spine.rotation.y = 0.45 * up - 0.55 * dn; b.chest.rotation.y = 0.15 * up - 0.25 * dn; lean(-0.08 * up + 0.2 * dn); b.head.rotation.y = -0.25 * up + 0.3 * dn;
+    return; }
+  if (st === 'side2') { // bate o pala a dos manos: giro de cadera de derecha a izquierda, brazos a la altura del pecho
+    b.upperArmR.rotation.x = -1.2 * up - 1.35 * dn; b.upperArmR.rotation.z = 0.55 * up - 0.35 * dn; b.foreArmR.rotation.x = -1.5 * up - 0.45 * dn;
+    b.upperArmL.rotation.x = -1.0 * up - 1.4 * dn; b.upperArmL.rotation.z = 0.65 * up - 0.05 * dn; b.foreArmL.rotation.x = -1.6 * up - 0.6 * dn;
+    b.hips.rotation.y += 0.35 * up - 0.4 * dn; b.spine.rotation.y = 0.55 * up - 0.75 * dn; b.chest.rotation.y = 0.25 * up - 0.35 * dn; lean(0.05 * up + 0.12 * dn); b.head.rotation.y = -0.6 * up + 0.7 * dn;
+    b.handR.rotation.z = -0.9 * (up + dn); return; }
+  if (st === 'over2') { // hacha o hacha de bombero: las dos manos arriba, detrás de la cabeza, y el peso del cuerpo baja con el golpe
+    b.upperArmR.rotation.x = -2.75 * up - 0.95 * dn; b.upperArmR.rotation.z = -0.15 * up - 0.2 * dn; b.foreArmR.rotation.x = -1.5 * up - 0.25 * dn;
+    b.upperArmL.rotation.x = -2.6 * up - 0.85 * dn; b.upperArmL.rotation.z = 0.25 * up + 0.3 * dn; b.foreArmL.rotation.x = -1.6 * up - 0.4 * dn;
+    lean(-0.18 * up + 0.42 * dn); b.head.rotation.x = -0.15 * up + 0.15 * dn; b.spine.rotation.y = 0.12 * up - 0.12 * dn;
+    b.thighL.rotation.x -= 0.25 * dn; b.shinL.rotation.x += 0.35 * dn; b.thighR.rotation.x += 0.12 * dn; b.shinR.rotation.x += 0.25 * dn; // flexiona las rodillas al golpear
+    return; }
+  if (st === 'thrust2') { // bichero: estocada a dos manos, el cuerpo entra con el pie de delante
+    b.upperArmR.rotation.x = -0.55 * up - 1.25 * dn; b.foreArmR.rotation.x = -1.6 * up - 0.25 * dn; b.upperArmR.rotation.z = 0.2 * up;
+    b.upperArmL.rotation.x = -0.9 * up - 1.35 * dn; b.foreArmL.rotation.x = -1.4 * up - 0.4 * dn; b.upperArmL.rotation.z = 0.35;
+    b.spine.rotation.y = 0.25 * up - 0.2 * dn; lean(-0.1 * up + 0.3 * dn); b.thighL.rotation.x -= 0.35 * dn; b.shinL.rotation.x += 0.3 * dn; return; }
+  // chop1: tubería, palanca, martillo, llave, linterna: golpe de arriba abajo con una mano, la otra equilibra
+  b.upperArmR.rotation.x = -2.45 * up - 1.25 * dn; b.upperArmR.rotation.z = 0.3 * up - 0.08 * dn; b.foreArmR.rotation.x = -1.8 * up - 0.25 * dn; b.handR.rotation.x = -0.5 * up + 0.15 * dn;
+  b.upperArmL.rotation.x = -0.45 * up - 0.25 * dn - 0.15; b.foreArmL.rotation.x = -0.9 * up - 0.5 * dn; b.upperArmL.rotation.z = -0.25 * up - 0.1;
+  b.spine.rotation.y = 0.3 * up - 0.35 * dn; lean(-0.12 * up + 0.32 * dn); b.head.rotation.x = -0.1 * up + 0.12 * dn;
+}
 function pose(o, m, ph, k, atk = 0, push = 0, chase = 0, dead = 0) {
   const b = o.userData.bones; if (!b.hips) return;
   const s = Math.sin(ph), c = Math.cos(ph);
@@ -1683,17 +1724,7 @@ function pose(o, m, ph, k, atk = 0, push = 0, chase = 0, dead = 0) {
     b.spine.rotation.y = s * 0.12 * k; b.chest.rotation.y = s * 0.06 * k; b.spine.rotation.z = -c * 0.03 * k;
     b.chest.rotation.x = 0.05 * k; b.neck.rotation.y = -s * 0.1 * k; b.head.rotation.y = -s * 0.06 * k;
     b.chest.rotation.x += Math.sin(performance.now() / 700) * 0.015; // respirar
-    if (atk > 0) {
-      // golpe con arma: 0-0.4 levanta el arma doblando el codo, 0.4-0.65 baja de golpe, luego recupera
-      const ss = (a, b2, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b2 - a))); return t * t * (3 - 2 * t); };
-      const up = ss(0, 0.4, atk) * (1 - ss(0.4, 0.62, atk)), down = ss(0.4, 0.62, atk) * (1 - ss(0.72, 1, atk));
-      b.upperArmR.rotation.x = -2.5 * up - 1.35 * down; b.upperArmR.rotation.z = 0.25 * up - 0.05 * down;
-      b.foreArmR.rotation.x = -1.9 * up - 0.3 * down;           // codo doblado arriba, estirado al golpear
-      b.handR.rotation.x = -0.5 * up - 0.1 * down;
-      b.upperArmL.rotation.x = -0.5 * up - 0.3 * down; b.foreArmL.rotation.x = -0.9 * up - 0.5 * down; // la otra mano acompaña
-      b.spine.rotation.y = 0.3 * up - 0.35 * down; b.chest.rotation.x = -0.12 * up + 0.35 * down; b.spine.rotation.x = 0.15 * down;
-      b.head.rotation.x = -0.1 * up + 0.1 * down;
-    }
+    if (atk > 0) attackPose(b, atk, o.userData.aStyle || 'chop1', o.userData.jabL);
     if (push > 0) { const a = Math.sin(push * Math.PI); b.upperArmL.rotation.x = b.upperArmR.rotation.x = -1.4 * a; b.upperArmL.rotation.z = -0.35 * a; b.upperArmR.rotation.z = 0.35 * a; b.chest.rotation.x = 0.2 * a; }
   } else {
     // zombi: brazos hacia delante, paso arrastrado y cojera
@@ -1904,7 +1935,7 @@ const ACC = {
   carcaj: ['carcaj', 0.2, -0.02, -0.19, 0, 0.21, 0.45], // hueco propio a la espalda, de lado e inclinado: se puede llevar con mochila
   casco_moto: ['cabeza', 0.29, 0.075, 0.0, 0.25], casco_bombero: ['cabeza', 0.33, 0.11, -0.01, 0.3], casco_militar: ['cabeza', 0.26, 0.12, -0.005, 0.35], gorra: ['cabeza', 0.21, 0.15, 0.025, 0],
   mochila_escolar: ['espalda', 0.33, -0.03, -0.2, 0], mochila_montana: ['espalda', 0.36, 0.0, -0.22, 0], mochila_militar: ['espalda', 0.42, -0.02, -0.24, 0],
-  mascara_gas: ['cara', 0.23, 0.05, 0.085, 0.05], gafas_esqui: ['cara', 0.2, 0.09, 0.1, 0], gafas_sol: ['cara', 0.17, 0.095, 0.1, 0], panuelo: ['cara', 0.19, -0.015, 0.07, 0], mascarilla: ['cara', 0.16, 0.04, 0.075, 0] };
+  mascara_gas: ['cara', 0.23, 0.05, 0.085, 0.05], gafas_esqui: ['cara', 0.2, 0.09, 0.1, 0], gafas_sol: ['cara', 0.17, 0.095, 0.1, 0], panuelo: ['cara', 0.19, -0.035, 0.07, 0], mascarilla: ['cara', 0.16, 0.005, 0.075, 0] };
 const WLOOT_ACC = [[/Taller|coche/, ['casco_moto', 'gafas_sol', 'gorra', 'mochila_escolar'], 0.12], [/Ferreter|Caseta/, ['mascarilla', 'gafas_esqui', 'gorra', 'panuelo', 'mochila_montana', 'mochila_montana'], 0.14], [/guarda forestal/, ['mochila_militar', 'casco_militar'], 0.5], [/Farmacia/, ['mascarilla', 'mascarilla'], 0.3],
   [/Chalet|Chiringuito/, ['gafas_sol', 'gorra', 'gafas_esqui'], 0.15], [/Lonja/, ['gorra', 'panuelo'], 0.12], [/./, ['gorra', 'gafas_sol', 'panuelo', 'mascarilla', 'casco_moto', 'mochila_escolar'], 0.06]];
 function accMesh(k) {
@@ -1913,10 +1944,33 @@ function accMesh(k) {
   t.scale.setScalar(s); t.position.set(-(bb.min.x + bb.max.x) / 2 * s, -(bb.min.y + bb.max.y) / 2 * s, -(bb.min.z + bb.max.z) / 2 * s);
   t.traverse(o => { if (o.isMesh) { o.castShadow = true; o.material.metalness = 0; } }); g.add(t); g.position.set(ACC[k][5] || 0, y, z); if (ACC[k][0] === 'espalda' || ACC[k][0] === 'carcaj') g.rotation.y = Math.PI; if (ACC[k][6]) g.rotation.z = ACC[k][6]; return g;
 }
+// cada cuerpo es distinto: se mide la cabeza y la espalda de cada personaje (una vez) para que cascos, gafas y mochilas encajen
+const FIT = {}, _fv = new THREE.Vector3(), _fm = new THREE.Matrix4();
+function fitOf(o) { const key = o.userData.key; if (!key) return null; if (FIT[key]) return FIT[key];
+  const sm = o.userData.mesh, b = o.userData.bones, sk = sm.skeleton; if (!b.head || !b.chest || !sm.getVertexPosition) return null; o.updateMatrixWorld(true);
+  const hi = sk.bones.indexOf(b.head), ci = new Set([b.chest, b.spine, b.neck, b.spine2, b.upperChest].filter(Boolean).map(x => sk.bones.indexOf(x)));
+  const g = sm.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight; if (!si) return null;
+  const hInv = new THREE.Matrix4().copy(b.head.matrixWorld).invert(), cInv = new THREE.Matrix4().copy(b.chest.matrixWorld).invert();
+  const H = { x0: 1e9, x1: -1e9, y1: -1e9, z0: 1e9, z1: -1e9, n: 0 }, C = { z0: 1e9, x0: 1e9, x1: -1e9, n: 0 }, step = Math.max(1, Math.floor(pos.count / 24000));
+  for (let i = 0; i < pos.count; i += step) { let bi = -1, bw = 0; for (let j = 0; j < 4; j++) { const w = sw.getComponent(i, j); if (w > bw) { bw = w; bi = si.getComponent(i, j); } }
+    if (bi !== hi && !ci.has(bi)) continue; sm.getVertexPosition(i, _fv); _fv.applyMatrix4(sm.matrixWorld);
+    if (bi === hi) { _fv.applyMatrix4(hInv); H.x0 = Math.min(H.x0, _fv.x); H.x1 = Math.max(H.x1, _fv.x); H.y1 = Math.max(H.y1, _fv.y); H.z0 = Math.min(H.z0, _fv.z); H.z1 = Math.max(H.z1, _fv.z); H.n++; }
+    else { _fv.applyMatrix4(cInv); if (_fv.y > -0.2 && _fv.y < 0.2) { if (Math.abs(_fv.x) < 0.1) C.z0 = Math.min(C.z0, _fv.z); C.x0 = Math.min(C.x0, _fv.x); C.x1 = Math.max(C.x1, _fv.x); C.n++; } } }
+  if (H.n < 30 || C.n < 30) return FIT[key] = null;
+  return FIT[key] = { top: H.y1, hw: H.x1 - H.x0, front: H.z1, back: H.z0, cback: C.z0, cw: C.x1 - C.x0 }; }
+const FIT_REF = { front: 0.086, back: -0.206, cback: -0.207, hw: 0.209 }; // medidas del protagonista (s1)
+// dónde queda la cara delantera del accesorio respecto a la nariz (cara) o la espalda (mochilas)
+const FACE_OUT = { gafas_sol: -0.012, gafas_esqui: 0.012, mascara_gas: 0.05, mascarilla: 0.012, panuelo: 0.018 };
+function fitAcc(o, k, m) { const f = fitOf(o); if (!f) return; const slot = ACC[k][0], bb = new THREE.Box3().setFromObject(m), d = bb.max.z - bb.min.z, R = FIT_REF;
+  const hw = Math.max(0.9, Math.min(1.15, f.hw / R.hw)); // pelo y sombreros inflan la medida: el ajuste es suave
+  if (slot === 'cara') { m.scale.setScalar(hw); m.position.z = f.front + FACE_OUT[k] - d * hw / 2; } // el cristal o la máscara justo delante de la cara, sin flotar
+  else if (slot === 'cabeza') { m.scale.setScalar(hw); m.position.z = (f.front + f.back) / 2 - 0.012 + ACC[k][3]; }
+  else if (slot === 'espalda') m.position.z = ACC[k][3] + (f.cback - R.cback) + 0.02; // la mochila apoyada en la espalda, siga la espalda de cada uno
+  else if (slot === 'carcaj') m.position.z = ACC[k][3] + (f.cback - R.cback); }
 function wearOn(o, k) { // pone el accesorio en el hueso de la cabeza del personaje o zombi
   const slot = ACC[k][0], hb = o.userData.bones[slot === 'espalda' || slot === 'carcaj' ? 'chest' : 'head']; o.userData.wear = o.userData.wear || {};
   if (o.userData.wear[slot]) { hb.remove(o.userData.wear[slot].m); delete o.userData.wear[slot]; }
-  const m = accMesh(k); if (!m) return; hb.add(m); o.userData.wear[slot] = { k, m };
+  const m = accMesh(k); if (!m) return; fitAcc(o, k, m); hb.add(m); o.userData.wear[slot] = { k, m };
 }
 function takeOff(o, slot) { const w = o.userData.wear && o.userData.wear[slot]; if (w) { w.m.parent && w.m.parent.remove(w.m); delete o.userData.wear[slot]; } }
 // la mochila da más huecos en el inventario
@@ -2018,7 +2072,10 @@ function rideTick() { if (!RIDE.on) return; const H = RIDE.b.sl.holder; H.positi
   B.thighL.rotation.z = -0.12; B.thighR.rotation.z = 0.12; // rodillas un poco abiertas, a los lados del depósito
   B.spine.rotation.x = 0.22; B.chest.rotation.x = 0.06; B.head.rotation.x = -0.2;
   B.upperArmL.rotation.x = B.upperArmR.rotation.x = -0.95; B.upperArmL.rotation.z = -0.22; B.upperArmR.rotation.z = 0.22; B.foreArmL.rotation.x = B.foreArmR.rotation.x = -0.4; }
-function startSearch() { if (RIDE.on) return dismountBike(); if (MG.on) return mgOff(); if (!playing || !nearS || searching) return; searching = { s: nearS, t: 0, dur: (nearS.kind === 'coche' ? 1.6 : 1.2) * (PK.has('rapido') ? 0.65 : 1) * (nearS.secret ? 1.5 : 1) }; progShow('Registrando ' + (nearS.kind === 'coche' ? 'el coche' : nearS.kind.toLowerCase()) + '…'); }
+function startSearch() { if (RIDE.on) return dismountBike(); if (MG.on) return mgOff(); if (!playing || !nearS || searching) return; { const ow = shopOwner(nearS); if (ow) return info(ow); } searching = { s: nearS, t: 0, dur: (nearS.kind === 'coche' ? 1.6 : 1.2) * (PK.has('rapido') ? 0.65 : 1) * (nearS.secret ? 1.5 : 1) }; progShow('Registrando ' + (nearS.kind === 'coche' ? 'el coche' : nearS.kind.toLowerCase()) + '…'); }
+const SHOP_OWNERS = [['Colmado', 'paco', 's12', '«Eh, eh… que es mi colmado.» Habla antes con Paco: si te deja, podrás coger lo que queda.']]; // tiendas con el dueño vivo dentro
+function shopOwner(sx) { if (!sx || sx.secret || sx.kind === 'coche' || sx.items) return null; // las tiendas vacías se registran; las de un dueño vivo, solo con su permiso
+  for (const [n, flag, k, msg] of SHOP_OWNERS) { const b = buildings.find(q => q.name === n); if (b && sx.x > b.x0 && sx.x < b.x1 && sx.z > b.z0 && sx.z < b.z1 && !FLAGS[flag] && NPCS.some(o => o.userData && o.userData.key === k)) return msg; } return null; }
 function finishSearch(sx) {
   if (sx.secret) return useSecret(sx);
   if (sx.note && !NOTES_GOT.has(sx.note)) setTimeout(() => readNote(sx.note), 400);
@@ -2324,8 +2381,9 @@ function storyTriggers() {
 // ---------- combat ----------
 function info(t) { const el = $('info'); el.textContent = t; el.style.opacity = 1; clearTimeout(info.t); info.t = setTimeout(() => el.style.opacity = 0, Math.min(7000, Math.max(2600, 1200 + String(t).length * 55))); }
 function attack() {
-  if (!playing || player.atkCd > 0 || player.st < 8) return;
-  player.atkCd = 0.6; player.st -= PK.has('aguante') ? 5 : 8; player.swing = SWING; player.hitDue = true;
+  if (!playing || player.atkCd > 0 || player.st < 5) return;
+  const A = GUNS[player.weapon] ? { t: SWING, cd: 0.6, st: 8, hit: 0.55, s: 'gun' } : (ASTYLE[player.weapon] || ASTYLE._); if (player.st < A.st) return;
+  player.atkCd = A.cd; player.st -= Math.round(A.st * (PK.has('aguante') ? 0.65 : 1)); player.swing = player.swingT = A.t; player.hitAt = A.hit; player.aStyle = A.s; player.jabL = !player.jabL; player.hitDue = true;
   { // ayuda al apuntar: te giras hacia el zombi más cercano (los que están pegados a ti, aunque estén de lado o detrás)
     const fx = Math.sin(player.dir), fz = Math.cos(player.dir); let best = null, bs = 1e9;
     for (const z of zombies) { if (z.dead) continue; const dx = z.pos.x - player.pos.x, dz = z.pos.z - player.pos.z, d = Math.hypot(dx, dz); if (d > 3) continue;
@@ -2337,6 +2395,14 @@ function attack() {
       if (bz) player.dir = Math.atan2(bz.pos.x - player.pos.x, bz.pos.z - player.pos.z); } }
 }
 const SWING = 0.5;
+// cada arma se mueve a su manera: t = duración del golpe, cd = espera hasta el siguiente, st = aguante, hit = momento del impacto (0-1), s = movimiento
+const ASTYLE = { _: { t: 0.36, cd: 0.4, st: 5, hit: 0.48, s: 'jab' },                   // puñetazo, alternando manos
+  cuchillo: { t: 0.32, cd: 0.38, st: 5, hit: 0.5, s: 'stab' }, machete: { t: 0.44, cd: 0.52, st: 7, hit: 0.5, s: 'slash' },
+  linterna: { t: 0.4, cd: 0.48, st: 6, hit: 0.52, s: 'chop1' }, llave: { t: 0.4, cd: 0.48, st: 6, hit: 0.52, s: 'chop1' }, martillo: { t: 0.42, cd: 0.52, st: 7, hit: 0.54, s: 'chop1' },
+  porra: { t: 0.4, cd: 0.48, st: 6, hit: 0.52, s: 'slash' }, bengala: { t: 0.4, cd: 0.48, st: 6, hit: 0.52, s: 'chop1' },
+  tuberia: { t: 0.5, cd: 0.6, st: 8, hit: 0.55, s: 'chop1' }, palanca: { t: 0.5, cd: 0.6, st: 8, hit: 0.55, s: 'chop1' },
+  bate: { t: 0.58, cd: 0.7, st: 10, hit: 0.52, s: 'side2' }, hacha: { t: 0.62, cd: 0.74, st: 10, hit: 0.58, s: 'over2' },
+  hacha_bombero: { t: 0.72, cd: 0.86, st: 12, hit: 0.6, s: 'over2' }, pala: { t: 0.7, cd: 0.84, st: 12, hit: 0.56, s: 'side2' }, bichero: { t: 0.56, cd: 0.7, st: 10, hit: 0.5, s: 'thrust2' } };
 // armas a distancia. Escopeta: abanico corto y mucho daño. Pistola y revólver: un tiro recto. Ballesta: silenciosa.
 // Tirachinas: casi no hace daño, pero la piedra hace ruido donde cae y los zombis van allí
 const GUNS = { escopeta: { ammo: 'cartuchos', cone: 0.82, range: 9, multi: true, noise: 34, push: 0.9, fire: true },
@@ -2469,13 +2535,13 @@ function update(dt) {
   const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
   const ppx = player.pos.x, ppz = player.pos.z;
   const running = !player.cr && (keys.ShiftLeft || runHeld) && player.st > 1 && ml > 0.2;
-  const sp = (RIDE.on ? RIDE.b.sp[running ? 1 : 0] : player.cr ? 1.6 : running ? 5.6 : 3.1) * (AIM.active ? 0.45 : 1);
+  const sp = (RIDE.on ? RIDE.b.sp[running ? 1 : 0] : player.cr ? 1.6 : running ? 5.6 : 3.1) * (AIM.active ? 0.45 : 1) * (player.swing > 0 && !GUNS[player.weapon] ? (player.aStyle === 'over2' || player.aStyle === 'side2' || player.aStyle === 'thrust2' ? 0.45 : 0.75) : 1); // al golpear se frena; con armas grandes, casi se para
   // camera-relative
   const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
   const wx = mx * cy + mz * sy, wz = -mx * sy + mz * cy;
   if (ml > 0.15) {
     player.pos.x += wx * sp * dt; player.pos.z += wz * sp * dt;
-    const want = Math.atan2(wx, wz); let dd = want - player.dir; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); if (!(player.swing > SWING * 0.4)) player.dir += dd * Math.min(1, dt * 12);
+    const want = Math.atan2(wx, wz); let dd = want - player.dir; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); if (!(player.swing > (player.swingT || SWING) * 0.4)) player.dir += dd * Math.min(1, dt * 12);
   }
   aimTick(dt, ml > 0.15);
   player.st = Math.max(0, Math.min(100, player.st + (running && !RIDE.on ? -16 : 9) * dt));
@@ -2505,16 +2571,17 @@ function update(dt) {
   player.k = (player.k || 0) + ((moving ? (running ? 1.35 : 1) : 0) - (player.k || 0)) * Math.min(1, dt * 10);
   if (!moving) player.walk += dt * 2 * player.k; // termina el paso suavemente
   player.swing = Math.max(0, (player.swing || 0) - dt);
-  if (player.hitDue && player.swing < SWING * 0.45) { player.hitDue = false; doHit(); } player.pushT = Math.max(0, (player.pushT || 0) - dt);
+  if (player.hitDue && player.swing < (player.swingT || SWING) * (1 - (player.hitAt || 0.55))) { player.hitDue = false; doHit(); } player.pushT = Math.max(0, (player.pushT || 0) - dt);
   npcTick(dt); houseLightTick(dt);
-  if (window.__fp) pose(po, ...window.__fp); else pose(po, 'walk', player.walk, RIDE.on ? 0 : player.k, player.swing > 0 ? 1 - player.swing / SWING : 0, player.pushT > 0 ? 1 - player.pushT / 0.35 : 0);
+  po.userData.aStyle = player.aStyle; po.userData.jabL = player.jabL;
+  if (window.__fp) pose(po, ...window.__fp); else pose(po, 'walk', player.walk, RIDE.on ? 0 : player.k, player.swing > 0 ? 1 - player.swing / (player.swingT || SWING) : 0, player.pushT > 0 ? 1 - player.pushT / 0.35 : 0);
   piv.rotation.x = running ? 0.1 : 0;
   player.crk = (player.crk || 0) + ((player.cr ? 1 : 0) - (player.crk || 0)) * Math.min(1, dt * 8);
   if (player.crk > 0.01) { const c = player.crk, B = po.userData.bones;
     B.thighL.rotation.x -= 0.8 * c; B.thighR.rotation.x -= 0.8 * c; B.shinL.rotation.x += 1.2 * c; B.shinR.rotation.x += 1.2 * c;
     B.footL.rotation.x -= 0.4 * c; B.footR.rotation.x -= 0.4 * c; B.spine.rotation.x += 0.3 * c; B.chest.rotation.x += 0.15 * c; B.head.rotation.x -= 0.3 * c; }
   if (flashOn && !(player.swing > 0)) { const B = po.userData.bones; B.upperArmL.rotation.x = -0.55; B.foreArmL.rotation.x = -0.6; }
-  { const G = GUNS[player.weapon]; if (G) { const B = po.userData.bones, r = player.swing > 0 ? Math.sin((1 - player.swing / SWING) * Math.PI) : 0; // apuntar: brazo estirado al frente, retroceso al disparar
+  { const G = GUNS[player.weapon]; if (G) { const B = po.userData.bones, r = player.swing > 0 ? Math.sin((1 - player.swing / (player.swingT || SWING)) * Math.PI) : 0; // apuntar: brazo estirado al frente, retroceso al disparar
     B.upperArmR.rotation.x = -1.15 + r * 0.2; B.upperArmR.rotation.z = 0.04; B.foreArmR.rotation.x = -0.12 - r * 0.15; B.chest.rotation.y = 0.12;
     if (G.two) { B.upperArmL.rotation.x = -1.0 + r * 0.15; B.upperArmL.rotation.z = -0.3; B.foreArmL.rotation.x = -0.45; } } }
   if (!RIDE.on) plant(po, player.walk, player.k); else rideTick();
@@ -2891,7 +2958,7 @@ function npcFight(o, U, dt) {
   if (NPC_FIGHT.has(U.key)) { o.rotation.y = Math.atan2(ex, ez);
     if (NPC_GUN.has(U.key) && dz > 1.4) { if (U.cd <= 0) { U.cd = 1.5; muzzle.position.set(o.position.x + ex / dz * 0.8, 1.35, o.position.z + ez / dz * 0.8); muzzle.intensity = 18; setTimeout(() => muzzle.intensity = 0, 60); U.swing = 0.35; SFX.shot('pistola', Math.hypot(player.pos.x - o.position.x, player.pos.z - o.position.z));
         addLure(o.position.x, o.position.z, 2, 14); if (Math.random() < 0.7) npcHitZ(z, ex, ez, dz, 2); } return 'fight'; }
-    if (dz < 1.3 && U.cd <= 0) { U.cd = 1.1; U.swing = 0.4; npcHitZ(z, ex, ez, dz, 1); if (Math.hypot(player.pos.x - o.position.x, player.pos.z - o.position.z) < 15) SFX.hit(); } return 'fight'; }
+    if (dz < 1.3 && U.cd <= 0) { U.cd = 1.1; U.swing = 0.4; U.jabL = !U.jabL; npcHitZ(z, ex, ez, dz, 1); if (Math.hypot(player.pos.x - o.position.x, player.pos.z - o.position.z) < 15) SFX.hit(); } return 'fight'; }
   if (dz < 5) { const v = new THREE.Vector3(o.position.x - ex / dz * dt * 2.2, 0, o.position.z - ez / dz * dt * 2.2); collide(v, 0.35); o.position.x = v.x; o.position.z = v.z; o.rotation.y = Math.atan2(-ex, -ez); U.wph = (U.wph || 0) + dt * 2.2 / 0.125; U.bl.x = o.position.x; U.bl.z = o.position.z; return 'run'; }
   return 'fight'; }
 window.__nz = (o, r) => npcZombie(o, r); window.__nf = (o, U, dt) => npcFight(o, U, dt);
@@ -2913,7 +2980,7 @@ function npcTick(dt) { const t = performance.now() / 1000;
         for (let k = 0; k < 8 && !U.to; k++) { const tx = H.x0 + 0.9 + Math.random() * (H.x1 - H.x0 - 1.8), tz = H.z0 + 0.9 + Math.random() * (H.z1 - H.z0 - 1.8), L = Math.hypot(tx - o.position.x, tz - o.position.z); if (L < 1.2 || L > 7) continue;
           let ok = true; for (let f = 0.15; f <= 1.001 && ok; f += 0.4 / L) ok = free(o.position.x + (tx - o.position.x) * f, o.position.z + (tz - o.position.z) * f); if (ok) U.to = [tx, tz]; }
         if (U.to) { if (U.sx) U.sx.x = 9999; } else U.bl.x = bx; } }
-    if (U.swing > 0) U.swing -= dt; pose(o, 'walk', U.wph || 0, walking ? 0.75 : 0, U.swing > 0 ? 1 - U.swing / 0.4 : 0); const B = U.bones; if (!B.chest) continue; const ph = t * 1.6 + U.seed;
+    if (!U.aStyle) U.aStyle = NPC_GUN.has(U.key) ? 'stab' : 'jab'; if (U.swing > 0) U.swing -= dt; pose(o, 'walk', U.wph || 0, walking ? 0.75 : 0, U.swing > 0 ? 1 - U.swing / 0.4 : 0); const B = U.bones; if (!B.chest) continue; const ph = t * 1.6 + U.seed;
     B.chest.rotation.x += Math.sin(ph) * 0.025; const arm = o.userData.armIn ?? -0.45; B.upperArmL.rotation.z = arm + Math.sin(ph) * 0.012; B.upperArmR.rotation.z = -arm - Math.sin(ph) * 0.012; if (!walking) B.foreArmL.rotation.x = B.foreArmR.rotation.x = -0.12; // brazos pegados a los costados
     let look = 0; if (d < 6) { look = Math.atan2(dx, dz) - o.rotation.y; look = Math.atan2(Math.sin(look), Math.cos(look)); look = Math.max(-0.9, Math.min(0.9, look)); }
     o.userData.look = (o.userData.look || 0) + (look - (o.userData.look || 0)) * Math.min(1, dt * 3); B.head.rotation.y += o.userData.look * 0.7; B.chest.rotation.y += o.userData.look * 0.3; } }
@@ -4129,7 +4196,7 @@ function initProps2() { // modelos 3D sueltos que llegaron después (radio, cuad
   if (npc2('s9', -58.2, 27.7, Math.PI, 1.8)) talk(-58.2, 27.7, 'El socorrista', () => { if (!FLAGS.socorrista) { FLAGS.socorrista = true; give([['agua', 2]]); } info('«Con la marea baja, de 6 a 9 de la mañana, se ve una grieta entre las rocas del faro. Yo no me atrevo a entrar.»'); });
   if (npc2('s8', -4.4, -60.8, Math.PI, 1.8)) talk(-4.4, -60.8, 'El soldado', () => { if (!FLAGS.soldado) { FLAGS.soldado = true; give([['venda', 1], ['balas', 8]]); } info(FLAGS.asedioBest ? '«Buen trabajo en el puesto. Cuando quieras, vuelve a tocar la sirena: cada vez vienen más.»' : '«Este es el puesto del norte. Si tocas la sirena, viene una oleada grande por la carretera. Súbete a la ametralladora y aguanta.»'); });
   if (npc2('s11', 58, -62, -Math.PI / 2, 1.66)) talk(58, -62, 'Nerea', () => { if (!FLAGS.nerea) { FLAGS.nerea = true; give([['chocolate', 1], ['venda', 1]]); } info('«Voy con Lena. Si encuentras más gente, mándala a Los Pinos: aquí hay agua para todos.»'); });
-  if (npc2('s12', 12, 14, Math.PI, 1.76)) talk(12, 14, 'Paco, el del colmado', () => { if (!FLAGS.paco) { FLAGS.paco = true; give([['atun', 2], ['galletas', 1]]); } info('«Me vaciaron el colmado el primer día. Lo que queda está en el almacén de atrás… y en la ferretería de al lado hay tablas para tapiar.»'); });
+  if (npc2('s12', 12, 14, Math.PI, 1.76)) talk(12, 14, 'Paco, el del colmado', () => { if (!FLAGS.paco) { FLAGS.paco = true; give([['atun', 2], ['galletas', 1]]); } info('«Me vaciaron el colmado el primer día. Lo que queda en las estanterías y en el almacén de atrás, cógelo: mejor tú que los muertos. Y en la ferretería de al lado hay tablas para tapiar.»'); });
   if (npc2('s13', 12, -35, Math.PI / 2, 1.66)) talk(12, -35, 'Carmen, la vecina', () => { if (!FLAGS.carmen) { FLAGS.carmen = true; give([['agua', 1], ['manzana', 2]]); } info('«El padre Ismael sigue en el campanario. Si subes a tocar la campana, desde arriba se ve todo el pueblo.»'); });
   if (npc2('s16', -55, 28, Math.PI * 0.85, 1.7)) talk(-55, 28, 'Sonia', () => { if (!FLAGS.sonia) { FLAGS.sonia = true; give([['refresco', 1], ['venda', 1]]); } info('«Entreno en la playa cada mañana: así no me pillan. En el chiringuito El Rincón aún quedan bebidas detrás de la barra.»'); });
   if (npc2('s3', 50, 15, -Math.PI / 2, 1.78)) talk(50, 15, 'El motorista', () => { if (!FLAGS.moto) { FLAGS.motoTip = 1; projSeen('moto'); } info(FLAGS.moto ? '«Cuídamela. Esa chopper es lo único que me queda.»' : '«Es mi chopper. Le faltan batería, bujía, rueda y gasolina: mira en el taller, en la gasolinera y en la cueva de las rocas con la marea baja. Si la arrancas, la carretera es tuya.» (apuntado en la libreta)'); });
@@ -4803,7 +4870,7 @@ Promise.all([...LOAD_KEYS.map(loadModel), loadAtlas('atlas_it'), loadAtlas('atla
   // first frame so the scene is visible behind the title
   player.obj.position.copy(player.pos); camera.position.set(40, 45, 30); camera.lookAt(0, 0, -10);
 });
-window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
+window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { attack, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
 <script>// los botones de la izquierda van justo debajo de los indicadores, midan lo que midan
