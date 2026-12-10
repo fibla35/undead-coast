@@ -114,6 +114,17 @@ body.lbl #bMap,body.lbl #bSleep{top:calc(var(--hb,150px) + 72px)}body.lbl #bBag{
 #help{position:fixed;left:12px;bottom:12px;z-index:5;font-size:12px;opacity:.7;pointer-events:none}
 @media (pointer:coarse){#help{display:none}}
 </style>
+<style>/* PC: sin controles táctiles, teclas en los botones, interfaz para monitor */
+body.pc #joy,body.pc #jbase,body.pc #bAtk,body.pc #bPush,body.pc #bRun,body.pc #bL,body.pc #bR,body.pc #zIn,body.pc #zOut,body.pc #bCrouch{display:none!important}
+body.pc canvas{cursor:crosshair}
+body.pc #bQuit{right:20px}
+body.pc .btn[data-key]::before,body.pc .zb[data-key]::before{content:attr(data-key);position:absolute;right:-4px;top:-4px;font:600 10px Oswald,sans-serif;color:#1c1712;background:#e0b33a;border-radius:5px;padding:0 4px;line-height:15px;pointer-events:none;z-index:1}
+body.pc #inv{counter-reset:k}body.pc #inv button{counter-increment:k;width:60px;height:60px}
+body.pc #inv button:nth-child(-n+9)::before{content:counter(k);position:absolute;left:3px;top:1px;font:600 11px Oswald,sans-serif;color:#e0b33a;text-shadow:0 1px 2px #000}
+body.pc #help{opacity:.55}
+@media (min-width:1500px){body.pc #hud,body.pc #mis,body.pc #talk,body.pc #info{zoom:1.2}body.pc .btn:not(#bSearch):not(#bBar){zoom:1.1}body.pc #modal .card{max-width:min(92vw,760px);font-size:16px}}
+@media (min-width:2300px){body.pc #hud,body.pc #mis,body.pc #talk,body.pc #info,body.pc #inv{zoom:1.5}body.pc .btn{zoom:1.35}}
+</style>
 <div id="hud">
   <div class="st">Salud<b><i id="hpb" style="background:#c0392b;width:100%"></i></b></div>
   <div class="st">Aguante<b><i id="stb" style="background:#e0b33a;width:100%"></i></b></div>
@@ -166,11 +177,13 @@ const $ = id => document.getElementById(id);
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 // ---------- renderer / scene ----------
+const IS_PC = /[?&]pc=1/.test(location.search) || !!window.ucDesktop || (!/[?&]pc=0/.test(location.search) && matchMedia('(pointer:fine)').matches && !matchMedia('(any-pointer:coarse)').matches); // PC: ratón y monitor (en móvil no cambia nada)
 const CFG = (() => { let c = {}; try { c = JSON.parse(localStorage.getItem('uc_cfg') || '{}'); } catch (e) {} const mob = matchMedia('(pointer:coarse)').matches;
-  return { q: c.q || (mob ? 'medio' : 'alto'), mus: c.mus ?? 0.5, sfx: c.sfx ?? 0.8, eco: c.eco ?? mob }; })();   // calidad, volumen de música y efectos, ahorro de batería
+  return { q: c.q || (IS_PC ? 'ultra' : mob ? 'medio' : 'alto'), mus: c.mus ?? 0.5, sfx: c.sfx ?? 0.8, eco: c.eco ?? mob }; })();   // calidad, volumen de música y efectos, ahorro de batería
 function saveCfg() { try { localStorage.setItem('uc_cfg', JSON.stringify(CFG)); } catch (e) {} }
-const renderer = new THREE.WebGLRenderer({ antialias: CFG.q !== 'bajo', powerPreference: CFG.q === 'alto' ? 'high-performance' : 'default' }); renderer.domElement.addEventListener('webglcontextlost', () => window.__diag && window.__diag('Se ha perdido el contexto 3D (memoria de gráficos llena)'));
-renderer.setPixelRatio(Math.min(devicePixelRatio, { bajo: 1, medio: 1.5, alto: 2 }[CFG.q]));
+const QPR = { bajo: 1, medio: 1.5, alto: 2, ultra: 3 }, QSH = { bajo: 1024, medio: 1024, alto: 2048, ultra: 4096 }; // nitidez y tamaño de sombra por calidad
+const renderer = new THREE.WebGLRenderer({ antialias: CFG.q !== 'bajo', powerPreference: CFG.q === 'alto' || CFG.q === 'ultra' ? 'high-performance' : 'default' }); renderer.domElement.addEventListener('webglcontextlost', () => window.__diag && window.__diag('Se ha perdido el contexto 3D (memoria de gráficos llena)'));
+renderer.setPixelRatio(Math.min(devicePixelRatio, QPR[CFG.q]));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = CFG.q !== 'bajo';
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -187,8 +200,8 @@ const hemi = new THREE.HemisphereLight(0xffe2c0, 0x4a5a6a, 1.15);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffc98f, 2.4);
 sun.castShadow = true;
-sun.shadow.mapSize.set(CFG.q === 'alto' ? 2048 : 1024, CFG.q === 'alto' ? 2048 : 1024);
-const sc = sun.shadow.camera; sc.left = -38; sc.right = 38; sc.top = 38; sc.bottom = -38; sc.near = 1; sc.far = 160;
+sun.shadow.mapSize.set(QSH[CFG.q], QSH[CFG.q]);
+const sc = sun.shadow.camera, SHX = () => CFG.q === 'ultra' ? 50 : 38; sc.left = -SHX(); sc.right = SHX(); sc.top = SHX(); sc.bottom = -SHX(); sc.near = 1; sc.far = 160;
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
 const _sf = new THREE.Vector3(), _sr = new THREE.Vector3(), _su = new THREE.Vector3(), _sp = new THREE.Vector3();
 scene.add(sun, sun.target);
@@ -284,7 +297,7 @@ function updateSky(dt) {
 const sunDir = new THREE.Vector3(-30, 45, -20);
 
 // ---------- camera ----------
-let camYaw = Math.PI / 4, camYawTarget = camYaw, zoom = 1.15;
+let camYaw = Math.PI / 4, camYawTarget = camYaw, zoom = 1.15, ZMIN = IS_PC ? 0.45 : 0.6; // en PC se puede alejar más
 const PITCH = 0.62, VIEW = 8.5;
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
 function resize() {
@@ -1819,7 +1832,7 @@ function respawn(z) {
 const keys = {};
 addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space') attack(); if (e.code === 'KeyE') push(); if (e.code === 'KeyQ') rot(-1); if (e.code === 'KeyR') rot(1); });
 addEventListener('keyup', e => keys[e.code] = false);
-addEventListener('wheel', e => { zoom = Math.max(0.6, Math.min(1.8, zoom * (e.deltaY > 0 ? 0.9 : 1.1))); }, { passive: true });
+addEventListener('wheel', e => { zoom = Math.max(ZMIN, Math.min(1.8, zoom * (e.deltaY > 0 ? 0.9 : 1.1))); }, { passive: true });
 const joy = { id: null, x: 0, y: 0, cx: 0, cy: 0 };
 const jEl = $('joy'), jb = $('jbase'), jk = $('jknob');
 jEl.addEventListener('pointerdown', e => { joy.id = e.pointerId; joy.cx = e.clientX; joy.cy = e.clientY; jb.style.display = 'block'; jb.style.left = (e.clientX - 65) + 'px'; jb.style.top = (e.clientY - 65) + 'px'; (() => { try { jEl.setPointerCapture(e.pointerId); } catch (e) {} })(); });
@@ -1844,10 +1857,10 @@ $('bPush').addEventListener('pointerdown', push);
 function rot(d) { camYawTarget += d * Math.PI / 2; }
 $('bL').addEventListener('pointerdown', () => rot(-1)); $('bR').addEventListener('pointerdown', () => rot(1));
 $('zIn').addEventListener('pointerdown', () => zoom = Math.min(1.8, zoom * 1.15));
-$('zOut').addEventListener('pointerdown', () => zoom = Math.max(0.6, zoom / 1.15));
+$('zOut').addEventListener('pointerdown', () => zoom = Math.max(ZMIN, zoom / 1.15));
 let pinch = null;
 renderer.domElement.addEventListener('touchmove', e => {
-  if (e.touches.length === 2) { const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); if (pinch) zoom = Math.max(0.6, Math.min(1.8, zoom * d / pinch)); pinch = d; }
+  if (e.touches.length === 2) { const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); if (pinch) zoom = Math.max(ZMIN, Math.min(1.8, zoom * d / pinch)); pinch = d; }
 }, { passive: true });
 renderer.domElement.addEventListener('touchend', () => pinch = null);
 
@@ -2042,7 +2055,7 @@ function setWeapon(k) {
   const hb = player.obj && player.obj.userData.bones.handR; if (!hb) return;
   if (player.wmesh) { hb.remove(player.wmesh); player.wmesh = null; }
   player.weapon = k || null; if (!k) return;
-  if (typeof AIMP !== 'undefined' && AIMP[k] && !FLAGS.tutAim && playing) { FLAGS.tutAim = 1; setTimeout(() => showModal({ title: 'Disparar', text: '<b>Toque corto</b> en atacar: disparo rápido. Si hay un zombi cerca (unos 7 m con pistola) te giras hacia él y no fallas; más lejos solo apunta a los de delante y falla cada vez más.<br><b>Mantén y arrastra</b> el dedo desde el botón hacia donde quieres disparar: sale la mira. Quieto, se va cerrando; cuando se pone <b>roja</b>, suelta: tiro a la cabeza.<br>Moverte o mover mucho la mira la vuelve a abrir. El tirachinas se tensa al revés: tira hacia atrás.' }), 400); }
+  if (typeof AIMP !== 'undefined' && AIMP[k] && !FLAGS.tutAim && playing) { FLAGS.tutAim = 1; setTimeout(() => showModal({ title: 'Disparar', text: IS_PC ? '<b>Clic izquierdo</b>: disparo rápido hacia el cursor. Si hay un zombi cerca te giras hacia él y no fallas; más lejos falla cada vez más.<br><b>Mantén el clic derecho</b>: sale la mira, que sigue al ratón. Quieto, se va cerrando; cuando se pone <b>roja</b>, clic izquierdo: tiro a la cabeza.<br>Con mando: mantén <b>LT</b>, apunta con el stick derecho y dispara con <b>RT</b>.' : '<b>Toque corto</b> en atacar: disparo rápido. Si hay un zombi cerca (unos 7 m con pistola) te giras hacia él y no fallas; más lejos solo apunta a los de delante y falla cada vez más.<br><b>Mantén y arrastra</b> el dedo desde el botón hacia donde quieres disparar: sale la mira. Quieto, se va cerrando; cuando se pone <b>roja</b>, suelta: tiro a la cabeza.<br>Moverte o mover mucho la mira la vuelve a abrir. El tirachinas se tensa al revés: tira hacia atrás.' }), 400); }
   const off = new THREE.Vector3().fromArray(player.obj.userData.mesh.userData.hand.R);
   const w = weaponMesh(k), holder = new THREE.Group(); holder.add(w);
   // el arma cuelga casi recta hacia abajo en reposo; al subir el brazo apunta atrás y al golpear, adelante
@@ -2533,13 +2546,13 @@ function pushProp() { const fx = Math.sin(player.dir), fz = Math.cos(player.dir)
 let playing = false, last = performance.now(), tSea = 0, whereName = '';
 const tmpV = new THREE.Vector3(), ray = new THREE.Raycaster();
 function update(dt) {
-  missionsTick(dt); systemsTick(dt); musicTick(dt);
+  missionsTick(dt); systemsTick(dt); musicTick(dt); pcTick(dt);
   // player move
   let mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x, mz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0) + joy.y;
   if (MG.on) { mx = 0; mz = 0; }
   const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
   const ppx = player.pos.x, ppz = player.pos.z;
-  const running = !player.cr && (keys.ShiftLeft || runHeld) && player.st > 1 && ml > 0.2;
+  const running = !player.cr && (keys.ShiftLeft || keys.ShiftRight || keys.PadRun || runHeld) && player.st > 1 && ml > 0.2;
   const sp = (RIDE.on ? RIDE.b.sp[running ? 1 : 0] : player.cr ? 1.6 : running ? 5.6 : 3.1) * (AIM.active ? 0.45 : 1) * (player.swing > 0 && !GUNS[player.weapon] ? (player.aStyle === 'over2' || player.aStyle === 'side2' || player.aStyle === 'thrust2' ? 0.45 : 0.75) : 1); // al golpear se frena; con armas grandes, casi se para
   // camera-relative
   const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
@@ -2726,6 +2739,7 @@ function loop(now) {
   if (document.hidden) { last = now; return; }                                   // en segundo plano no se dibuja ni se calcula nada
   const cap = CFG.eco || (!playing && !modalOpen) ? 30 : 60; if (now - lastDraw < 1000 / cap - 3) return; lastDraw = now; // tope de fps: ahorra batería
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  pcPadTick(dt); // el mando funciona también en la portada y en los menús
   if (playing && !sleeping && !modalOpen) update(dt);
   renderer.render(scene, camera);
 }
@@ -2759,15 +2773,17 @@ function askQuit() { if (!playing || modalOpen) return; // menú de opciones (bo
     { t: '📓 Libreta', fn: () => setTimeout(openLibreta, 50) },
     { t: '⚙ Ajustes: gráficos y sonido', alt: true, fn: () => setTimeout(openCfg, 50) },
     { t: 'Viajar a un mapa (prueba)', alt: true, fn: travelMenu },
-    { t: 'Controles', alt: true, fn: () => showModal({ title: 'Controles', text: $('help').textContent.split(' · ').join('<br>') }) },
+    { t: 'Controles', alt: true, fn: () => IS_PC ? setTimeout(pcHelp, 50) : showModal({ title: 'Controles', text: $('help').textContent.split(' · ').join('<br>') }) },
+    ...(window.ucDesktop ? [{ t: 'Pantalla completa (F11)', alt: true, fn: () => window.ucDesktop.fullscreen() }, { t: 'Guardar y salir del juego', alt: true, fn: () => { saveGame(); setTimeout(() => window.ucDesktop.quit(), 200); } }] : []),
     { t: 'Guardar y salir al menú', alt: true, fn: () => showModal({ title: 'Salir al menú', text: 'Se guarda la partida y vuelves a la portada. Podrás seguir con CONTINUAR.', btns: [{ t: 'Salir', fn: quitToTitle }, { t: 'Cancelar', alt: true }] }) }] }); }
 // ajustes: calidad gráfica, ahorro de batería y volumen de música y efectos (se guardan en el móvil)
-function applyQ() { renderer.setPixelRatio(Math.min(devicePixelRatio, { bajo: 1, medio: 1.5, alto: 2 }[CFG.q])); renderer.setSize(innerWidth, innerHeight);
+function applyQ() { renderer.setPixelRatio(Math.min(devicePixelRatio, QPR[CFG.q])); renderer.setSize(innerWidth, innerHeight);
   const sh = CFG.q !== 'bajo'; if (renderer.shadowMap.enabled !== sh) { renderer.shadowMap.enabled = sh; scene.traverse(o => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.needsUpdate = true); }); }
-  const ms = CFG.q === 'alto' ? 2048 : 1024; if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } }
+  const ms = QSH[CFG.q]; if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  const e = SHX(); if (sc.right !== e) { sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.updateProjectionMatrix(); } ZMIN = CFG.q === 'ultra' || IS_PC ? 0.45 : 0.6; zoom = Math.max(ZMIN, zoom); pcAniso(); }
 function cfgHTML() { const b = (on, t, f) => `<button onclick="${f}" class="${on ? '' : 'alt'}" style="padding:5px 12px;margin:2px">${t}</button>`;
   return `<div style="text-align:left;line-height:2">
-  <b>Gráficos</b><br>${['bajo', 'medio', 'alto'].map(q => b(CFG.q === q, q[0].toUpperCase() + q.slice(1), `cfgSet('q','${q}')`)).join('')}<br><small style="opacity:.7">Bajo: sin sombras y menos resolución (va en cualquier móvil y gasta menos). Alto: sombras finas y máxima nitidez.</small><br>
+  <b>Gráficos</b><br>${(IS_PC ? ['bajo', 'medio', 'alto', 'ultra'] : ['bajo', 'medio', 'alto']).map(q => b(CFG.q === q, q[0].toUpperCase() + q.slice(1), `cfgSet('q','${q}')`)).join('')}<br><small style="opacity:.7">Bajo: sin sombras y menos resolución (va en cualquier móvil y gasta menos). Alto: sombras finas y máxima nitidez.${IS_PC ? ' Ultra (PC): sombras muy finas y más amplias, texturas nítidas de lado y se puede alejar más la cámara.' : ''}</small><br>
   <b>Ahorro de batería</b> ${b(CFG.eco, 'Sí (30 fps)', "cfgSet('eco',true)")}${b(!CFG.eco, 'No (60 fps)', "cfgSet('eco',false)")}<br>
   <b>Música</b> <input type="range" min="0" max="100" value="${Math.round(CFG.mus * 100)}" oninput="cfgSet('mus',this.value/100,1)" style="width:55%;vertical-align:middle"><br>
   <b>Efectos</b> <input type="range" min="0" max="100" value="${Math.round(CFG.sfx * 100)}" oninput="cfgSet('sfx',this.value/100,1)" onchange="SFX.pick()" style="width:55%;vertical-align:middle"></div>`; }
@@ -4949,6 +4965,107 @@ Promise.all([...LOAD_KEYS.map(loadModel), loadAtlas('atlas_it'), loadAtlas('atla
   // first frame so the scene is visible behind the title
   player.obj.position.copy(player.pos); camera.position.set(40, 45, 30); camera.lookAt(0, 0, -10);
 });
+
+// =====================================================================
+// PC: ratón, teclado y mando (Undead Coast PC, fase 1)
+// En móvil no cambia nada: solo se activa con ratón (pointer:fine), con ?pc=1 o en el programa de escritorio.
+// =====================================================================
+const PC = { on: IS_PC, mx: innerWidth / 2, my: innerHeight / 2, ground: new THREE.Vector3(), L: false, R: false, mid: null, pad: null, padPrev: [], padAim: false, padFocus: 0, lastPad: 0 };
+if (PC.on) document.body.classList.add('pc');
+const _pcPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _pcRay = new THREE.Raycaster(), _pcNdc = new THREE.Vector2();
+function pcGround() { // punto del suelo bajo el cursor
+  _pcNdc.set(PC.mx / innerWidth * 2 - 1, -(PC.my / innerHeight) * 2 + 1); _pcRay.setFromCamera(_pcNdc, camera);
+  _pcPlane.constant = -(player.pos.y || 0); return _pcRay.ray.intersectPlane(_pcPlane, PC.ground); }
+function pcMouseDir() { const g = pcGround(); if (!g) return null; const dx = g.x - player.pos.x, dz = g.z - player.pos.z; return Math.hypot(dx, dz) < 0.2 ? null : Math.atan2(dx, dz); }
+function pcFace() { const d = pcMouseDir(); if (d != null) player.dir = d; return d; }
+{ const cv = renderer.domElement;
+  addEventListener('mousemove', e => { PC.mx = e.clientX; PC.my = e.clientY;
+    if (PC.mid) { camYawTarget -= (e.clientX - PC.mid) * 0.006; PC.mid = e.clientX; } });
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('mousedown', e => { if (!PC.on || !playing || modalOpen) return; PC.mx = e.clientX; PC.my = e.clientY;
+    if (e.button === 1) { e.preventDefault(); PC.mid = e.clientX; return; } // rueda pulsada y arrastrar: girar la cámara libremente
+    if (e.button === 2) { PC.R = true; if (aimOK()) { aimGeo(); AIM.on = true; AIM.active = true; AIM.s = 0; const d = pcMouseDir(); if (d != null) AIM.dir = d; } return; } // mira fina
+    if (e.button === 0) { PC.L = true;
+      if (AIM.on && AIM.active && aimOK()) { aimFire(); return; } // con la mira puesta: disparo apuntado (se mantiene la mira)
+      pcFace(); attack(); } });
+  addEventListener('mouseup', e => { if (e.button === 1) PC.mid = null;
+    if (e.button === 0) PC.L = false;
+    if (e.button === 2) { PC.R = false; if (!PC.padAim) { AIM.on = false; AIM.active = false; if (AIM.cone) AIM.cone.visible = false; } } });
+  addEventListener('blur', () => { PC.L = PC.R = false; PC.mid = null; for (const k in keys) keys[k] = false; });
+  addEventListener('keydown', e => { if (!PC.on) return;
+    if (e.code === 'Tab') { e.preventDefault(); if (playing && !modalOpen) $('bBag').dispatchEvent(new Event('pointerdown')); }
+    if (e.code === 'Escape' && modalOpen) { const bs = [...$('modal').querySelectorAll('button')].filter(x => x.offsetParent !== null); const c = bs.find(x => /Seguir|Cancelar|Cerrar|Vale/i.test(x.textContent)) || (bs.length <= 1 ? bs[0] : null); if (c) c.click(); return; }
+    if (modalOpen || !playing) return;
+    if (e.code === 'KeyH' || e.code === 'F1') { e.preventDefault(); pcHelp(); }
+    if (e.code === 'KeyG') openCraft();
+    if (e.code === 'KeyN') openLibreta();
+    if (e.code === 'KeyJ') showMissions(99);
+    if (e.code === 'ControlLeft') crouch(); }); }
+const PC_KEYS = [['WASD', 'moverse'], ['Shift', 'correr'], ['Ratón', 'el personaje mira al cursor al atacar'], ['Clic izquierdo', 'atacar o disparar (mantener: golpes seguidos)'],
+  ['Clic derecho', 'mantener: mira fina con arma de fuego (quieto se cierra; roja = a la cabeza)'], ['Espacio', 'atacar'], ['E', 'empujar'], ['F', 'registrar / hablar / usar'],
+  ['C o Ctrl', 'agacharse'], ['B', 'tapiar'], ['L', 'linterna'], ['Tab', 'mochila'], ['G', 'cocinar y fabricar'], ['M', 'mapa'], ['N', 'libreta'], ['J', 'encargos'], ['Z', 'dormir'],
+  ['1-9', 'usar objeto'], ['Q / R', 'girar la cámara'], ['Rueda pulsada', 'girar la cámara libre'], ['Rueda', 'zoom'], ['H o F1', 'esta ayuda'], ['Esc', 'opciones']];
+const PAD_KEYS = [['Stick izquierdo', 'moverse (a fondo con L3: correr)'], ['Stick derecho', 'mirar / apuntar'], ['RT', 'atacar o disparar'], ['LT', 'mantener: mira fina'],
+  ['A', 'registrar / usar · aceptar en menús'], ['B', 'empujar'], ['X', 'agacharse'], ['Y', 'linterna'], ['LB / RB', 'girar la cámara'], ['Cruceta', '← → cambiar de arma · ↑ mochila · ↓ tapiar'], ['View', 'mapa'], ['Menú', 'opciones']];
+function pcHelp() { const row = ([k, t]) => `<tr><td style="padding:2px 12px 2px 0;color:#e0b33a;white-space:nowrap">${k}</td><td>${t}</td></tr>`;
+  showModal({ title: 'Controles', text: `<div style="display:flex;gap:26px;flex-wrap:wrap;text-align:left;font-size:14px"><div><b>Teclado y ratón</b><table>${PC_KEYS.map(row).join('')}</table></div><div><b>Mando</b><table>${PAD_KEYS.map(row).join('')}</table></div></div>` }); }
+// mando (Xbox / PlayStation, API Gamepad del navegador)
+const PADB = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
+let padRun = false;
+function pcPadTick(dt) {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : []; let gp = null; for (const p of pads) if (p && p.connected && p.mapping === 'standard') { gp = p; break; } if (!gp) for (const p of pads) if (p && p.connected) { gp = p; break; }
+  if (!gp) { if (PC.pad) { PC.pad = null; if (joy.id == null) joy.x = joy.y = 0; } return; }
+  if (!PC.pad) { PC.pad = gp.id; info('Mando conectado · pulsa ☰ y luego «Controles» para ver los botones'); }
+  const b = i => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5)), was = i => !!PC.padPrev[i], hit = i => b(i) && !was(i);
+  const dz = v => Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82;
+  const lx = dz(gp.axes[0] || 0), ly = dz(gp.axes[1] || 0), rx = dz(gp.axes[2] || 0), ry = dz(gp.axes[3] || 0);
+  if (gp.buttons.some(x => x && x.pressed) || Math.hypot(lx, ly, rx, ry) > 0) PC.lastPad = performance.now();
+  // menús abiertos: la cruceta elige botón y A lo pulsa; B cierra
+  if (modalOpen || !playing || sleeping || $('mapv').classList.contains('show')) {
+    if ($('mapv').classList.contains('show')) { if (hit(PADB.B) || hit(PADB.VIEW) || hit(PADB.A)) toggleMap(false); }
+    else { const scope = modalOpen ? $('modal') : $('dead').style.display === 'flex' ? $('dead') : $('title'); const bs = [...scope.querySelectorAll('button')].filter(x => x.offsetParent !== null);
+      if (bs.length) { const up = hit(PADB.UP) || (ly < -0.6 && !PC.padLY), dn = hit(PADB.DOWN) || (ly > 0.6 && !PC.padLY);
+        if (up) PC.padFocus = (PC.padFocus - 1 + bs.length) % bs.length; if (dn) PC.padFocus = (PC.padFocus + 1) % bs.length; PC.padFocus = Math.min(PC.padFocus, bs.length - 1);
+        bs.forEach((x, i) => x.style.outline = i === PC.padFocus ? '3px solid #fff' : '');
+        if (hit(PADB.A)) { const t = bs[PC.padFocus]; PC.padFocus = 0; t.click(); }
+        if (hit(PADB.B) && modalOpen) { const c = bs.find(x => /Seguir|Cancelar|Cerrar|Vale/i.test(x.textContent)) || bs[bs.length - 1]; PC.padFocus = 0; c.click(); } } }
+    PC.padLY = Math.abs(ly) > 0.6; PC.padPrev = gp.buttons.map(x => x && x.pressed); if (joy.id == null) joy.x = joy.y = 0; return; }
+  PC.padLY = Math.abs(ly) > 0.6;
+  if (joy.id == null) { joy.x = lx; joy.y = ly; }
+  if (hit(PADB.L3)) padRun = !padRun; if (Math.hypot(lx, ly) < 0.2) padRun = false; keys.PadRun = padRun;
+  // apuntar: stick derecho en relación con la cámara
+  const rl = Math.hypot(rx, ry), cy = Math.cos(camYaw), sy = Math.sin(camYaw), rdir = rl > 0.35 ? Math.atan2(rx * cy + ry * sy, -rx * sy + ry * cy) : null;
+  const lt = b(PADB.LT);
+  if (lt && aimOK()) { aimGeo(); if (!AIM.on) { AIM.on = true; AIM.active = true; AIM.s = 0; AIM.dir = rdir ?? player.dir; } if (rdir != null) AIM.dir = rdir; PC.padAim = true; }
+  else if (PC.padAim) { PC.padAim = false; if (!PC.R) { AIM.on = false; AIM.active = false; if (AIM.cone) AIM.cone.visible = false; } }
+  else if (rdir != null && Math.hypot(lx, ly) < 0.15 && !(player.swing > 0)) player.dir = rdir; // quieto: el stick derecho te gira
+  if (hit(PADB.RT)) { if (AIM.on && AIM.active && aimOK()) aimFire(); else { if (rdir != null) player.dir = rdir; attack(); } }
+  else if (b(PADB.RT) && !GUNS[player.weapon]) attack(); // mantener: golpes seguidos
+  if (hit(PADB.A)) startSearch(); if (hit(PADB.B)) push(); if (hit(PADB.X)) crouch(); if (hit(PADB.Y)) toggleFlash();
+  if (hit(PADB.LB)) rot(-1); if (hit(PADB.RB)) rot(1); if (hit(PADB.VIEW)) toggleMap(true); if (hit(PADB.MENU)) askQuit();
+  if (hit(PADB.UP)) $('bBag').dispatchEvent(new Event('pointerdown')); if (hit(PADB.DOWN)) startBar();
+  if (hit(PADB.LEFT) || hit(PADB.RIGHT)) pcCycleWeapon(hit(PADB.RIGHT) ? 1 : -1);
+  PC.padPrev = gp.buttons.map(x => x && x.pressed); }
+function pcCycleWeapon(d) { // cambia entre las armas de la mochila (y puños)
+  const ws = Object.keys(inv).filter(k => ITEMS[k] && (ITEMS[k][1] === 'weapon' || ITEMS[k][1] === 'gun' || k === 'martillo')); if (!ws.length) return;
+  const list = [null, ...ws], i = list.indexOf(player.weapon || null), k = list[(i + d + list.length) % list.length];
+  if (k) useItem(k); else if (player.weapon) useItem(player.weapon); } // usar el arma que llevas la guarda
+// texturas nítidas en Ultra (filtrado anisótropo); los objetos nuevos se repasan cada pocos segundos
+const _anisoSeen = new WeakSet(); let _anisoT = 0;
+function pcAniso() { const a = CFG.q === 'ultra' ? renderer.capabilities.getMaxAnisotropy() : 1; scene.traverse(o => { if (!o.isMesh || !o.material) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t && (!_anisoSeen.has(t) || t.anisotropy !== a)) { _anisoSeen.add(t); if (t.anisotropy !== a) { t.anisotropy = a; t.needsUpdate = true; } } }); }
+function pcTick(dt) {
+  if (CFG.q === 'ultra' && (_anisoT -= dt) <= 0) { _anisoT = 6; pcAniso(); }
+  if (!PC.on) return;
+  if (PC.R && AIM.on && aimOK()) { const d = pcMouseDir(); if (d != null) AIM.dir = d; } // la mira sigue al cursor
+  else if (PC.R && AIM.on && !aimOK()) { AIM.on = false; AIM.active = false; if (AIM.cone) AIM.cone.visible = false; }
+  if (PC.L && !GUNS[player.weapon] && playing && !modalOpen && player.atkCd <= 0) { pcFace(); attack(); } // mantener el clic: golpes seguidos
+  if (PC.R && !aimOK() && !(player.swing > 0) && !keys.KeyW && !keys.KeyA && !keys.KeyS && !keys.KeyD) pcFace(); // sin arma de fuego: el clic derecho te gira hacia el cursor
+}
+// etiquetas de teclas en los botones de PC
+{ const K = { bLight: 'L', bMap: 'M', bBag: 'Tab', bCraft: 'G', bSleep: 'Z', bSearch: 'F', bBar: 'B', bQuit: 'Esc' }; for (const id in K) { const e = $(id); if (e) e.dataset.key = K[id]; } }
+if (PC.on) $('help').innerHTML = 'H · controles';
+
+window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon };
 window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>

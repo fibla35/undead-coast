@@ -1,0 +1,37 @@
+name: Compilar PC (Windows)
+on:
+  push:
+    branches: [pc]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Instalar Electron
+        working-directory: pc
+        run: npm ci
+      - name: Compilar el programa de Windows
+        working-directory: pc
+        run: npx electron-builder --win portable nsis --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UndeadCoast-PC
+          path: |
+            pc/dist/UndeadCoast-PC-portable.exe
+            pc/dist/UndeadCoast-PC-instalador.exe
+      - name: Publicar en Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pc-${{ github.run_number }}
+          name: Undead Coast PC (compilación ${{ github.run_number }})
+          body: "Versión de PC. **UndeadCoast-PC-portable.exe**: se abre sin instalar. **UndeadCoast-PC-instalador.exe**: lo instala con acceso directo. Windows puede avisar de que es un programa desconocido: «Más información» → «Ejecutar de todas formas»."
+          files: |
+            pc/dist/UndeadCoast-PC-portable.exe
+            pc/dist/UndeadCoast-PC-instalador.exe
+          make_latest: false

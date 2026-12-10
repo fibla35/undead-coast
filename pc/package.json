@@ -1,0 +1,29 @@
+{
+  "name": "undead-coast-pc",
+  "productName": "Undead Coast",
+  "version": "0.1.0",
+  "description": "Undead Coast para PC",
+  "main": "main.js",
+  "author": "Albert",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win portable nsis --x64",
+    "dist:linux": "electron-builder --linux AppImage --x64"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.fibla.undeadcoast.pc",
+    "productName": "Undead Coast",
+    "files": ["main.js", "preload.js", "icon.png"],
+    "extraResources": [{ "from": "../www", "to": "www" }],
+    "directories": { "output": "dist" },
+    "win": { "icon": "icon.png", "artifactName": "UndeadCoast-${version}-${arch}.${ext}" },
+    "portable": { "artifactName": "UndeadCoast-PC-portable.exe" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "artifactName": "UndeadCoast-PC-instalador.exe", "shortcutName": "Undead Coast" },
+    "linux": { "icon": "icon.png", "category": "Game", "artifactName": "UndeadCoast-PC.AppImage" }
+  }
+}

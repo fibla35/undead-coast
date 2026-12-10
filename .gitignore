@@ -7,3 +7,6 @@ android/app/src/main/assets/public/
 android/capacitor-cordova-android-plugins/build/
 *.iml
 .idea/
+
+pc/node_modules/
+pc/dist/
