@@ -2156,7 +2156,7 @@ function updateNeeds(dt, moving, running) {
   if (player.food <= 0 || player.water <= 0) { player.hp -= dt * 0.8; if (!updateNeeds.warn || performance.now() - updateNeeds.warn > 8000) { updateNeeds.warn = performance.now(); info(player.water <= 0 ? 'Te mueres de sed' : 'Te mueres de hambre'); } }
   // buscar el mueble más cercano sin registrar
   nearS = null; let bd = 1.0;
-  for (const sx of searchables) { if (sx.done || (sx.roof || null) !== (ROOF.on ? ROOF.set : null)) continue; const d = distToBox(sx, player.pos); if (d < bd) { bd = d; nearS = sx; } }
+  for (const sx of searchables) { if (sx.done || (sx.roof || null) !== (ROOF.on ? ROOF.set : null)) continue; const d = distToBox(sx, player.pos) + (sx.lowP ? 0.55 : 0); if (d < bd) { bd = d; nearS = sx; } } // el compañero no le quita el sitio a lo que hay que registrar
   $('bSearch').style.display = nearS && !searching ? 'block' : 'none'; { const ap = nearS && APT_KIND.has(nearS.kind); $('bSearch').dataset.lbl = ap ? 'Apartar' : 'Registrar'; $('bSearch').classList.toggle('apt', !!ap); } aptSync();
   if (searching) {
     if (moving || player.hurt > 0 || distToBox(searching.s, player.pos) > 1.3) { searching = null; progHide(); info('Registro interrumpido'); }
@@ -2959,10 +2959,10 @@ function npcFight(o, U, dt) {
   if (U.down > 0) { U.down -= dt; if (pv) { pv.rotation.x = -Math.PI / 2 * 0.92; pv.position.y = 0.05; } U.bl.x = o.position.x; U.bl.z = o.position.z;
     const dp = Math.hypot(player.pos.x - o.position.x, player.pos.z - o.position.z);
     if (dp < 1.9 && !npcZombie(o, 5)) { const k = ['botiquin', 'gasas', 'venda'].find(q => inv[q] > 0);
-      if (k) { inv[k]--; if (!inv[k]) delete inv[k]; drawInv(); U.down = 0; U.hp = 70; gainXP(25); FLAGS.animo = (FLAGS.animo || 0) + 1;
+      if (k) { inv[k]--; if (!inv[k]) delete inv[k]; drawInv(); U.down = 0; U.hp = 70; gainXP(25); FLAGS['ayu_' + U.key] = 1; FLAGS.animo = (FLAGS.animo || 0) + 1;
         say('prota', 'aliviado', `Aguanta, ${nm.replace(/^El /, '')}… ya está.`, 4); info(`${nm} se levanta: «Te debo una. Toma, me sobra esto.»`); give([[pick(['agua', 'pan', 'atun', 'balas', 'venda', 'chocolate']), 1]]); }
       else if (!U.ask) { U.ask = 1; info(`${nm}, en el suelo: «¡Ayúdame! Necesito una venda o un botiquín…»`); } }
-    if (U.down <= 0 && U.hp <= 0) { U.hp = 40; info(`${nm} se levanta como puede, cojeando.`); }
+    if (U.down <= 0 && U.hp <= 0) { U.hp = 40; info(`${nm} se levanta como puede, cojeando.`); if (U.comp) compLeave(o, 'Estoy muy tocado. Me vuelvo a casa a curarme.'); }
     if (U.down <= 0 && pv) { pv.rotation.x = 0; pv.position.y = 0; U.ask = 0; }
     return 'down'; }
   U.cd -= dt; const zn = npcZombie(o, NPC_GUN.has(U.key) ? 9 : 6); if (!zn) { if (U.alarm) U.alarm = 0; return null; }
@@ -2977,11 +2977,77 @@ function npcFight(o, U, dt) {
 window.__nz = (o, r) => npcZombie(o, r); window.__nf = (o, U, dt) => npcFight(o, U, dt);
 function npcHitZ(z, ex, ez, d, dmg) { z.hp -= dmg; z.flash = 0.2; z.stun = 0.5; z.pos.x += ex / d * 0.4; z.pos.z += ez / d * 0.4; if (z.hp <= 0) z.dead = 0.001; }
 function npcHurt(o, dmg) { const U = o.userData; if (U.down > 0) return; U.hp -= dmg; if (U.hp <= 0) { U.down = 45; U.ask = 0; const nm = NPC_NAME[U.key] || 'El vecino'; info(`¡${nm} ha caído herido! Ayúdale con una venda o un botiquín.`); } }
+// ---------- COMPAÑEROS: un vecino que lucha a tu lado un tiempo y luego vuelve con los suyos ----------
+const COMP = { s8: { n: 'El soldado', home: 'el puesto norte', gift: ['balas', 'balas', 'venda', 'gasas'], kill: ['Uno menos.', 'Despejado.', 'Cubre tu flanco.'], find: 'Toma, esto me sobra.', night: 'De noche, linterna baja y paso corto.' },
+  s7: { n: 'Marcos', home: 'el Bar La Marina', gift: ['balas', 'venda', 'agua'], kill: ['¡Abatido!', 'Ese ya no molesta.', 'Seguimos.'], find: 'Me lo encontré en un coche. Para ti.', night: 'Odio las noches en esta plaza.' },
+  s6: { n: 'Bruno', home: 'la Lonja', gift: ['sardinas', 'cuerda', 'agua', 'atun'], kill: ['¡Al agua con él!', 'Como en la lonja: de un golpe.', '¡Toma!'], find: 'Del mar no me falta comida. Toma.', night: 'Con esta luna se ve hasta el espigón.' },
+  s3: { n: 'El motorista', home: 'la gasolinera', gift: ['gasolina', 'clavos', 'agua', 'balas'], kill: ['¡Fuera de mi carretera!', 'Otro al arcén.', '¡Ja!'], find: 'Lo saqué de una alforja. Tuyo.', night: 'De noche la carretera es otra cosa.' } };
+const NOGO = (x, z) => (z > 1880 && z < 1960) || z > 2190; // sótano del hospital, laboratorio y dentro del faro: ahí te esperan fuera
+function compObj() { return FLAGS.comp ? NPCS.find(o => o.userData.comp) : null; }
+function compName(U) { return (COMP[U.key] || {}).n || NPC_NAME[U.key] || 'Tu compañero'; }
+function compSay(U, txt) { if ((U.sayT || 0) > performance.now()) return; U.sayT = performance.now() + 3500; info(`${compName(U)}: «${txt}»`); }
+function compJoin(o) { const U = o.userData, now = world.day * 24 + world.hour; U.comp = true; U.ret = false; FLAGS.comp = U.key; FLAGS.compT = now; FLAGS.compDur = 24 + Math.floor(Math.random() * 16); FLAGS.compGift = now;
+  U.homePos = U.homePos || [o.position.x, o.position.z, o.rotation.y]; FLAGS.compHome = U.homePos; U.bl.x = 9999; U.hp = Math.max(U.hp ?? 100, 70); gainXP(10);
+  info(`${compName(U)} se une a ti. Te cubrirá un tiempo, hasta que tenga que volver a ${COMP[U.key].home}.`); }
+function compLeave(o, txt) { const U = o.userData; U.comp = false; U.ret = true; U.wait = false; FLAGS.comp = null; FLAGS['compBack_' + U.key] = world.day + 1; info(`${compName(U)}: «${txt}»`); }
+function compHome(o) { const U = o.userData; U.ret = false; if (!U.homePos) return; o.position.set(U.homePos[0], 0, U.homePos[1]); o.rotation.y = U.homePos[2]; U.bl.x = U.homePos[0]; U.bl.z = U.homePos[1]; if (U.sx) { U.sx.x = U.homePos[0]; U.sx.z = U.homePos[1]; } }
+function compTalk(key, fn) { return () => { const o = NPCS.filter(q => q.userData.key === key).sort((a, b) => Math.hypot(a.position.x - player.pos.x, a.position.z - player.pos.z) - Math.hypot(b.position.x - player.pos.x, b.position.z - player.pos.z))[0];
+    if (!o) return fn(); const U = o.userData;
+    if (U.comp) return compMenu(o);
+    fn(); if (FLAGS['met_' + key] == null) FLAGS['met_' + key] = world.day;
+    const ok = (FLAGS['ayu_' + key] || world.day > FLAGS['met_' + key]) && !FLAGS.comp && !U.ret && world.day >= (FLAGS['compBack_' + key] || 0) && !(U.down > 0);
+    if (ok) setTimeout(() => { if (modalOpen) return; showModal({ title: compName(U), text: '«' + (FLAGS['ayu_' + key] ? 'Me salvaste el pellejo. ' : 'Ya nos conocemos. ') + 'Si quieres, voy contigo un tiempo: te cubro la espalda. Luego tendré que volver con los míos.»', btns: [
+      { t: 'Ven conmigo', fn: () => compJoin(o) }, { t: 'Ahora no', alt: true }] }); }, 900); }; }
+function compMenu(o) { const U = o.userData, k = ['venda', 'gasas', 'botiquin'].find(q => inv[q] > 0), hp = Math.round(U.hp ?? 100);
+  showModal({ title: compName(U), text: `Salud: <b>${hp}</b>/100. ` + (hp < 50 ? '«Estoy tocado…»' : '«Aquí sigo, tranquilo.»'), btns: [
+    ...(hp < 100 && k ? [{ t: 'Curarle (' + ITEMS[k][0].toLowerCase() + ')', fn: () => { inv[k]--; if (!inv[k]) delete inv[k]; drawInv(); U.hp = Math.min(100, hp + (k === 'botiquin' ? 60 : 35)); FLAGS.compDur = (FLAGS.compDur || 24) + 4; info(`${compName(U)}: «Gracias. Así aguanto más.»`); } }] : []),
+    { t: U.wait ? 'Sígueme' : 'Espérame aquí', alt: true, fn: () => { U.wait = !U.wait; U.waitManual = U.wait; info(`${compName(U)}: «${U.wait ? 'Aquí te espero.' : 'Voy.'}»`); } },
+    { t: 'Vuelve a casa', alt: true, fn: () => compLeave(o, 'Vale. Ya sabes dónde encontrarme.') }] }); }
+function compTick(o, U, dt, d) {
+  if (U.ret) { if (U.sx) U.sx.lowP = false; if (d > 22) { compHome(o); return 'skip'; } return 'stand'; } // vuelve a su sitio cuando no le ves
+  const now = world.day * 24 + world.hour;
+  if (U.down > 0) return 'down';
+  if (U.sx) U.sx.lowP = true;
+  if (now - FLAGS.compT > FLAGS.compDur) { compLeave(o, `Tengo que volver con mi gente. Mañana estaré en ${COMP[U.key].home}.`); return 'skip'; }
+  U.hp = Math.min(100, (U.hp ?? 100) + dt * 0.15); // se recupera despacio
+  if (U.hp < 35) { U.lowT = (U.lowT || 0) + dt; if (U.lowT > 40) { compLeave(o, 'No puedo más. Me vuelvo a curarme.'); return 'skip'; } if (U.lowT < dt * 2) compSay(U, 'Estoy tocado… véndame o me tendré que ir.'); } else U.lowT = 0;
+  if (now - (FLAGS.compGift || now) >= 8) { FLAGS.compGift = now; give([[pick(COMP[U.key].gift), 1]]); compSay(U, COMP[U.key].find); }
+  if (U.sx) { U.sx.x = o.position.x; U.sx.z = o.position.z; } U.bl.x = 9999; // no te estorba el paso
+  // ¿dónde estás? si entras donde él no va, te espera
+  const nogo = NOGO(player.pos.x, player.pos.z); if (nogo && !U.wait) { U.wait = true; U.waitNo = true; compSay(U, 'Ahí no entro. Te espero aquí fuera.'); } else if (!nogo && U.waitNo) { U.wait = false; U.waitNo = false; }
+  // zombi más peligroso: el que va a por ti, si no el más cercano a él
+  let tz = null, td = 1e9, behind = null;
+  const fx = Math.sin(player.dir), fz = Math.cos(player.dir), oin = inside(o.position.x, o.position.z); let chasing = 0;
+  for (const z of zombies) { if (z.dead || z.sleep) continue; const pd = Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z), od = Math.hypot(z.pos.x - o.position.x, z.pos.z - o.position.z);
+    if (z.state === 'chase' && pd < 15) chasing++;
+    if (od > (NPC_GUN.has(U.key) ? 13 : 9) || inside(z.pos.x, z.pos.z) !== oin) continue;
+    const sc = od - (pd < 3.5 ? 6 : 0) - (z.down > 0 ? 1 : 0); if (sc < td) { td = sc; tz = z; }
+    if (pd < 4 && z.state === 'chase' && ((z.pos.x - player.pos.x) * fx + (z.pos.z - player.pos.z) * fz) / (pd || 1) < -0.3) behind = z; }
+  if (behind && (U.callB || 0) < now) { U.callB = now + 0.5; compSay(U, '¡Detrás de ti!'); }
+  if (chasing >= 3 && (U.callG || 0) < now) { U.callG = now + 1; const z0 = zombies.find(z => !z.dead && z.state === 'chase' && Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z) < 15); const side = z0 && ((z0.pos.x - player.pos.x) * Math.cos(player.dir) - (z0.pos.z - player.pos.z) * Math.sin(player.dir)) > 0 ? 'derecha' : 'izquierda'; compSay(U, `¡Viene un grupo por la ${side}!`); }
+  if (world.hour >= 21 && (U.callN || -1) !== world.day) { U.callN = world.day; compSay(U, COMP[U.key].night); }
+  U.cd = (U.cd || 0) - dt; let mx = 0, mz = 0, spd = 0;
+  if (tz) { const ex = tz.pos.x - o.position.x, ez = tz.pos.z - o.position.z, ed = Math.hypot(ex, ez) || 1; o.rotation.y = Math.atan2(ex, ez);
+    if (NPC_GUN.has(U.key) && ed > 1.6) { if (U.cd <= 0) { U.cd = 1.1; U.swing = 0.35; muzzle.position.set(o.position.x + ex / ed * 0.8, 1.35, o.position.z + ez / ed * 0.8); muzzle.intensity = 18; setTimeout(() => muzzle.intensity = 0, 60); SFX.shot('pistola', d); addLure(o.position.x, o.position.z, 2, 12);
+        if (Math.random() < 0.75) { const k0 = !tz.dead; npcHitZ(tz, ex, ez, ed, tz.down > 0 ? 4 : 2); if (k0 && tz.dead) { player.kills++; onKill(tz); if (Math.random() < 0.4) compSay(U, pick(COMP[U.key].kill)); } } } }
+    else if (ed > 1.15) { mx = ex / ed; mz = ez / ed; spd = 3.6; }
+    else if (U.cd <= 0) { U.cd = 0.95; U.swing = 0.4; U.jabL = !U.jabL; const k0 = !tz.dead; npcHitZ(tz, ex, ez, ed, tz.down > 0 ? 3 : 1.5); if (d < 15) SFX.hit(); if (k0 && tz.dead) { player.kills++; onKill(tz); if (Math.random() < 0.4) compSay(U, pick(COMP[U.key].kill)); } } }
+  else if (!U.wait) { // te sigue un poco por detrás y a un lado
+    if (d > 30 || (d > 10 && (U.lost = (U.lost || 0) + dt) > 4)) { const bx = player.pos.x - fx * 1.8 + fz * 1.0, bz = player.pos.z - fz * 1.8 - fx * 1.0; o.position.set(bx, 0, bz); U.lost = 0; }
+    else { if (d < 10) U.lost = 0; const gx = player.pos.x - fx * 1.8 + fz * 1.0, gz = player.pos.z - fz * 1.8 - fx * 1.0, ex = gx - o.position.x, ez = gz - o.position.z, ed = Math.hypot(ex, ez);
+      if (ed > 0.6 && d > 1.4) { mx = ex / ed; mz = ez / ed; spd = d > 6 ? 5.4 : d > 3 ? 3.2 : 2.0; o.rotation.y = Math.atan2(ex, ez); } } }
+  if (spd > 0) { const v = new THREE.Vector3(o.position.x + mx * spd * dt, 0, o.position.z + mz * spd * dt); collide(v, 0.35); o.position.x = v.x; o.position.z = v.z; U.wph = (U.wph || 0) + spd * dt / 0.125 * 0.55; return 'walk'; }
+  return 'stand'; }
+window.__comp = { compJoin, compLeave, compObj, COMP };
 const NPCS = []; window.__NPCS = NPCS; // personajes quietos: respiran, bajan los brazos y miran al jugador cuando está cerca
 function npcTick(dt) { const t = performance.now() / 1000;
-  for (const o of NPCS) { const dx = player.pos.x - o.position.x, dz = player.pos.z - o.position.z, d = Math.hypot(dx, dz); if (d > 30) continue;
-    const U = o.userData; let walking = false; const fr = U.key ? npcFight(o, U, dt) : null; if (fr === 'down') continue;
-    if (fr) { walking = fr === 'run'; }
+  for (const o of NPCS) { const U = o.userData; if (U.comp && FLAGS.comp !== U.key) { U.comp = false; compHome(o); } } // partida nueva o cargada sin compañero
+  if (FLAGS.comp && !NPCS.some(o => o.userData.comp)) { const H = FLAGS.compHome || [0, 0], o = NPCS.filter(o => o.userData.key === FLAGS.comp && o.userData.sx).sort((a, b) => Math.hypot(a.position.x - H[0], a.position.z - H[1]) - Math.hypot(b.position.x - H[0], b.position.z - H[1]))[0]; // al cargar la partida, vuelve a tu lado (el de su casa)
+    if (o) { const U = o.userData; U.homePos = U.homePos || (FLAGS.compHome ? [...FLAGS.compHome] : [o.position.x, o.position.z, o.rotation.y]); U.comp = true; U.bl.x = 9999; U.lost = 99; } else FLAGS.comp = null; }
+  for (const o of NPCS) { const dx = player.pos.x - o.position.x, dz = player.pos.z - o.position.z, d = Math.hypot(dx, dz); if (d > 30 && !o.userData.comp && !o.userData.ret) continue;
+    const U = o.userData; let walking = false; if (U.comp || U.ret) { const r = compTick(o, U, dt, d); if (r === 'skip') continue; walking = r === 'walk'; } const fr = U.comp || U.ret ? (U.down > 0 ? 'down' : 'c') : U.key ? npcFight(o, U, dt) : null; if (fr === 'down') { if (U.comp) npcFight(o, U, dt); continue; }
+    if (fr === 'c') { }
+    else if (fr) { walking = fr === 'run'; }
     else if (U.home) { // pasea por su casa: cada pocos segundos elige un sitio libre y va andando
       if (U.to) { const ex = U.to[0] - o.position.x, ez = U.to[1] - o.position.z, L = Math.hypot(ex, ez);
         if (d < 2.2) { U.to = null; U.wt = 4; } // si te acercas a hablar, se para
@@ -4203,16 +4269,16 @@ function initProps2() { // modelos 3D sueltos que llegaron después (radio, cuad
     const o = NPCS.find(o => Math.abs(o.position.x - x) < 0.05 && Math.abs(o.position.z - z) < 0.05); if (o) o.userData.sx = sx; };
   if (npc2('s5', -15, 12, Math.PI / 2, 1.66)) talk(-15, 12, 'Alma, la enfermera', () => { if (!FLAGS.alma) { FLAGS.alma = true; give([['venda', 2], ['alcohol', 1]]); } say('nuria', pick(['neutral', 'preocupado']), FLAGS.alma2 ? 'Limpia y venda cada herida. Y si ves la cruz verde encendida… es que alguien ha vuelto a la farmacia.' : 'Toma, vendas y alcohol. Lo de la trastienda… el código estaba en un ticket de la caja.', 8); FLAGS.alma2 = true; });
   if (npc2('s2', 55, -62, Math.PI, 1.68)) talk(55, -62, 'Lena', () => { if (!FLAGS.lena) { FLAGS.lena = true; give([['agua', 2], ['atun', 2]]); } say('laia', 'neutral', 'Las piscinas de Los Pinos tienen agua: hiérvela antes. En los chalets del fondo aún queda comida.', 8); });
-  if (npc2('s6', -11, 37, -Math.PI / 2, 1.74)) talk(-11, 37, 'Bruno', () => { if (!FLAGS.bruno) { FLAGS.bruno = true; give([['sardinas', 2], ['cuerda', 1]]); } say('tomas', 'aliviado', '¡Por fin te veo la cara! Los encargos te los sigo dando por la radio. La llave de la barca a motor está en la cámara frigorífica de la lonja.', 9); showMissions(9); });
-  if (npc2('s7', 12, 1, Math.PI, 1.8)) talk(12, 1, 'Marcos, policía', () => { if (!FLAGS.marcos) { FLAGS.marcos = true; give([['balas', 6]]); } say('policia', 'neutral', 'Aguanto la plaza mientras puedo. Toma unas balas. Por la noche, cierra bien las puertas y ve en silencio.', 8); });
+  if (npc2('s6', -11, 37, -Math.PI / 2, 1.74)) talk(-11, 37, 'Bruno', compTalk('s6', () => { if (!FLAGS.bruno) { FLAGS.bruno = true; give([['sardinas', 2], ['cuerda', 1]]); } say('tomas', 'aliviado', '¡Por fin te veo la cara! Los encargos te los sigo dando por la radio. La llave de la barca a motor está en la cámara frigorífica de la lonja.', 9); showMissions(9); }));
+  if (npc2('s7', 12, 1, Math.PI, 1.8)) talk(12, 1, 'Marcos, policía', compTalk('s7', () => { if (!FLAGS.marcos) { FLAGS.marcos = true; give([['balas', 6]]); } say('policia', 'neutral', 'Aguanto la plaza mientras puedo. Toma unas balas. Por la noche, cierra bien las puertas y ve en silencio.', 8); }));
   if (npc2('s10', -12.7, 1.9, -Math.PI / 2, 1.74)) talk(-12.7, 1.9, 'Ramón, el vecino', () => info('«De joven bajábamos al panteón del cementerio a escondidas. La reja tiene cadena: te hará falta un cortacadenas, como los del taller.»'));
   if (npc2('s9', -58.2, 27.7, Math.PI, 1.8)) talk(-58.2, 27.7, 'El socorrista', () => { if (!FLAGS.socorrista) { FLAGS.socorrista = true; give([['agua', 2]]); } info('«Con la marea baja, de 6 a 9 de la mañana, se ve una grieta entre las rocas del faro. Yo no me atrevo a entrar.»'); });
-  if (npc2('s8', -4.4, -60.8, Math.PI, 1.8)) talk(-4.4, -60.8, 'El soldado', () => { if (!FLAGS.soldado) { FLAGS.soldado = true; give([['venda', 1], ['balas', 8]]); } info(FLAGS.asedioBest ? '«Buen trabajo en el puesto. Cuando quieras, vuelve a tocar la sirena: cada vez vienen más.»' : '«Este es el puesto del norte. Si tocas la sirena, viene una oleada grande por la carretera. Súbete a la ametralladora y aguanta.»'); });
+  if (npc2('s8', -4.4, -60.8, Math.PI, 1.8)) talk(-4.4, -60.8, 'El soldado', compTalk('s8', () => { if (!FLAGS.soldado) { FLAGS.soldado = true; give([['venda', 1], ['balas', 8]]); } info(FLAGS.asedioBest ? '«Buen trabajo en el puesto. Cuando quieras, vuelve a tocar la sirena: cada vez vienen más.»' : '«Este es el puesto del norte. Si tocas la sirena, viene una oleada grande por la carretera. Súbete a la ametralladora y aguanta.»'); }));
   if (npc2('s11', 58, -62, -Math.PI / 2, 1.66)) talk(58, -62, 'Nerea', () => { if (!FLAGS.nerea) { FLAGS.nerea = true; give([['chocolate', 1], ['venda', 1]]); } info('«Voy con Lena. Si encuentras más gente, mándala a Los Pinos: aquí hay agua para todos.»'); });
   if (npc2('s12', 12, 14, Math.PI, 1.76)) talk(12, 14, 'Paco, el del colmado', () => { if (!FLAGS.paco) { FLAGS.paco = true; give([['atun', 2], ['galletas', 1]]); } info('«Me vaciaron el colmado el primer día. Lo que queda en las estanterías y en el almacén de atrás, cógelo: mejor tú que los muertos. Y en la ferretería de al lado hay tablas para tapiar.»'); });
   if (npc2('s13', 12, -35, Math.PI / 2, 1.66)) talk(12, -35, 'Carmen, la vecina', () => { if (!FLAGS.carmen) { FLAGS.carmen = true; give([['agua', 1], ['manzana', 2]]); } info('«El padre Ismael sigue en el campanario. Si subes a tocar la campana, desde arriba se ve todo el pueblo.»'); });
   if (npc2('s16', -55, 28, Math.PI * 0.85, 1.7)) talk(-55, 28, 'Sonia', () => { if (!FLAGS.sonia) { FLAGS.sonia = true; give([['refresco', 1], ['venda', 1]]); } info('«Entreno en la playa cada mañana: así no me pillan. En el chiringuito El Rincón aún quedan bebidas detrás de la barra.»'); });
-  if (npc2('s3', 50, 15, -Math.PI / 2, 1.78)) talk(50, 15, 'El motorista', () => { if (!FLAGS.moto) { FLAGS.motoTip = 1; projSeen('moto'); } info(FLAGS.moto ? '«Cuídamela. Esa chopper es lo único que me queda.»' : '«Es mi chopper. Le faltan batería, bujía, rueda y gasolina: mira en el taller, en la gasolinera y en la cueva de las rocas con la marea baja. Si la arrancas, la carretera es tuya.» (apuntado en la libreta)'); });
+  if (npc2('s3', 50, 15, -Math.PI / 2, 1.78)) talk(50, 15, 'El motorista', compTalk('s3', () => { if (!FLAGS.moto) { FLAGS.motoTip = 1; projSeen('moto'); } info(FLAGS.moto ? '«Cuídamela. Esa chopper es lo único que me queda.»' : '«Es mi chopper. Le faltan batería, bujía, rueda y gasolina: mira en el taller, en la gasolinera y en la cueva de las rocas con la marea baja. Si la arrancas, la carretera es tuya.» (apuntado en la libreta)'); }));
 }
 // ---------- SECRETOS DEL MISTRAL (8, con su propio contador) ----------
 const SHIP_SEC = [
@@ -4883,7 +4949,7 @@ Promise.all([...LOAD_KEYS.map(loadModel), loadAtlas('atlas_it'), loadAtlas('atla
   // first frame so the scene is visible behind the title
   player.obj.position.copy(player.pos); camera.position.set(40, 45, 30); camera.lookAt(0, 0, -10);
 });
-window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
+window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
 <script>// los botones de la izquierda van justo debajo de los indicadores, midan lo que midan
