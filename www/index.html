@@ -1797,7 +1797,7 @@ function spawnZombie(want) {
   const o = prepare(key, rnd(...T.h));
   o.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.material.color.offsetHSL(rnd(-0.04, 0.04) + T.tint[0], rnd(-0.1, 0.05) + T.tint[1], rnd(-0.08, 0.04) + T.tint[2]); } });
   const [x, z] = freeSpot(14);
-  const zb = { obj: o, type, T, pos: new THREE.Vector3(x, 0, z), dir: rnd(0, 6), hp: T.hp, state: 'wander', tgt: null, t: rnd(0, 5), walk: rnd(0, 6), cd: 0, stun: 0, dead: 0, speed: rnd(...T.spd), flash: 0 };
+  const zb = { obj: o, type, T, pos: new THREE.Vector3(x, 0, z), dir: rnd(0, 6), hp: T.hp, state: 'wander', tgt: null, t: rnd(0, 5), walk: rnd(0, 6), cd: 0, stun: 0, dead: 0, speed: rnd(...T.spd), flash: 0, see: rnd(0.65, 1.35), ear: rnd(0.6, 1.4) }; // como en Zomboid: unos casi ciegos o sordos, otros con vista y oído finos
   // algunos zombis llevan algo puesto: gorras, gafas, mascarillas; los grandullones, casco (y aguantan un golpe más)
   const noAcc = ['z6', 'z10', 'z11', 'z13', 'z15', 'z16'].includes(key); // ya llevan casco, chaleco o mascarilla propios
   if (noAcc) { }
@@ -1811,7 +1811,7 @@ function giveBag(zb) { zb.bag = pick(['mochila_escolar', 'mochila_escolar', 'moc
 function respawn(z) {
   if (z.horde) { scene.remove(z.obj); zombies.splice(zombies.indexOf(z), 1); return; } // los de la horda no vuelven
   if (!z.bag && z.type !== 'grandullon' && Math.random() < 0.1) giveBag(z);
-  const [x, zz] = z.zone ? SHIPZ[z.zone][1]() : freeSpot(22); z.pos.set(x, 0, zz); z.hp = z.T.hp + (z.armor ? 2 : 0); z.screamed = false; z.dead = 0; z.state = 'wander'; z.stun = 0;
+  const [x, zz] = z.zone ? SHIPZ[z.zone][1]() : freeSpot(22); z.pos.set(x, 0, zz); z.hp = z.T.hp + (z.armor ? 2 : 0); z.screamed = false; z.dead = 0; z.state = 'wander'; z.stun = 0; z.down = 0; z.lunge = 0; z.lungeCd = 0; z.last = null;
   z.obj.userData.pivot.rotation.set(0, 0, 0); z.obj.userData.pivot.position.y = 0; z.obj.position.y = 0; z.obj.visible = true; z.atkT = 0; z.hitDue = false;
 }
 
@@ -1920,7 +1920,7 @@ const LOOT = [ // [patrón del sitio, objetos posibles, probabilidad de encontra
   [/Ferreter|Taller/, ['clavos', 'clavos', 'cuerda', 'cinta_americana', 'agua', 'alcohol'], 0.6],
   [/./, ['pan', 'manzana', 'naranja', 'atun', 'galletas', 'leche', 'agua', 'venda', 'analgesicos', 'fuet', 'queso', 'garbanzos', 'tomate', 'arroz', 'macarrones', 'conserva', 'patata', 'cebolla', 'sardinas', 'fabada'], 0.7],
 ];
-const inv = {}; const wdur = {}; const WDUR = { bate: 25, tuberia: 35, palanca: 40, llave: 30, hacha: 20, machete: 18, cuchillo: 22, pala: 30, hacha_bombero: 30, bichero: 25, martillo: 40, escopeta: 60, porra: 60, pistola: 80, revolver: 90, ballesta: 50, tirachinas: 40 };
+const inv = {}; const wdur = {}; const WDUR = { bate: 25, tuberia: 35, palanca: 40, llave: 30, hacha: 20, machete: 18, cuchillo: 22, pala: 30, hacha_bombero: 30, bichero: 25, martillo: 40, escopeta: 60, porra: 60, pistola: 80, revolver: 90, ballesta: 50, tirachinas: 40, fusil: 70 };
 const MLOOT = [[/Caseta/, ['tablas', 'tablas', 'martillo'], 0.6], [/Ferreter|Taller/, ['tablas', 'tablas', 'martillo'], 0.7], [/Lonja|Chiringuito/, ['tablas'], 0.5], [/Farmacia|Colmado|Supermercado|Tienda|Bar|coche/, ['tablas'], 0.08], [/./, ['tablas', 'martillo', 'tablas'], 0.3]];
 const WLOOT = [[/Caseta de caza|guarda forestal/, ['escopeta', 'cartuchos', 'cartuchos', 'hacha', 'machete'], 0.5], [/Caseta/, ['hacha', 'machete', 'palanca', 'pala', 'pala'], 0.45], [/Casa|Bar|Colmado|Chalet|Cocina|Mueble de cocina/, ['cuchillo', 'cuchillo', 'bate'], 0.12], [/Lonja|Redes|Cajas de pescado/, ['bichero', 'bichero', 'tuberia'], 0.35], [/Taller|Generador/, ['hacha_bombero', 'palanca', 'llave', 'tuberia'], 0.5], [/Ferreter|Taller/, ['palanca', 'llave', 'hacha', 'tuberia', 'machete'], 0.55], [/Lonja|coche/, ['tuberia', 'palanca', 'llave'], 0.15],
   [/Farmacia|Colmado|Supermercado|Tienda|Bar|Chiringuito/, ['bate'], 0.05], [/./, ['bate', 'machete', 'hacha', 'tuberia'], 0.12]];
@@ -2487,13 +2487,18 @@ function doHit() {
   const GG = GUNS[player.weapon]; if (GG && (!GG.ammo || (inv[GG.ammo] || 0) > 0)) { const a = AIM.shot; AIM.shot = null; SFX.shot(player.weapon); return fireGun(player.weapon, a); }
   SFX.swing();
   const dmg = player.weapon ? (player.weapon === 'martillo' ? 1.5 : GUNS[player.weapon] ? 1 : ITEMS[player.weapon][2]) : 1, reach = player.weapon ? (player.weapon === 'bichero' || player.weapon === 'pala' ? 2.6 : player.weapon === 'cuchillo' ? 1.8 : 2.2) : 1.7; let wearHit = false;
-  for (const z of zombies) {
-    if (z.dead) continue;
-    const dx = z.pos.x - player.pos.x, dz = z.pos.z - player.pos.z, d = Math.hypot(dx, dz);
-    if (d < reach && (d < 1.1 || (dx * fx + dz * fz) / d > 0.1)) { // los que están pegados al cuerpo siempre reciben
-      z.hp -= dmg * (PK.has('golpe') ? 1.3 : 1); wearHit = true; z.flash = 0.18; const big = z.type === 'grandullon'; z.stun = big ? 0.2 : 0.5; z.pos.x += dx / d * (big ? 0.2 : 0.6); z.pos.z += dz / d * (big ? 0.2 : 0.6); hit = true;
-      if (z.hp <= 0) { z.dead = 0.001; player.kills++; killQuiet = true; onKill(z); info('Zombi abatido · ' + player.kills); }
-    }
+  // cada golpe alcanza a su manera: estocadas y puñetazos a uno solo; golpes de arriba abajo, hasta 2; barridos y tajos, hasta 3 en un arco ancho
+  const st = player.aStyle || 'jab', ARC = { jab: [0.55, 1], stab: [0.6, 1], thrust2: [0.7, 1], chop1: [0.3, 2], over2: [0.35, 2], slash: [0.05, 3], side2: [-0.1, 3] }[st] || [0.1, 2];
+  const heavy = st === 'over2' || st === 'side2' || st === 'thrust2', cand = [];
+  for (const z of zombies) { if (z.dead) continue; const dx = z.pos.x - player.pos.x, dz = z.pos.z - player.pos.z, d = Math.hypot(dx, dz), fr = (dx * fx + dz * fz) / (d || 1);
+    if (d < reach && (d < 0.9 || fr > ARC[0])) cand.push([d - fr * 0.6 - (z.down > 0 ? 0.5 : 0), z, dx, dz, d]); } // los que están en el suelo, primero
+  cand.sort((a, b) => a[0] - b[0]);
+  for (const [, z, dx, dz, d] of cand.slice(0, ARC[1])) {
+    const onFloor = z.down > 0, big = z.type === 'grandullon'; // rematar en el suelo hace el doble
+    z.hp -= dmg * (PK.has('golpe') ? 1.3 : 1) * (onFloor ? 2 : 1); wearHit = true; z.flash = 0.18; hit = true;
+    if (!onFloor) { z.stun = big ? 0.2 : heavy ? 0.7 : 0.5; const kb = big ? 0.2 : heavy ? 0.9 : 0.6; z.pos.x += dx / d * kb; z.pos.z += dz / d * kb;
+      if (z.hp > 0 && !big && (heavy ? Math.random() < 0.45 : z.hp < 1.2 && Math.random() < 0.25)) { z.down = z.downT = heavy ? 2.2 : 1.6; if (!FLAGS.tipDown) { FLAGS.tipDown = 1; info('¡Lo has tirado al suelo! Golpéalo ahora: en el suelo recibe el doble'); } } }
+    if (z.hp <= 0) { z.dead = 0.001; z.down = 0; player.kills++; killQuiet = true; onKill(z); info((onFloor ? 'Rematado en el suelo · ' : 'Zombi abatido · ') + player.kills); }
   }
   if (!hit) player.st += 2; if (wearHit) SFX.hit();
   const k = player.weapon;
@@ -2611,10 +2616,18 @@ function update(dt) {
       if (d < 2.2 || (d < 10 && (running || flashOn)) || z.hp < z.T.hp || z.flash > 0) { for (const o of zombies) if (o.sleep && Math.hypot(o.pos.x - z.pos.x, o.pos.z - z.pos.z) < 16) { o.sleep = false; o.state = 'chase'; o.obj.userData.pivot.rotation.x = 0; o.obj.userData.pivot.position.y = 0; } info('¡La horda del túnel se despierta!'); }
       else { zp.rotation.x = -Math.PI / 2 * 0.96; zp.position.y = 0.05; z.obj.position.copy(z.pos); z.obj.visible = d < 34; continue; } }
     z.stun -= dt; z.cd -= dt; z.flash -= dt;
-    const seen = d < sight && (Math.sin(z.dir) * dx + Math.cos(z.dir) * dz) / (d || 1) > 0.35;
-    const was = z.state;
-    if (z.prey && d < 8) z.state = 'chase';
-    if (d < noise || seen || (z.state === 'chase' && d < 4)) z.state = 'chase'; else if (d > 26) z.state = 'wander';
+    if (z.down > 0) { z.down -= dt; const T0 = z.downT || 1.8, el = T0 - z.down, f = el < 0.3 ? el / 0.3 : z.down < 0.55 ? z.down / 0.55 : 1; // en el suelo: cae, se queda tumbado y se levanta
+      zp.rotation.x = -f * f * Math.PI / 2 * 0.95; zp.position.y = 0.04 * f; z.obj.position.copy(z.pos); z.obj.visible = d - dUp < 34;
+      if (z.obj.visible) pose(z.obj, 'zombie', z.walk, 0, 0, 0, 0, f * 0.8); z.atkT = 0; z.hitDue = false;
+      if (z.down <= 0) { zp.rotation.x = 0; zp.position.y = 0; z.stun = 0.3; } continue; }
+    const seen = d < sight * (z.see || 1) && (Math.sin(z.dir) * dx + Math.cos(z.dir) * dz) / (d || 1) > 0.35;
+    const was = z.state, knows = d < noise * (z.ear || 1) || seen || d < 4 || (z.prey && d < 8);
+    if (knows) { z.state = 'chase'; z.lost = 0; z.last = [TX, TZ]; }
+    else if (z.state === 'chase') { z.lost = (z.lost || 0) + dt; // te ha perdido: va a donde te vio por última vez, busca un rato y se rinde
+      if (z.lost > 2.5 && z.last) { z.state = 'wander'; z.tgt = [z.last[0] + rnd(-1.5, 1.5), z.last[1] + rnd(-1.5, 1.5)]; z.t = 7; z.srch = 1; } }
+    if (d > 26) z.state = 'wander';
+    if (z.state === 'chase' && was !== 'chase' && d < 6 && d > 1.6 && z.type !== 'corredor' && !z.lungeCd) { z.lunge = 0.75; z.lungeCd = 1; } // al verte de cerca se abalanza un momento
+    if (z.lunge > 0) z.lunge -= dt; if (z.state !== 'chase' && d > 12) z.lungeCd = 0;
     if (z.state === 'chase' && was !== 'chase' && d < 22 && performance.now() - (window.grT || 0) > 1800) { window.grT = performance.now(); SFX.groan(d); } // gruñido al verte
     if (z.type === 'chillon' && seen && was !== 'chase' && !z.screamed) { // al verte chilla: los zombis cercanos vienen a por ti
       z.screamed = true; z.stun = 0.9; info('¡Un zombi chilla y avisa a los demás!');
@@ -2639,7 +2652,7 @@ function update(dt) {
       else if (z.blockedLine) { const ng = navGoal(z.pos.x, z.pos.z, gx, gz); if (ng) { gx = ng[0]; gz = ng[1]; } }
       if (z.detT > 0) { z.detT -= dt; gx = z.pos.x + z.det[0] * 3; gz = z.pos.z + z.det[1] * 3; }
       { const ex = gx - z.pos.x, ez = gz - z.pos.z, ed = Math.hypot(ex, ez) || 1; vx = ex / ed; vz = ez / ed; }
-      spd = (z.type === 'corredor' ? z.T.chase * z.speed / 1.2 : z.speed * z.T.chase) * (1 + nightK * 0.15);
+      spd = (z.type === 'corredor' ? z.T.chase * z.speed / 1.2 : z.speed * z.T.chase) * (1 + nightK * 0.15) * (z.lunge > 0 ? 1.9 : 1);
       if (d < 1.05 && pB === zB) { spd = 0; if (z.cd <= 0) { z.cd = z.T.cd; z.atkT = Z_ATK; z.hitDue = true; } }
     } else {
       z.t -= dt;
@@ -4870,7 +4883,7 @@ Promise.all([...LOAD_KEYS.map(loadModel), loadAtlas('atlas_it'), loadAtlas('atla
   // first frame so the scene is visible behind the title
   player.obj.position.copy(player.pos); camera.position.set(40, 45, 30); camera.lookAt(0, 0, -10);
 });
-window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { attack, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
+window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
 <script>// los botones de la izquierda van justo debajo de los indicadores, midan lo que midan
