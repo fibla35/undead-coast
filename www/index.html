@@ -318,7 +318,7 @@ function tex(name, rx = 1, ry = 1) {
     const t = tl.load('a/' + name + '.webp', () => { for (const c of clones) c.needsUpdate = true; t.loaded = true; });
     t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    t.clones = clones; texCache[name] = t;
+    t.clones = clones; t.userData.tn = name; texCache[name] = t;
   }
   const src = texCache[name], t = src.clone(); t.repeat.set(rx, ry);
   if (src.loaded) t.needsUpdate = true; else { t.version = 0; src.clones.push(t); }
@@ -2498,6 +2498,7 @@ function throwFlare() {
 function doHit() {
   const fx = Math.sin(player.dir), fz = Math.cos(player.dir); let hit = false;
   const GG = GUNS[player.weapon]; if (GG && (!GG.ammo || (inv[GG.ammo] || 0) > 0)) { const a = AIM.shot; AIM.shot = null; SFX.shot(player.weapon); return fireGun(player.weapon, a); }
+  if (GG && GG.ammo && !((inv[GG.ammo] || 0) > 0)) SFX.empty();
   SFX.swing();
   const dmg = player.weapon ? (player.weapon === 'martillo' ? 1.5 : GUNS[player.weapon] ? 1 : ITEMS[player.weapon][2]) : 1, reach = player.weapon ? (player.weapon === 'bichero' || player.weapon === 'pala' ? 2.6 : player.weapon === 'cuchillo' ? 1.8 : 2.2) : 1.7; let wearHit = false;
   // cada golpe alcanza a su manera: estocadas y puñetazos a uno solo; golpes de arriba abajo, hasta 2; barridos y tajos, hasta 3 en un arco ancho
@@ -2513,7 +2514,7 @@ function doHit() {
       if (z.hp > 0 && !big && (heavy ? Math.random() < 0.45 : z.hp < 1.2 && Math.random() < 0.25)) { z.down = z.downT = heavy ? 2.2 : 1.6; if (!FLAGS.tipDown) { FLAGS.tipDown = 1; info('¡Lo has tirado al suelo! Golpéalo ahora: en el suelo recibe el doble'); } } }
     if (z.hp <= 0) { z.dead = 0.001; z.down = 0; player.kills++; killQuiet = true; onKill(z); info((onFloor ? 'Rematado en el suelo · ' : 'Zombi abatido · ') + player.kills); }
   }
-  if (!hit) player.st += 2; if (wearHit) SFX.hit();
+  if (!hit) player.st += 2; if (wearHit) SFX.hit(heavy);
   const k = player.weapon;
   if (k && wearHit) { if (wdur[k] == null) wdur[k] = WDUR[k]; if (--wdur[k] <= 0) { inv[k]--; if (!inv[k]) delete inv[k]; delete wdur[k]; setWeapon(inv[k] ? k : null); info('¡Se ha roto: ' + ITEMS[k][0] + '!'); drawInv(); } }
 }
@@ -2546,7 +2547,7 @@ function pushProp() { const fx = Math.sin(player.dir), fz = Math.cos(player.dir)
 let playing = false, last = performance.now(), tSea = 0, whereName = '';
 const tmpV = new THREE.Vector3(), ray = new THREE.Raycaster();
 function update(dt) {
-  missionsTick(dt); systemsTick(dt); musicTick(dt); pcTick(dt);
+  missionsTick(dt); systemsTick(dt); musicTick(dt); pcTick(dt); zombieSoundTick(dt);
   // player move
   let mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x, mz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0) + joy.y;
   if (MG.on) { mx = 0; mz = 0; }
@@ -2567,7 +2568,7 @@ function update(dt) {
   { // pasos sincronizados con la distancia real recorrida: el pie de apoyo no patina
     const moved = Math.hypot(player.pos.x - ppx, player.pos.z - ppz), kk = player.k || 1;
     const stride = (player.cr ? 0.187 : 0.216 + Math.max(0, kk - 1) / 0.35 * 0.066) * Math.max(0.35, Math.min(1, kk)); // metros por radián de fase (medido en el esqueleto)
-    player.walk += moved / (stride * (player.obj?.userData.sc || 1)); }
+    player.walk += moved / (stride * (player.obj?.userData.sc || 1)); stepTick(dt, ml > 0.15, running); }
   updateNeeds(dt, ml > 0.15, running);
   updateSky(dt); updateBuild(dt, ml > 0.15); updateTalk(dt); storyTriggers();
   // copas de pino transparentes cerca del jugador para que no lo tapen
@@ -2641,7 +2642,7 @@ function update(dt) {
     if (d > 26) z.state = 'wander';
     if (z.state === 'chase' && was !== 'chase' && d < 6 && d > 1.6 && z.type !== 'corredor' && !z.lungeCd) { z.lunge = 0.75; z.lungeCd = 1; } // al verte de cerca se abalanza un momento
     if (z.lunge > 0) z.lunge -= dt; if (z.state !== 'chase' && d > 12) z.lungeCd = 0;
-    if (z.state === 'chase' && was !== 'chase' && d < 22 && performance.now() - (window.grT || 0) > 1800) { window.grT = performance.now(); SFX.groan(d); } // gruñido al verte
+    if (z.state === 'chase' && was !== 'chase' && d < 22 && performance.now() - (window.grT || 0) > 1800) { window.grT = performance.now(); SFX.groan(d, z); } // gruñido al verte
     if (z.type === 'chillon' && seen && was !== 'chase' && !z.screamed) { // al verte chilla: los zombis cercanos vienen a por ti
       z.screamed = true; z.stun = 0.9; info('¡Un zombi chilla y avisa a los demás!');
       for (const o of zombies) if (!o.dead && o !== z && Math.hypot(o.pos.x - z.pos.x, o.pos.z - z.pos.z) < 24) o.state = 'chase'; }
@@ -2689,7 +2690,7 @@ function update(dt) {
     zp.rotation.z = Math.sin(z.walk) * 0.04 * z.k;
     z.atkT = Math.max(0, (z.atkT || 0) - dt);
     if (z.hitDue && z.atkT < Z_ATK * 0.47 && z.prey) { z.hitDue = false; if (d < 1.5 && z.stun <= 0) npcHurt(z.prey, z.T.dmg); }
-    if (z.hitDue && z.atkT < Z_ATK * 0.47) { z.hitDue = false; if (d < 1.5 && z.stun <= 0) { SFX.hurt(); player.hp -= z.T.dmg * (1 - Math.min(0.6, wornDef() + (FLAGS.chaleco ? 0.2 : 0))); player.hurt = 0.3; if (!player.bleed && Math.random() < 0.3) { player.bleed = true; info('¡Arañazo! Sangras: usa una venda'); } } }
+    if (z.hitDue && z.atkT < Z_ATK * 0.47) { z.hitDue = false; if (d < 1.5 && z.stun <= 0) { SFX.hurt(); SFX.bite(z); player.hp -= z.T.dmg * (1 - Math.min(0.6, wornDef() + (FLAGS.chaleco ? 0.2 : 0))); player.hurt = 0.3; if (!player.bleed && Math.random() < 0.3) { player.bleed = true; info('¡Arañazo! Sangras: usa una venda'); } } }
     const za = z.atkT > 0 ? 1 - z.atkT / Z_ATK : 0;
     z.ch = (z.ch || 0) + ((z.state === 'chase' ? 1 : 0) - (z.ch || 0)) * Math.min(1, dt * 3);
     const sprint = z.type === 'corredor' && z.state === 'chase' && spd > 2 && za === 0;
@@ -4476,7 +4477,7 @@ function dogTick(dt) {
 const MG = { x: -1.5, z: -62.3, on: false, aim: [0, -1], drag: null, heat: 0, jam: 0, ammo: 0, cd: 0, barrels: [], st: 'idle', wave: 0, t: 0, ws: [], hp0: 0, boxT: 0, cone: null };
 const WAVES = [{ n: 8 }, { n: 10, run: 3 }, { n: 12, big: 1 }, { n: 14, run: 4, scream: 2 }, { n: 8, run: 2, boss: 1 }];
 let actx = null, sfxBus = null, musBus = null;
-function audio() { if (!actx) { actx = new (window.AudioContext || window.webkitAudioContext)(); sfxBus = actx.createGain(); musBus = actx.createGain(); sfxBus.gain.value = CFG.sfx; musBus.gain.value = CFG.mus * 0.6; sfxBus.connect(actx.destination); musBus.connect(actx.destination); } if (actx.state === 'suspended' && !document.hidden) actx.resume(); return actx; }
+function audio() { if (!actx) { actx = new (window.AudioContext || window.webkitAudioContext)(); sfxBus = actx.createGain(); musBus = actx.createGain(); sfxBus.gain.value = CFG.sfx; musBus.gain.value = CFG.mus * 0.6; sfxBus.connect(actx.destination); musBus.connect(actx.destination); sndLoad(); } if (actx.state === 'suspended' && !document.hidden) actx.resume(); return actx; }
 function setVol() { if (!actx) return; sfxBus.gain.value = CFG.sfx; musBus.gain.value = CFG.mus * 0.6; }
 let NOISE = null; function noiseBuf() { if (!NOISE) { const a = audio(), n = a.sampleRate; NOISE = a.createBuffer(1, n, n); const d = NOISE.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; } return NOISE; }
 function burst(dur, f, q, vol, t0 = 0, type = 'lowpass', bus) { try { const a = audio(), t = a.currentTime + t0, src = a.createBufferSource(), fl = a.createBiquadFilter(), g = a.createGain(); src.buffer = noiseBuf(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
@@ -4491,6 +4492,62 @@ const SFX = { // efectos hechos al vuelo (sin archivos): disparos, golpes, gruñ
   groan(far = 0) { const v = 0.12 * (1 - Math.min(0.9, far / 25)), f = rnd(70, 95); blip(f, f * 0.7, rnd(0.7, 1.1), 'sawtooth', v); blip(f * 1.5, f, rnd(0.6, 0.9), 'triangle', v * 0.5, 0.05); burst(0.8, 420, 3, v * 0.7, 0, 'bandpass'); },
   pick() { blip(660, 660, 0.08, 'triangle', 0.1); blip(990, 990, 0.12, 'triangle', 0.08, 0.07); }, door() { burst(0.25, 250, 1, 0.3); blip(90, 70, 0.2, 'square', 0.04); },
   step() { burst(0.05, 600, 1, 0.04); } }; window.SFX = SFX;
+// ---------- sonidos grabados (a/snd): pasos según el suelo, armas y zombis ----------
+// pasos: 7 suelos (tierra, gravilla, madera, asfalto, arena, agua, hierba); andando se alternan las parejas 1-2 o 3-4; corriendo, los 6 pasos del bucle de correr
+const SURF = ['tierra', 'gravilla', 'madera', 'asfalto', 'arena', 'agua', 'hierba'];
+const SND_LIST = [...SURF.flatMap(s => [1, 2, 3, 4].map(i => `paso_${s}_${i}`).concat('correr_' + s)),
+  'zombi_gemido', 'zombi_gemido_grave', 'zombi_grunido', 'zombi_grito', 'zombi_ataque', 'zombi_muerte', 'zombi_hinchado', 'zombi_reptante', 'zombi_arrastre', 'zombi_horda',
+  'pistola_1', 'pistola_2', 'pistola_3', 'rifle_1', 'rifle_2', 'rifle_3', 'arma_sin_balas', 'palo_aire', 'palo_carne_1', 'palo_carne_2', 'palo_carne_3', 'palo_carne_fuerte'];
+const SND = { buf: {}, loading: false };
+function sndLoad() { if (SND.loading || !actx) return; SND.loading = true;
+  for (const n of SND_LIST) fetch('a/snd/' + n + '.mp3').then(r => r.arrayBuffer()).then(b => new Promise((ok, ko) => actx.decodeAudioData(b, ok, ko))).then(d => { SND.buf[n] = d; }).catch(() => {}); }
+function sndPlay(n, o = {}) { const b = SND.buf[n]; if (!b || !actx || CFG.sfx <= 0.001) return null;
+  try { const src = actx.createBufferSource(), g = actx.createGain(); src.buffer = b; src.playbackRate.value = o.rate || 1; g.gain.value = o.vol ?? 1; src.connect(g);
+    if (o.pan && actx.createStereoPanner) { const p = actx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, o.pan)); g.connect(p); p.connect(sfxBus); } else g.connect(sfxBus);
+    if (o.loop) src.loop = true; if (o.off != null) src.start(actx.currentTime, o.off, o.dur); else src.start(); src.g = g; return src; } catch (e) { return null; } }
+function sndAt(n, x, z, vol = 1, maxD = 24, o = {}) { // con distancia y dirección (izquierda/derecha según la cámara)
+  const dx = x - player.pos.x, dz = z - player.pos.z, d = Math.hypot(dx, dz); if (d > maxD) return null;
+  const k = 1 - d / maxD, rx = Math.cos(camYaw), rz = -Math.sin(camYaw), pan = d > 0.5 ? (dx * rx + dz * rz) / d * Math.min(1, d / 4) * 0.85 : 0;
+  return sndPlay(n, { ...o, vol: vol * k * k, pan }); }
+// qué suelo hay bajo los pies: el nombre de la textura del suelo más alto debajo del jugador
+const _sRay = new THREE.Raycaster(), _sDown = new THREE.Vector3(0, -1, 0), _sO = new THREE.Vector3(); let GROUND = null, _gN = -1, _gT = 0;
+function surfName(n) { return /agua/.test(n) ? 'agua' : /arena/.test(n) ? 'arena' : /hierba|cesped|rastrojo|huerto|arada/.test(n) ? 'hierba'
+  : /madera|muelle|tablon|desvan|tarima|parquet|pasarela|escalera|cubierta_verde/.test(n) ? 'madera' : /grava|guijarro|cantos|piedra_seca|lecho/.test(n) ? 'gravilla'
+  : /tierra|barro|camino|camping|moqueta|almendro|hojarasca/.test(n) ? 'tierra' : 'asfalto'; }
+function groundList() { const n = scene.children.length; if (GROUND && n === _gN && performance.now() - _gT < 8000) return GROUND; _gN = n; _gT = performance.now(); GROUND = [];
+  scene.updateMatrixWorld(); const bb = new THREE.Box3();
+  scene.traverse(o => { if (!o.isMesh || !o.visible || o.isSkinnedMesh) return; const m = Array.isArray(o.material) ? o.material[0] : o.material, tn = m && m.map && m.map.userData && m.map.userData.tn; if (!tn || !/^t_/.test(tn)) return;
+    bb.setFromObject(o); if (bb.max.y - bb.min.y > 0.6 && (bb.max.x - bb.min.x < 3 || bb.max.z - bb.min.z < 3)) return; // paredes y cosas altas, fuera
+    GROUND.push([o, bb.min.x, bb.max.x, bb.min.z, bb.max.z, surfName(tn)]); });
+  return GROUND; }
+function surfaceAt(x, z, y) { const L = groundList(), c = []; for (const g of L) if (x >= g[1] && x <= g[2] && z >= g[3] && z <= g[4]) c.push(g[0]); const def = inside(x, z) ? 'asfalto' : 'tierra'; if (!c.length) return def;
+  _sO.set(x, (y || 0) + 1.2, z); _sRay.set(_sO, _sDown); _sRay.far = 4; const h = _sRay.intersectObjects(c, false)[0]; if (!h) return def;
+  const m = Array.isArray(h.object.material) ? h.object.material[0] : h.object.material; return surfName(m.map.userData.tn); }
+const STEP = { ph: 0, pair: 0, alt: 0, n: 0, r: 0, surf: 'tierra', sT: 0 };
+function stepTick(dt, moving, running) {
+  const ph = Math.floor(player.walk / Math.PI); if (ph === STEP.ph) return; STEP.ph = ph; if (!moving || RIDE.on || !actx) return;
+  if ((STEP.sT -= 1) <= 0) { STEP.sT = 2; STEP.surf = surfaceAt(player.pos.x, player.pos.z, player.pos.y); } // el suelo se mira cada 2 pasos
+  const s = STEP.surf, rate = rnd(0.96, 1.04);
+  if (running) { const i = STEP.r++ % 6; sndPlay('correr_' + s, { off: i * 0.3, dur: 0.3, vol: 0.6, rate }); return; }
+  if (STEP.n++ % 8 === 0) STEP.pair = Math.random() < 0.5 ? 0 : 1; // pareja 1-2 o 3-4
+  const i = STEP.pair * 2 + 1 + (STEP.alt ^= 1); sndPlay(`paso_${s}_${i}`, { vol: player.cr ? 0.14 : 0.4, rate }); }
+// zombis: gemidos de los cercanos (se oyen antes de verlos y se sabe de qué lado vienen), gruñido o grito al verte, mordisco, muerte y horda
+const ZS = { t: 2, horda: null, arr: 0 };
+function zVoice(z) { return z.type === 'grandullon' ? 'zombi_gemido_grave' : /z9|z14/.test(z.obj?.userData?.key || '') ? 'zombi_hinchado' : 'zombi_gemido'; }
+function zombieSoundTick(dt) { if (!actx) return;
+  if ((ZS.t -= dt) <= 0) { ZS.t = rnd(2.5, 6); const near = zombies.filter(z => !z.dead && Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z) < 22);
+    if (near.length) { const z = pick(near); sndAt(z.down > 0 ? 'zombi_reptante' : zVoice(z), z.pos.x, z.pos.z, 0.55, 24, { rate: rnd(0.9, 1.1) }); } }
+  if ((ZS.arr -= dt) <= 0) { ZS.arr = rnd(1.2, 2.5); const z = zombies.find(z => !z.dead && z.state !== 'wander' && Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z) < 9); if (z) sndAt('zombi_arrastre', z.pos.x, z.pos.z, 0.35, 10, { rate: rnd(0.9, 1.1) }); }
+  const want = HORDE.active; if (want && !ZS.horda) { ZS.horda = sndPlay('zombi_horda', { loop: true, vol: 0.3 }); } else if (!want && ZS.horda) { try { ZS.horda.stop(); } catch (e) {} ZS.horda = null; } }
+{ const o = { shot: SFX.shot, swing: SFX.swing, hit: SFX.hit, groan: SFX.groan }; // los efectos hechos al vuelo quedan de reserva si un archivo no ha cargado
+  SFX.shot = (k, far = 0) => { const v = 1 - Math.min(0.9, far / 40), n = k === 'pistola' || k === 'revolver' ? 'pistola_' : k === 'fusil' || k === 'escopeta' ? 'rifle_' : null;
+    if (!n || !sndPlay(n + (1 + Math.floor(Math.random() * 3)), { vol: 0.9 * v, rate: (k === 'revolver' || k === 'escopeta' ? 0.88 : 1) * rnd(0.97, 1.03) })) o.shot(k, far); };
+  SFX.swing = () => { if (!sndPlay('palo_aire', { vol: 0.5, rate: rnd(0.92, 1.08) })) o.swing(); };
+  SFX.hit = heavy => { if (!sndPlay(heavy ? 'palo_carne_fuerte' : 'palo_carne_' + (1 + Math.floor(Math.random() * 3)), { vol: 0.8, rate: rnd(0.94, 1.06) })) o.hit(); };
+  SFX.groan = (far = 0, z) => { if (!(z && sndAt(z.type === 'corredor' ? 'zombi_grito' : 'zombi_grunido', z.pos.x, z.pos.z, 0.8, 28, { rate: rnd(0.92, 1.08) }))) o.groan(far); };
+  SFX.bite = z => sndAt('zombi_ataque', z.pos.x, z.pos.z, 0.9, 10, { rate: rnd(0.92, 1.08) });
+  SFX.die = z => sndAt('zombi_muerte', z.pos.x, z.pos.z, 0.75, 22, { rate: rnd(0.92, 1.08) });
+  SFX.empty = () => sndPlay('arma_sin_balas', { vol: 0.7 }); }
 // música generada: toques cortos de guitarra en escala menor, sin bajo de fondo; de noche más escasa; con horda, batería "tu-pa" bien cuadrada
 const MUS = { t: 0, beat: 0, on: false };
 function pluck(f, t0, vol) { blip(f, f * 0.995, 0.5, 'triangle', vol, t0, musBus); blip(f * 2, f * 2, 0.18, 'sine', vol * 0.25, t0, musBus); }
@@ -4865,7 +4922,7 @@ function missionEvent(ev, k) {
   }
   drawMissions();
 }
-function onKill(z) {
+function onKill(z) { SFX.die && SFX.die(z);
   if (z.toro) { FLAGS.toro = 1; setTimeout(() => story('h8_gasolinera', 'Toro', 'Toro cae junto a los surtidores. Sus hombres huyen monte arriba. En su bolsillo, las llaves de la camioneta: ahora la gasolinera del Cruce es tuya.', null), 900); gainXP(120); }
   gainXP(5); if (z.keyItem) { if (addItem(z.keyItem)) { info('El zombi llevaba algo en el bolsillo: ' + ITEMS[z.keyItem][0]); FLAGS.keyTaken = true; } z.keyItem = null; }
   missionEvent('kill', killQuiet); killQuiet = false;
@@ -5065,7 +5122,7 @@ function pcTick(dt) {
 { const K = { bLight: 'L', bMap: 'M', bBag: 'Tab', bCraft: 'G', bSleep: 'Z', bSearch: 'F', bBar: 'B', bQuit: 'Esc' }; for (const id in K) { const e = $(id); if (e) e.dataset.key = K[id]; } }
 if (PC.on) $('help').innerHTML = 'H · controles';
 
-window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon };
+window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon }; window.__surf = (x, z) => surfaceAt(x, z, 0); window.__snd = SND.buf;
 window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
