@@ -2156,7 +2156,7 @@ function drawInv() { if (FLAGS.libPin) try { drawMissions(); } catch (e) {}
   Object.keys(inv).forEach((k, i) => { const b = document.createElement('button'); b.style.backgroundImage = `url(${IC('it_' + k)})`; b.setAttribute('aria-label', ITEMS[k][0]); b.title = ITEMS[k][0];
     b.innerHTML = `<span>${inv[k]}</span>` + (WDUR[k] ? `<em style="position:absolute;left:4px;right:4px;bottom:3px;height:3px;border-radius:2px;background:#0008"><i style="display:block;height:100%;width:${(wdur[k] ?? WDUR[k]) / WDUR[k] * 100}%;background:#9bd06a"></i></em>` : ''); if (player.weapon === k || Object.values(player.obj?.userData.wear || {}).some(w => w.k === k)) b.style.borderColor = '#e0782f', b.style.boxShadow = '0 0 10px #e0782f'; b.addEventListener('pointerdown', e => { e.stopPropagation(); useItem(k); }); el.appendChild(b); });
 }
-addEventListener('keydown', e => { if (e.code === 'KeyL') toggleFlash(); if (e.code === 'KeyF') startSearch(); const n = +e.key; if (n >= 1 && n <= 9) { const k = Object.keys(inv)[n - 1]; if (k) useItem(k); } });
+addEventListener('keydown', e => { if (e.code === 'KeyL') toggleFlash(); if (e.code === 'KeyF' && !(PC.on && pcSearch())) startSearch(); const n = +e.key; if (n >= 1 && n <= 9) { const k = Object.keys(inv)[n - 1]; if (k) useItem(k); } });
 $('bSearch').addEventListener('pointerdown', e => { e.stopPropagation(); startSearch(); });
 $('bLight').addEventListener('pointerdown', e => { e.stopPropagation(); toggleFlash(); });
 $('bCraft').addEventListener('pointerdown', e => { e.stopPropagation(); openCraft(); });
@@ -2172,7 +2172,7 @@ function updateNeeds(dt, moving, running) {
   for (const sx of searchables) { if (sx.done || (sx.roof || null) !== (ROOF.on ? ROOF.set : null)) continue; const d = distToBox(sx, player.pos) + (sx.lowP ? 0.55 : 0); if (d < bd) { bd = d; nearS = sx; } } // el compañero no le quita el sitio a lo que hay que registrar
   $('bSearch').style.display = nearS && !searching ? 'block' : 'none'; { const ap = nearS && APT_KIND.has(nearS.kind); $('bSearch').dataset.lbl = ap ? 'Apartar' : 'Registrar'; $('bSearch').classList.toggle('apt', !!ap); } aptSync();
   if (searching) {
-    if (moving || player.hurt > 0 || distToBox(searching.s, player.pos) > 1.3) { searching = null; progHide(); info('Registro interrumpido'); }
+    if (moving || player.hurt > 0 || distToBox(searching.s, player.pos) > (searching.reach || 1.3)) { searching = null; progHide(); info('Registro interrumpido'); }
     else { searching.t += dt; $('prog').firstElementChild.style.width = Math.min(100, searching.t / searching.dur * 100) + '%';
       if (searching.t >= searching.dur) { const sx = searching.s; searching = null; progHide(); finishSearch(sx); } }
   }
@@ -5044,6 +5044,7 @@ function pcFace() { const d = pcMouseDir(); if (d != null) player.dir = d; retur
     if (e.button === 2) { PC.R = true; if (aimOK()) { aimGeo(); AIM.on = true; AIM.active = true; AIM.s = 0; const d = pcMouseDir(); if (d != null) AIM.dir = d; } return; } // mira fina
     if (e.button === 0) { PC.L = true;
       if (AIM.on && AIM.active && aimOK()) { aimFire(); return; } // con la mira puesta: disparo apuntado (se mantiene la mira)
+      if (!pcZombieAtCursor() && pcSearch()) return; // clic sobre un mueble marcado: registrar (un zombi cerca del cursor tiene prioridad)
       pcFace(); attack(); } });
   addEventListener('mouseup', e => { if (e.button === 1) PC.mid = null;
     if (e.button === 0) PC.L = false;
@@ -5059,7 +5060,7 @@ function pcFace() { const d = pcMouseDir(); if (d != null) player.dir = d; retur
     if (e.code === 'KeyJ') showMissions(99);
     if (e.code === 'ControlLeft') crouch(); }); }
 const PC_KEYS = [['WASD', 'moverse'], ['Shift', 'correr'], ['Ratón', 'el personaje mira al cursor al atacar'], ['Clic izquierdo', 'atacar o disparar (mantener: golpes seguidos)'],
-  ['Clic derecho', 'mantener: mira fina con arma de fuego (quieto se cierra; roja = a la cabeza)'], ['Espacio', 'atacar'], ['E', 'empujar'], ['F', 'registrar / hablar / usar'],
+  ['Clic derecho', 'mantener: mira fina con arma de fuego (quieto se cierra; roja = a la cabeza)'], ['Espacio', 'atacar'], ['E', 'empujar'], ['F', 'registrar / hablar / usar (o el mueble marcado con el ratón)'], ['X', 'romper el mueble de madera marcado'],
   ['C o Ctrl', 'agacharse'], ['B', 'tapiar'], ['L', 'linterna'], ['Tab', 'mochila'], ['G', 'cocinar y fabricar'], ['M', 'mapa'], ['N', 'libreta'], ['J', 'encargos'], ['Z', 'dormir'],
   ['1-9', 'usar objeto'], ['Q / R', 'girar la cámara'], ['Rueda pulsada', 'girar la cámara libre'], ['Rueda', 'zoom'], ['H o F1', 'esta ayuda'], ['Esc', 'opciones']];
 const PAD_KEYS = [['Stick izquierdo', 'moverse (a fondo con L3: correr)'], ['Stick derecho', 'mirar / apuntar'], ['RT', 'atacar o disparar'], ['LT', 'mantener: mira fina'],
@@ -5113,16 +5114,103 @@ function pcAniso() { const a = CFG.q === 'ultra' ? renderer.capabilities.getMaxA
 function pcTick(dt) {
   if (CFG.q === 'ultra' && (_anisoT -= dt) <= 0) { _anisoT = 6; pcAniso(); }
   if (!PC.on) return;
+  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt);
   if (PC.R && AIM.on && aimOK()) { const d = pcMouseDir(); if (d != null) AIM.dir = d; } // la mira sigue al cursor
   else if (PC.R && AIM.on && !aimOK()) { AIM.on = false; AIM.active = false; if (AIM.cone) AIM.cone.visible = false; }
   if (PC.L && !GUNS[player.weapon] && playing && !modalOpen && player.atkCd <= 0) { pcFace(); attack(); } // mantener el clic: golpes seguidos
   if (PC.R && !aimOK() && !(player.swing > 0) && !keys.KeyW && !keys.KeyA && !keys.KeyS && !keys.KeyD) pcFace(); // sin arma de fuego: el clic derecho te gira hacia el cursor
 }
+// ---------- PC: muebles con el ratón (contorno blanco, Registrar / Romper) ----------
+// Pasar el ratón por encima: contorno blanco y etiqueta. Cerca (2 m): clic izquierdo o F registra; X rompe los de madera.
+// Lejos: contorno tenue y «Acércate». Ya registrado: contorno gris y «vacío». El rojo queda solo para el peligro.
+const MUEBLE = { // clave del modelo → [nombre, tablas al romperlo (0 = no se rompe: metal, piedra…), pequeño (se rompe sin herramienta)]
+  m_armario: ['Armario', 3], m_armario_espejo: ['Armario', 3], m_aparador: ['Aparador', 3], m_comoda: ['Cómoda', 2], m_tocador: ['Tocador', 2], m_mueble_bajo: ['Mueble', 2], m_mueble_tv: ['Mueble de la tele', 2],
+  m_mesita_noche: ['Mesilla', 1, 1], m_mesita: ['Mesita', 1, 1], m_estanteria: ['Estantería', 2], m_escritorio: ['Escritorio', 2], m_botellero: ['Botellero', 1, 1], m_arcon: ['Arcón', 2], m_cofre: ['Cofre', 1, 1],
+  m_cajas: ['Cajas', 1, 1], m_cajas_pescado: ['Cajas de pescado', 1, 1], m_pales: ['Palés', 2], m_barricas: ['Barricas', 2], m_cestas: ['Cestas', 1, 1],
+  m_mesa: ['Mesa', 2], m_mesa_comedor: ['Mesa', 2], m_mesa_mantel: ['Mesa', 2], m_mesa_redonda_madera: ['Mesa', 2], m_mesa_camping: ['Mesa plegable', 1, 1], m_banco_trabajo: ['Banco de trabajo', 2],
+  m_silla_enea: ['Silla', 1, 1], m_silla_cafe: ['Silla', 1, 1], m_taburete: ['Taburete', 1, 1], m_sillas_apiladas: ['Sillas', 2, 1], m_mecedora: ['Mecedora', 1, 1], m_banco_iglesia: ['Banco', 2], m_banco_rustico: ['Banco', 2], m_reclinatorio: ['Reclinatorio', 1, 1],
+  m_cama: ['Cama', 2], m_cama_doble: ['Cama', 3], m_litera: ['Litera', 3], m_cuna: ['Cuna', 1, 1], m_perchero: ['Perchero', 1, 1], m_atril: ['Atril', 1, 1], m_carro_madera: ['Carro', 2], m_barra: ['Barra del bar', 3], m_mostrador_recepcion: ['Mostrador', 3],
+  m_nevera: ['Nevera', 0], m_nevera_grande: ['Nevera', 0], m_nevera_bebidas: ['Nevera de bebidas', 0], m_nevera_medica: ['Nevera', 0], m_nevera_playa: ['Nevera portátil', 0], m_congelador_lab: ['Congelador', 0], m_lavadora: ['Lavadora', 0], m_lavavajillas: ['Lavavajillas', 0],
+  m_cocina_gas: ['Cocina', 0], m_cocina_moderna: ['Cocina', 0], m_cocina_rustica: ['Cocina', 0], m_cocina_barco: ['Cocina', 0], m_horno_pan: ['Horno', 0], m_fregadero: ['Fregadero', 0], m_caja_fuerte: ['Caja fuerte', 0], m_taquilla: ['Taquilla', 0],
+  m_archivador: ['Archivador', 0], m_estanteria_archivos: ['Estantería de metal', 0], m_estanteria_taller: ['Estantería de metal', 0], m_estante_super: ['Estante', 0], m_estante_ferreteria: ['Estante', 0], m_estante_farmacia: ['Estante', 0],
+  m_vitrina: ['Vitrina', 0], m_vitrina_medica: ['Vitrina', 0], m_carro_herramientas: ['Carro de herramientas', 0], m_caja_registradora: ['Caja registradora', 0], m_caja_municion: ['Caja de munición', 0], m_sofa: ['Sofá', 0], m_sofa_cuero: ['Sofá', 0], m_sofa_moderno: ['Sofá', 0], m_sillon: ['Sillón', 0] };
+const pcTip = document.createElement('div'); pcTip.id = 'pcTip';
+pcTip.style.cssText = 'position:fixed;z-index:30;pointer-events:none;display:none;padding:4px 10px;border-radius:6px;background:rgba(20,16,12,.82);color:#efe6d6;font:500 14px Oswald,system-ui,sans-serif;white-space:nowrap;transform:translate(16px,-50%);letter-spacing:.02em';
+document.body.appendChild(pcTip);
+const OL_VS = 'uniform float w; void main(){ vec3 p = position + normal * w; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }';
+const OL_FS = 'uniform vec3 c; uniform float o; void main(){ gl_FragColor = vec4(c, o); }';
+const olMat = (col, op) => new THREE.ShaderMaterial({ uniforms: { w: { value: 0.03 }, c: { value: new THREE.Color(col) }, o: { value: op } }, vertexShader: OL_VS, fragmentShader: OL_FS, side: THREE.BackSide, transparent: op < 1, depthWrite: false });
+const OLM = { cerca: olMat(0xffffff, 1), lejos: olMat(0xffffff, 0.35), vacio: olMat(0x8a8a8a, 0.8) };
+const HOV = { sx: null, st: null, list: [], t: 0, brk: null, syncT: 0 };
+const REACH = 2.0;
+function hovSlot(sx) { // el modelo 3D (o la caja) que se ve de ese mueble
+  if (sx._sl !== undefined) return sx._sl;
+  sx._sl = propSlots.find(sl => (sx.mesh && sl.box === sx.mesh) || (Math.abs(sl.x - sx.x) < 0.05 && Math.abs(sl.z - sx.z) < 0.05)) || null; return sx._sl; }
+function hovObj(sx) { const sl = hovSlot(sx); return (sl && sl.holder) || (sx.mesh && sx.mesh.visible ? sx.mesh : null); }
+function hovInfo(sx) { const sl = hovSlot(sx), m = sl && MUEBLE[sl.key];
+  if (m) return { name: m[0], tab: m[1], small: !!m[2] };
+  if (sx.kind === 'coche') return { name: 'Coche', tab: 0 };
+  return { name: sx.secret ? sx.secret.n || sx.kind : sx.kind, tab: 0 }; }
+function hovOutline(sx, st) { // contorno por dentro del propio modelo (casco invertido), uno por pieza
+  const obj = hovObj(sx); if (!obj) return;
+  if (!sx._ol) { sx._ol = []; obj.updateMatrixWorld(true); const ws = new THREE.Vector3();
+    obj.traverse(m => { if (!m.isMesh || m.userData.ol || !m.geometry || !m.geometry.attributes.normal) return;
+      m.getWorldScale(ws); const w = 0.028 / Math.max(1e-4, (ws.x + ws.y + ws.z) / 3), o = new THREE.Mesh(m.geometry, OLM.cerca); o.userData.ol = 1; o.renderOrder = 2;
+      o.onBeforeRender = (r, s, c, g, mat) => { mat.uniforms.w.value = w; mat.uniformsNeedUpdate = true; }; m.add(o); sx._ol.push(o); }); }
+  for (const o of sx._ol) { o.material = OLM[st]; o.visible = true; } }
+function hovClear() { if (HOV.sx && HOV.sx._ol) for (const o of HOV.sx._ol) o.visible = false; HOV.sx = null; HOV.st = null; pcTip.style.display = 'none'; }
+function pcPick() { return HOV.sx && HOV.st === 'cerca' ? HOV.sx : null; } // el mueble marcado y a tu alcance
+function pcZombieAtCursor() { const g = pcGround(); if (!g) return false; return zombies.some(z => !z.dead && z.obj && z.obj.visible !== false && Math.hypot(z.pos.x - g.x, z.pos.z - g.z) < 1.6); }
+function pcHover(dt) {
+  if (!playing || modalOpen || RIDE.on || MG.on || AIM.on || $('mapv').classList.contains('show') || performance.now() - PC.lastPad < 1500) { hovClear(); return; }
+  // candidatos: lo que tiene modelo a menos de 10 m (se rehace cada cuarto de segundo)
+  if ((HOV.t -= dt) <= 0) { HOV.t = 0.25; const set = ROOF.on ? ROOF.set : null; HOV.list = [];
+    for (const sx of searchables) { if (sx.broken || (sx.roof || null) !== set || Math.hypot(sx.x - player.pos.x, sx.z - player.pos.z) > 10) continue; const o = hovObj(sx); if (o) { o.userData.hsx = sx; HOV.list.push(o); } } }
+  _pcNdc.set(PC.mx / innerWidth * 2 - 1, -(PC.my / innerHeight) * 2 + 1); _pcRay.setFromCamera(_pcNdc, camera);
+  let sx = null; const hit = HOV.list.length ? _pcRay.intersectObjects(HOV.list, true).find(h => !h.object.userData.ol) : null;
+  if (hit) { let o = hit.object; while (o && !o.userData.hsx) o = o.parent; sx = o ? o.userData.hsx : null; }
+  if (!sx) { const g = pcGround(); if (g) { let bd = 0.3; for (const q of searchables) { if (q.broken || q.done || (q.roof || null) !== (ROOF.on ? ROOF.set : null)) continue; const d = distToBox(q, g); if (d < bd && distToBox(q, player.pos) < REACH + 0.5) { bd = d; sx = q; } } } } // sin modelo (marcas, secretos): solo de cerca
+  if (!sx || pcZombieAtCursor()) { hovClear(); return; }
+  const near = distToBox(sx, player.pos) < REACH, st = sx.done && !(sx.secret && sx.secret.again && sx.secret.again()) ? 'vacio' : near ? 'cerca' : 'lejos';
+  if (HOV.sx !== sx) { hovClear(); HOV.sx = sx; } if (HOV.st !== st) { HOV.st = st; hovOutline(sx, st); }
+  const I = hovInfo(sx), ap = APT_KIND.has(sx.kind), canBreak = I.tab > 0 && !sx.secret, k = s => `<b style="color:#e0b33a">[${s}]</b>`;
+  let t = `<b>${I.name}</b>`;
+  if (st === 'lejos') t += ' · <span style="opacity:.7">Acércate</span>';
+  else if (st === 'vacio') t += ' · <span style="opacity:.7">vacío</span>' + (canBreak ? ` · ${k('X')} Romper` : '');
+  else t += ` · ${k('F')} ${ap ? 'Apartar' : sx.secret ? 'Usar' : 'Registrar'}` + (canBreak ? ` · ${k('X')} Romper` : '');
+  if (HOV.brk) t = `<b>${I.name}</b> · rompiendo…`;
+  pcTip.innerHTML = t; pcTip.style.left = PC.mx + 'px'; pcTip.style.top = PC.my + 'px'; pcTip.style.display = 'block'; }
+// romper un mueble de madera: tarda, hace ruido y da tablas; lo que tenía dentro te lo quedas
+function pcBreak() {
+  if (HOV.brk || searching || !playing || modalOpen) return;
+  const sx = HOV.sx && distToBox(HOV.sx, player.pos) < REACH ? HOV.sx : null; if (!sx) return;
+  const I = hovInfo(sx); if (!(I.tab > 0) || sx.secret) return info(I.name + ': no se puede romper');
+  const tool = ['martillo', 'hacha', 'hacha_bombero', 'palanca'].find(w => player.weapon === w || has(w));
+  if (!tool && !I.small) return info('Sin herramienta solo puedes romper muebles pequeños. Con un martillo o un hacha, cualquiera de madera.');
+  HOV.brk = { sx, t: 0, dur: (I.tab + 1) * (tool ? 1.1 : 1.8), x: player.pos.x, z: player.pos.z, n: 0 }; progShow('Rompiendo ' + I.name.toLowerCase() + '…'); }
+function pcBreakTick(dt) { const B = HOV.brk; if (!B) return;
+  if (Math.hypot(player.pos.x - B.x, player.pos.z - B.z) > 0.35 || player.hurt > 0 || modalOpen) { HOV.brk = null; progHide(); info('Dejas de romper'); return; }
+  B.t += dt; $('prog').firstElementChild.style.width = Math.min(100, B.t / B.dur * 100) + '%';
+  if (B.t > B.n * 0.7) { B.n++; try { burst(0.18, 300 + Math.random() * 200, 1.2, 0.5); } catch (e) {} addLure(B.sx.x, B.sx.z, 4, 16); } // golpes: se oyen
+  if (B.t < B.dur) return;
+  HOV.brk = null; progHide(); const sx = B.sx, I = hovInfo(sx);
+  if (!sx.done) finishSearch(sx); // lo que había dentro cae y lo recoges
+  const got = addItem('tablas', I.tab); drawInv(); gainXP(1);
+  setTimeout(() => info(got ? `Rompes ${I.name.toLowerCase()}: ${got} ${got > 1 ? 'tablas' : 'tabla'}` : 'Rompes el mueble, pero no te caben las tablas'), sx.done ? 0 : 900);
+  FLAGS['rot_' + Math.round(sx.x * 10) + '_' + Math.round(sx.z * 10)] = 1; pcBrokenSet(sx, true); hovClear(); saveGame(); }
+function pcBrokenSet(sx, on) { if (!!sx.broken === on) return; sx.broken = on; const sl = hovSlot(sx), o = sl && sl.holder;
+  if (o) o.visible = !on; if (sx.mesh) { if (on) { sx._mv = sx.mesh.visible; sx.mesh.visible = false; } else sx.mesh.visible = !!sx._mv; }
+  if (on) { const bl = blockers.find(b => Math.abs(b.x - sx.x) < 0.05 && Math.abs(b.z - sx.z) < 0.05); if (bl) { sx._bl = bl; blockers.splice(blockers.indexOf(bl), 1); } sx.done = true; }
+  else if (sx._bl) { blockers.push(sx._bl); sx._bl = null; } }
+function pcBrokenSync(dt) { if ((HOV.syncT -= dt) > 0) return; HOV.syncT = 2; // partida cargada o nueva: los muebles rotos siguen rotos (o vuelven)
+  for (const sx of searchables) { const f = !!FLAGS['rot_' + Math.round(sx.x * 10) + '_' + Math.round(sx.z * 10)]; if (f !== !!sx.broken) pcBrokenSet(sx, f); } }
+addEventListener('keydown', e => { if (PC.on && e.code === 'KeyX' && playing && !modalOpen) pcBreak(); });
+function pcSearch() { const pk = pcPick(); if (!pk) return false; nearS = pk; startSearch(); if (searching && searching.s === pk) searching.reach = REACH + 0.2; return true; }
 // etiquetas de teclas en los botones de PC
 { const K = { bLight: 'L', bMap: 'M', bBag: 'Tab', bCraft: 'G', bSleep: 'Z', bSearch: 'F', bBar: 'B', bQuit: 'Esc' }; for (const id in K) { const e = $(id); if (e) e.dataset.key = K[id]; } }
 if (PC.on) $('help').innerHTML = 'H · controles';
 
-window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon }; window.__surf = (x, z) => surfaceAt(x, z, 0); window.__snd = SND.buf;
+window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon, HOV, pcBreak, pcSearch }; window.__surf = (x, z) => surfaceAt(x, z, 0); window.__snd = SND.buf;
 window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
