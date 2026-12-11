@@ -178,6 +178,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 
 // ---------- renderer / scene ----------
 const IS_PC = /[?&]pc=1/.test(location.search) || !!window.ucDesktop || (!/[?&]pc=0/.test(location.search) && matchMedia('(pointer:fine)').matches && !matchMedia('(any-pointer:coarse)').matches); // PC: ratón y monitor (en móvil no cambia nada)
+const PCX = IS_PC && !/[?&]pcx=0/.test(location.search); // PC: Cala Morena ampliada (barrios nuevos); ?pcx=0 la quita para comparar
 const CFG = (() => { let c = {}; try { c = JSON.parse(localStorage.getItem('uc_cfg') || '{}'); } catch (e) {} const mob = matchMedia('(pointer:coarse)').matches;
   return { q: c.q || (IS_PC ? 'ultra' : mob ? 'medio' : 'alto'), mus: c.mus ?? 0.5, sfx: c.sfx ?? 0.8, eco: c.eco ?? mob }; })();   // calidad, volumen de música y efectos, ahorro de batería
 function saveCfg() { try { localStorage.setItem('uc_cfg', JSON.stringify(CFG)); } catch (e) {} }
@@ -354,7 +355,7 @@ function navGoal(px, pz, gx, gz) {
   return cost(A) < cost(B) ? A : B;
 }
 // rejilla de 1 m para buscar caminos (A*): los zombis rodean edificios, muros y vallas y entran por las puertas
-const NG = { x0: -90, z0: -90, w: 180, h: 140, b: null, out: (x, z) => x < -86 || x > 86 || z < -86 || (z > (x < -35 ? 45 : 41.2) && !(x > 9.6 && x < 13.4 && z < 60)) };
+const NG = { x0: -90, z0: -90, w: 180, h: 140, b: null, out: (x, z) => x < -86 || x > 86 || (z < -86 && !(PCX && x > -57 && x < 52)) || (z > (x < -35 ? 45 : 41.2) && !(x > 9.6 && x < 13.4 && z < 60)) };
 const NG2 = { x0: -8, z0: 260, w: 16, h: 82, b: null, out: (x, z) => z < SHIP.z0 + 0.3 || z > SHIP.z1 - 0.5 || Math.abs(x) > shipHW(z) }; // rejilla del barco
 const INT_ROOMS = [[30, 264, 58, 278], [90, 284, 106, 294], [130, 300, 160, 332]]; // camarotes+pasillo, puente, bodega
 const NG3 = { x0: 28, z0: 260, w: 134, h: 76, b: null, out: (x, z) => !INT_ROOMS.some(([a, b, c, d]) => x > a && x < c && z > b && z < d) }; // rejilla de los interiores del barco
@@ -364,8 +365,9 @@ const NG8 = { x0: -60, z0: 2000, w: 120, h: 92, b: null, out: (x, z) => !m6land(
 const NG9 = { x0: -52, z0: 2203, w: 104, h: 72, b: null, out: (x, z) => !(FARO_F.some(R => x > R.x0 && x < R.x1 && z > R.z0 && z < R.z1) || (x > GRUTA.x0 && x < GRUTA.x1 && z > GRUTA.z0 && z < GRUTA.z1)) }; // faro por dentro y gruta
 const NG7 = { x0: -20, z0: 1900, w: 40, h: 24, b: null, out: () => false }; // sótano del hospital
 const NG6 = { x0: -100, z0: 1600, w: 200, h: 164, b: null, out: (x, z) => m4out(x, z) }; // rejilla de Puerto Alto
-const gridOf = (x, z) => z < 200 ? NG : z > 2190 ? NG9 : z > 1960 ? NG8 : z > 1880 ? NG7 : z > 1550 ? NG6 : z > 1250 ? NG5 : z > 900 ? NG4 : x > 20 ? NG3 : NG2;
-function buildNavGrid() { buildGrid(NG); buildGrid(NG2); buildGrid(NG3); buildGrid(NG4); buildGrid(NG5); buildGrid(NG6); buildGrid(NG7); buildGrid(NG8); buildGrid(NG9); }
+const NGX = { x0: -58, z0: -209, w: 112, h: 125, b: null, out: (x, z) => !PCX || x < -57 || x > 52 || z < -207 }; // Ladera (PC)
+const gridOf = (x, z) => z < -88 && PCX ? NGX : z < 200 ? NG : z > 2190 ? NG9 : z > 1960 ? NG8 : z > 1880 ? NG7 : z > 1550 ? NG6 : z > 1250 ? NG5 : z > 900 ? NG4 : x > 20 ? NG3 : NG2;
+function buildNavGrid() { if (PCX) buildGrid(NGX); buildGrid(NG); buildGrid(NG2); buildGrid(NG3); buildGrid(NG4); buildGrid(NG5); buildGrid(NG6); buildGrid(NG7); buildGrid(NG8); buildGrid(NG9); }
 function buildGrid(NG) {
   const { x0, z0, w, h } = NG, b = new Uint8Array(w * h), inB = (x, z) => x > x0 - 2 && x < x0 + w + 2 && z > z0 - 2 && z < z0 + h + 2;
   const W = walls.filter(q => inB(q.ax, q.az) || inB(q.bx, q.bz)), BL = blockers.filter(q => q.r >= 0.5 && inB(q.x, q.z));
@@ -422,6 +424,7 @@ function collide(p, r, zombie = false) { if (ROOF.on && p === player.pos) { roof
   if (p.z > 200 && p.x > 20) { p.x = Math.max(29.5, Math.min(160.5, p.x)); p.z = Math.max(262.5, Math.min(333.5, p.z)); return; } // interiores del barco
   if (p.z > 200) { p.z = Math.max(SHIP.z0 + 0.3, Math.min(SHIP.z1 - 0.9, p.z)); const hw = shipHW(p.z) - r; p.x = Math.max(-hw, Math.min(hw, p.x)); return; } // en el barco
   if (p.z > 41.4 && p.x > 8.5 && p.x < 14.5) { p.x = Math.max(9.6, Math.min(13.4, p.x)); p.z = Math.min(60, p.z); return; } // por el muelle de madera
+  if (PCX && p.z < -85.6 && p.x > -57.6 && p.x < 52.6) { p.x = Math.max(-57.2, Math.min(52.2, p.x)); p.z = Math.max(-207.2, p.z); return; } // la Ladera (PC)
   p.x = Math.max(-86, Math.min(86, p.x)); p.z = Math.max(-86, Math.min(p.x < -35 ? 45 : 41.2, p.z));
 }
 function collidePier(p) { // allow walking on the pier
@@ -511,7 +514,7 @@ function edge(ax, az, bx, bz) { // borde bajo de piedra para plazas y explanadas
   const L = Math.hypot(bx - ax, bz - az), m = new THREE.Mesh(new THREE.BoxGeometry(L, 0.07, 0.28), edgeMat);
   m.position.set((ax + bx) / 2, 0.035, (az + bz) / 2); m.rotation.y = -Math.atan2(bz - az, bx - ax); m.receiveShadow = true; scene.add(m); return m;
 }
-rect(-170, -170, 170, 41.7, 't_hierba_seca', 6, -0.02); mapLimit(-86.4, -86.4, 86.4, 41, 'WES');
+rect(-170, -170, 170, 41.7, 't_hierba_seca', 6, -0.02); mapLimit(-86.4, -86.4, 86.4, 41, PCX ? 'WE' : 'WES');
 rect(-34, 28, 34, 42, 't_hormigon_puerto', 5, 0.0);          // muelle principal
 rect(-5, -5, 5, 28, 't_asfalto', 5, 0.01);                   // calle
 rect(-8, -5, -5, 28, 't_panot', 1.6, 0.02); rect(5, -5, 8, 28, 't_panot', 1.6, 0.02); // aceras
@@ -1931,6 +1934,11 @@ const LOOT = [ // [patrón del sitio, objetos posibles, probabilidad de encontra
   [/Caseta/, ['agua', 'fabada', 'sardinas', 'venda', 'garrafa'], 0.55],
   [/Chalet/, ['agua', 'leche', 'zumo', 'pan', 'queso', 'fuet', 'galletas', 'analgesicos', 'venda', 'refresco'], 0.8],
   [/Ferreter|Taller/, ['clavos', 'clavos', 'cuerda', 'cinta_americana', 'agua', 'alcohol'], 0.6],
+  [/Dormitorio|Armario del dormitorio|Mesilla|Cómoda/, ['venda', 'analgesicos', 'chocolate', 'agua', 'bengala', 'cuerda', 'monedas', 'balas', 'galletas', 'anillo'], 0.55],
+  [/Salón|Mueble del salón/, ['galletas', 'chocolate', 'refresco', 'vino', 'cerveza', 'monedas', 'agua'], 0.45],
+  [/Mostrador de la tienda/, ['monedas', 'monedas', 'agua', 'chocolate', 'refresco'], 0.7],
+  [/Mercería/, ['gorra', 'panuelo', 'gafas_sol', 'mochila_escolar', 'mochila_montana'], 0.8],
+  [/Panadería/, ['pan', 'pan', 'galletas', 'harina', 'agua'], 0.8],
   [/./, ['pan', 'manzana', 'naranja', 'atun', 'galletas', 'leche', 'agua', 'venda', 'analgesicos', 'fuet', 'queso', 'garbanzos', 'tomate', 'arroz', 'macarrones', 'conserva', 'patata', 'cebolla', 'sardinas', 'fabada'], 0.7],
 ];
 const inv = {}; const wdur = {}; const WDUR = { bate: 25, tuberia: 35, palanca: 40, llave: 30, hacha: 20, machete: 18, cuchillo: 22, pala: 30, hacha_bombero: 30, bichero: 25, martillo: 40, escopeta: 60, porra: 60, pistola: 80, revolver: 90, ballesta: 50, tirachinas: 40, fusil: 70 };
@@ -2713,13 +2721,16 @@ function update(dt) {
   // cutaway: building player is inside, and buildings between camera and player
   for (const c of canopies) { const under = player.pos.x > c.x0 && player.pos.x < c.x1 && player.pos.z > c.z0 - 4 && player.pos.z < c.z1; c.objs.forEach(o => o.visible = !under); }
   const inB = inside(player.pos.x, player.pos.z);
-  ray.set(new THREE.Vector3(player.pos.x, 1.2, player.pos.z), tmpV.copy(camera.position).sub(new THREE.Vector3(player.pos.x, 1.2, player.pos.z)).normalize());
+  ray.set(new THREE.Vector3(player.pos.x, 1.2 + (player.pos.y || 0), player.pos.z), tmpV.copy(camera.position).sub(new THREE.Vector3(player.pos.x, 1.2 + (player.pos.y || 0), player.pos.z)).normalize());
+  const upAny = ROOF.on && UPRSET[ROOF.set]; // en el piso de arriba de una casa: las de al lado también se recortan si tapan
   const hits = new Set();
-  for (const b of buildings) { const r = ray.intersectObjects([b.roof, ...b.meshes], false); if (r.length) hits.add(b); }
+  for (const b of buildings) { if (Math.abs((b.x0 + b.x1) / 2 - player.pos.x) > 45 || Math.abs((b.z0 + b.z1) / 2 - player.pos.z) > 45) continue; const r = ray.intersectObjects([b.roof, ...b.meshes], false); if (r.length) hits.add(b); }
   for (const b of buildings) {
-    const tall = b.h > 7, target = ROOF.on ? 0 : (b === inB) ? 1 : hits.has(b) ? (tall ? 1 : 0.75) : 0;
+    const upHere = b.up && ROOF.on && ROOF.set === b.rset; // planta de arriba de una casa: se ve el piso de arriba con las paredes recortadas
+    const tall = b.h > 7 && !b.up, target = upHere ? 1 : ROOF.on && !upAny ? 0 : upAny ? (hits.has(b) ? 0.75 : 0) : (b === inB) ? 1 : hits.has(b) ? (tall ? 1 : 0.75) : 0;
     b.cut += (target - b.cut) * Math.min(1, dt * 10);
     b.roof.visible = b.cut < 0.2; b.walls.scale.y = 1 - b.cut * (tall ? 1 - 2.2 / b.h : 0.72); /* los edificios altos se recortan a 2,2 m para no tapar al jugador */ for (const l of b.lintels || []) l.visible = b.cut < 0.2; /* el dintel no queda flotando */
+    if (b.up) { if (upHere) b.walls.scale.y = 1 - b.cut * (1 - (b.up + 1.1) / b.h); else if (b.cut > 0.01) b.walls.scale.y = 1 - b.cut * (1 - 2.0 / b.h); b.upG.visible = upHere; for (const s of b.slab) s.visible = upHere || b.cut < 0.2; }
     if (tall && b.cut < 0.01 && b.top) { for (const o of b.top) o.visible = true; b.top = null; }
     if (tall && b.cut >= 0.01) { if (!b.top) b.top = scene.children.filter(o => o !== b.roof && o.position.y > b.h * 0.75 && o.position.x > b.x0 - 2.5 && o.position.x < b.x1 + 2.5 && o.position.z > b.z0 - 2.5 && o.position.z < b.z1 + 2.5); for (const o of b.top) o.visible = b.cut < 0.2; } // lo de la azotea (helipuerto, aires, helicóptero) se esconde con el tejado en el hueco
   }
@@ -5000,6 +5011,96 @@ function placeLegacy() {
   searchables.push({ x, z, w: 1.2, d: 1.6, ry: 0, kind: 'Tumba de tu superviviente anterior', mesh: null, done: false, items: L.items, legacy: true });
   setTimeout(() => say('prota', 'preocupado', 'Dicen que alguien cayó cerca de aquí hace poco. Quizá dejó algo útil.', 6), 9000);
 }
+
+// =====================================================================
+// PC · Cala Morena ampliada (fase 3): Barrio de la Ladera, al norte del pueblo
+// Casas de pueblo de 2 plantas entre medianeras, con escalera, planta de arriba y botín por estancia.
+// Solo en PC (PCX): en el móvil el mapa sigue igual.
+// =====================================================================
+const LADERA_LOTS = [[-50,-133.5,-42,-123.5,"S",0,"Casa de pueblo","pueblo"],[-42,-133.5,-35,-123.5,"S",1,"Casa con tienda","pueblo"],[-35,-133.5,-28,-123.5,"S",0,"Casa de pueblo","pueblo"],[-25.5,-133.5,-17.5,-123.5,"S",1,"Casa con tienda","pueblo"],[-17.5,-133.5,-8.5,-123.5,"S",0,"Casa de pueblo","pueblo"],[-8.5,-133.5,-0.5,-123.5,"S",1,"Casa con tienda","pueblo"],[5,-133.5,12,-123.5,"S",0,"Casa de pueblo","pueblo"],[12,-133.5,19,-123.5,"S",0,"Casa de pueblo","pueblo"],[19,-133.5,26,-123.5,"S",0,"Casa de pueblo","pueblo"],[28.5,-133.5,35.5,-123.5,"S",0,"Casa de pueblo","pueblo"],[35.5,-133.5,42.5,-123.5,"S",0,"Casa de pueblo","pueblo"],[-50,-116.5,-41,-106.5,"N",0,"Casa de pueblo","pueblo"],[-41,-116.5,-34,-106.5,"N",0,"Casa de pueblo","pueblo"],[-34,-116.5,-26,-106.5,"N",1,"Casa con tienda","pueblo"],[-23.5,-116.5,-15.5,-106.5,"N",0,"Casa de pueblo","pueblo"],[-15.5,-116.5,-8.5,-106.5,"N",0,"Casa de pueblo","pueblo"],[-8.5,-116.5,-0.5,-106.5,"N",0,"Casa de pueblo","pueblo"],[-0.5,-116.5,8.5,-106.5,"N",0,"Casa de pueblo","pueblo"],[11.0,-116.5,20.0,-106.5,"N",0,"Casa de pueblo","pueblo"],[20.0,-116.5,28.0,-106.5,"N",0,"Casa de pueblo","pueblo"],[28.0,-116.5,36.0,-106.5,"N",1,"Casa con tienda","pueblo"],[-50,-160.5,-41,-150.5,"S",0,"Casa de pueblo","pueblo"],[-41,-160.5,-33,-150.5,"S",0,"Casa de pueblo","pueblo"],[-33,-160.5,-24,-150.5,"S",0,"Casa de pueblo","pueblo"],[-21.5,-160.5,-14.5,-150.5,"S",0,"Casa de pueblo","pueblo"],[-14.5,-160.5,-6.5,-150.5,"S",0,"Casa de pueblo","pueblo"],[-6.5,-160.5,1.5,-150.5,"S",0,"Casa de pueblo","pueblo"],[1.5,-160.5,10.5,-150.5,"S",1,"Casa con tienda","pueblo"],[13.0,-160.5,21.0,-150.5,"S",0,"Casa de pueblo","pueblo"],[21.0,-160.5,28.0,-150.5,"S",1,"Casa con tienda","pueblo"],[28.0,-160.5,36.0,-150.5,"S",0,"Casa de pueblo","pueblo"],[-50,-143.5,-41,-133.5,"N",0,"Casa de pueblo","pueblo"],[-41,-143.5,-34,-133.5,"N",0,"Casa de pueblo","pueblo"],[-34,-143.5,-26,-133.5,"N",0,"Casa de pueblo","pueblo"],[-23.5,-143.5,-15.5,-133.5,"N",0,"Casa de pueblo","pueblo"],[-15.5,-143.5,-6.5,-133.5,"N",1,"Casa con tienda","pueblo"],[-6.5,-143.5,2.5,-133.5,"N",0,"Casa de pueblo","pueblo"],[5.0,-143.5,13.0,-133.5,"N",0,"Casa de pueblo","pueblo"],[13.0,-143.5,21.0,-133.5,"N",0,"Casa de pueblo","pueblo"],[21.0,-143.5,29.0,-133.5,"N",0,"Casa de pueblo","pueblo"],[31.5,-143.5,39.5,-133.5,"N",0,"Casa de pueblo","pueblo"],[-50,-187.5,-42,-177.5,"S",1,"Casa con tienda","pueblo"],[-42,-187.5,-34,-177.5,"S",0,"Casa de pueblo","pueblo"],[-34,-187.5,-27,-177.5,"S",0,"Casa de pueblo","pueblo"],[-27,-187.5,-19,-177.5,"S",0,"Casa de pueblo","pueblo"],[-16.5,-187.5,-8.5,-177.5,"S",0,"Casa de pueblo","pueblo"],[-8.5,-187.5,-1.5,-177.5,"S",0,"Casa de pueblo","pueblo"],[-1.5,-187.5,7.5,-177.5,"S",0,"Casa de pueblo","pueblo"],[10.0,-187.5,17.0,-177.5,"S",0,"Casa de pueblo","pueblo"],[17.0,-187.5,26.0,-177.5,"S",1,"Casa con tienda","pueblo"],[26.0,-187.5,33.0,-177.5,"S",0,"Casa de pueblo","pueblo"],[35.5,-187.5,43.5,-177.5,"S",1,"Casa con tienda","pueblo"],[-50,-170.5,-43,-160.5,"N",0,"Casa de pueblo","pueblo"],[-43,-170.5,-36,-160.5,"N",0,"Casa de pueblo","pueblo"],[-36,-170.5,-29,-160.5,"N",1,"Casa con tienda","pueblo"],[-26.5,-170.5,-17.5,-160.5,"N",0,"Casa de pueblo","pueblo"],[-17.5,-170.5,-9.5,-160.5,"N",0,"Casa de pueblo","pueblo"],[-9.5,-170.5,-1.5,-160.5,"N",0,"Casa de pueblo","pueblo"],[5,-170.5,14,-160.5,"N",0,"Casa de pueblo","pueblo"],[14,-170.5,23,-160.5,"N",0,"Casa de pueblo","pueblo"],[23,-170.5,31,-160.5,"N",1,"Casa con tienda","pueblo"],[33.5,-170.5,41.5,-160.5,"N",0,"Casa de pueblo","pueblo"],[22,-200,34,-190,"S",0,"Ermita de la Ladera","especial"],[-6,-205,6,-195,"S",0,"Dep\u00f3sito de agua","especial"]];
+const PCX_S = [];   // registros de la ampliación: entran al final de la carga (así no se mueven los números de las partidas guardadas)
+const PCX_B = [];   // casas de 2 plantas
+const UPRSET = {};  // planta de arriba de cada casa (técnica de las azoteas)
+function pcxRng(seed) { let s = seed >>> 0 || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
+const stairMat = new THREE.MeshStandardMaterial({ map: tex('t_escalera_madera', 1, 1), color: 0xcaa982, roughness: 0.9 });
+function pcxStair(x, zBack, s, w = 1.1, up = 3.2) { // tramo recto de 10 peldaños contra la pared, sube hacia el fondo
+  const g = new THREE.Group(), n = 10, run = 3.1;
+  for (let i = 0; i < n; i++) { const hh = up * (i + 1) / n, m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, run / n + 0.02), stairMat);
+    m.position.set(x, hh / 2, zBack + s * (run - (i + 0.5) * run / n)); m.castShadow = m.receiveShadow = true; g.add(m); }
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, Math.hypot(run, up)), new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.6 }));
+  rail.position.set(x + w / 2 - 0.05, up / 2 + 0.9, zBack + s * run / 2); rail.rotation.x = s * Math.atan2(up, run); g.add(rail);
+  scene.add(g); return g; }
+function pcxHouse(lot, i) {
+  let [x0, z0, x1, z1, door, shop] = lot; const R = pcxRng(9001 + i * 131), pk = a => a[Math.floor(R() * a.length)];
+  x0 += 0.13; x1 -= 0.13; const W = x1 - x0, D = z1 - z0, dS = door === 'S', fz = dS ? z1 : z0, iz = dS ? -1 : 1, H = 6.4, UP = 3.2;
+  const P = (u, v) => [x0 + u, fz + iz * v], FRONT = dS ? 0 : Math.PI, BACK = dS ? Math.PI : 0; // FRONT: el frente del mueble mira a la calle
+  const shopName = shop ? pk(['Tienda de ultramarinos', 'Ferretería de la Ladera', 'Mercería', 'Panadería', 'Tienda de comestibles']) : null;
+  const name = shop ? shopName : 'Casa de la Ladera';
+  const wall = pk(['t_pared_encalada', 't_revoque_blanco', 't_estuco_ocre', 't_estuco_rosa', 't_revoque_amarillo', 't_yeso_pastel', 't_muro_piedra_pueblo', 't_pared_encalada']);
+  const win = pk(['v_verde', 'v_contraventana_abierta', 'v_marron', 'v_verde_ab', 'v_contraventana_cerrada']);
+  const dsd = dS ? 'S' : 'N', bsd = dS ? 'N' : 'S', at = 0.3;
+  const o = { name, x0, z0, x1, z1, h: H, wall, floor: shop ? 't_terrazo' : pk(['t_barro_cocido', 't_hidraulica_azul', 't_terrazo', 't_damero']), split: 'z', roofCol: 0xa2492b,
+    doors: [{ side: dsd, at, w: 1.3, sprite: shop ? 'p_cristal' : pk(['p_verde', 'p_marron']) }],
+    decals: [[dsd, 0.75, 1.55, shop ? 2.2 : 1.25, shop ? 1.9 : 1.35, shop ? 'v_escaparate' : win], [dsd, 0.3, 4.75, 1.1, 1.3, win], [dsd, 0.75, 4.75, 1.1, 1.3, win], [bsd, 0.65, 4.75, 1.0, 1.2, win], [bsd, 0.6, 1.6, 0.9, 1.0, 'v_reja']] };
+  building(o); o.up = UP; o.rset = 'h' + i; o.pcx = 1; PCX_B.push(o);
+  // planta de arriba: suelo con hueco de escalera, muebles y salida
+  const upG = new THREE.Group(); upG.visible = false; scene.add(upG); o.upG = upG;
+  const slabM = new THREE.MeshStandardMaterial({ map: tex(pk(['t_tarima_pintada', 't_parquet_espiga', 't_barro_cocido']), W / 2.2, D / 2.2), roughness: 0.9 });
+  const zb = dS ? z0 : z1, s = -iz; // fondo de la casa (donde llega la escalera) y sentido hacia la calle
+  const hole = 3.5, sl1 = new THREE.Mesh(new THREE.BoxGeometry(W, 0.2, D - hole), slabM), sl2 = new THREE.Mesh(new THREE.BoxGeometry(W - 1.35, 0.2, hole), slabM);
+  sl1.position.set((x0 + x1) / 2, UP - 0.1, zb + s * (hole + (D - hole) / 2)); sl2.position.set(x0 + 1.35 + (W - 1.35) / 2, UP - 0.1, zb + s * hole / 2);
+  for (const m of [sl1, sl2]) { m.receiveShadow = true; o.group.add(m); } o.slab = [sl1, sl2];
+  pcxStair(x0 + 0.68, zb, s);
+  blockers.push({ x: x0 + 0.62, z: zb + s * 0.9, r: 0.55 }, { x: x0 + 0.62, z: zb + s * 2.1, r: 0.55 });
+  const zm = (z0 + z1) / 2, xm = (x0 + x1) / 2, fr = dS ? [zm + 0.3, z1 - 0.3] : [z0 + 0.3, zm - 0.3], bk = dS ? [z0 + 0.3, zm - 0.3] : [zm + 0.3, z1 - 0.3]; // arriba el tabique del medio también separa: se pasa por el hueco
+  UPRSET[o.rset] = { h: UP, rects: [[x0 + 0.3, fr[0], x1 - 0.3, fr[1]], [x0 + 1.4, bk[0], x1 - 0.3, bk[1]], [xm - 0.7, zm - 0.5, xm + 0.7, zm + 0.5]], planks: [] };
+  RSETS[o.rset] = UPRSET[o.rset];
+  const work = (x, z, n, fn, roof = null) => PCX_S.push({ x, z, w: 1.0, d: 1.0, ry: 0, kind: n, mesh: null, done: false, roof, secret: { n, again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: fn } });
+  work(x0 + 0.7, zb + s * 3.75, 'Subir la escalera', () => { roofGo(o.rset, x0 + 1.9, zb + s * 0.9); player.pos.y = UP; });
+  work(x0 + 1.75, zb + s * 0.75, 'Bajar la escalera', () => roofDown(x0 + 0.7, zb + s * 4.0), o.rset);
+  // muebles: abajo en el grupo de la casa, arriba en el de la planta (solo se ve estando arriba)
+  const F = (key, u, v, h, ry, kind, r = 0.4, upst = false) => { const [x, z] = P(u, v), box = new THREE.Object3D(); (upst ? upG : o.group).add(box);
+    propSlots.push({ key, x, z, h, ry, y: upst ? UP : 0, box, parent: upst ? upG : o.group });
+    if (!upst && r) blockers.push({ x, z, r });
+    if (kind) PCX_S.push({ x, z, w: r * 2 + 0.2, d: r * 2 + 0.2, ry: 0, kind, mesh: null, done: false, roof: upst ? o.rset : null }); };
+  // planta baja: delante salón o tienda, detrás cocina (con la escalera)
+  if (shop) { F('m_estante_super', W - 0.45, 2.6, 1.8, -Math.PI / 2, shopName, 0.45); F('m_estante_super', 0.45, 3.4, 1.8, Math.PI / 2, shopName, 0.45); F('m_mostrador_farmacia', W / 2 + 0.6, 4.1, 1.0, FRONT, 'Mostrador de la tienda', 0.5); }
+  else { F('m_sofa', W - 0.6, 2.6, 0.85, -Math.PI / 2, 'Salón', 0.6); F('m_mueble_tv', 0.45, 2.8, 1.0, Math.PI / 2, 'Mueble del salón', 0.4); F('m_mesita', W - 2.1, 2.6, 0.45, 0, null, 0.3); }
+  F('m_nevera', W - 0.45, D - 0.5, 1.75, FRONT, 'Nevera', 0.4); F('m_cocina_gas', W - 1.3, D - 0.5, 0.92, FRONT, 'Cocina', 0.4); F('m_fregadero', W - 2.25, D - 0.5, 0.95, FRONT, 'Mueble de cocina', 0.45);
+  F('m_mesa', W / 2 + 0.7, 6.9, 0.78, 0, null, 0.55); F('m_silla_enea', W / 2 + 0.7, 7.9, 0.95, BACK + Math.PI, null, 0); F('m_silla_enea', W / 2 + 0.7, 5.9, 0.95, FRONT + Math.PI, null, 0);
+  // planta de arriba: dormitorio delante, otro dormitorio y baño detrás
+  F('m_cama_doble', W - 1.25, 2.3, 0.9, -Math.PI / 2, 'Dormitorio', 0.9, true); F('m_mesita_noche', W - 0.35, 0.65, 0.55, -Math.PI / 2, 'Mesilla', 0.25, true);
+  F('m_armario', 0.45, 2.4, 1.95, Math.PI / 2, 'Armario del dormitorio', 0.45, true);
+  F('m_cama', W - 1.0, 8.4, 0.75, -Math.PI / 2, 'Dormitorio pequeño', 0.6, true); F('m_comoda', W / 2 + 0.3, D - 0.45, 1.0, FRONT, 'Cómoda', 0.45, true);
+  F('m_lavabo', W - 0.4, 5.6, 0.9, -Math.PI / 2, 'Baño', 0.3, true); F('m_inodoro', W - 0.45, 6.6, 0.75, -Math.PI / 2, null, 0, true);
+  return o; }
+function pcxLadera() {
+  // suelo, calles y límites nuevos
+  rect(-60, -212, 56, -169.9, 't_hierba_seca', 6, -0.02);
+  rect(-3, -205, 3, -86.2, 't_asfalto', 5, 0.012); rect(-5, -205, -3, -88, 't_panot', 1.6, 0.02); rect(3, -205, 5, -88, 't_panot', 1.6, 0.02);
+  for (const zs of [-120, -147, -174]) { rect(-52, zs - 2.5, 48, zs + 2.5, 't_adoquin_pueblo', 3, 0.014); }
+  LADERA_LOTS.forEach((l, i) => { if (l[7] === 'pueblo') pcxHouse(l, i); });
+  // depósito de agua y ermita (sencillos por ahora: se registran)
+  building({ name: 'Ermita de la Ladera', x0: 22.2, z0: -200, x1: 33.8, z1: -190.2, h: 5.2, wall: 't_pared_encalada', floor: 't_losas_piedra', roofCol: 0xa2492b, doors: [{ side: 'S', at: 0.5, w: 1.5, sprite: 'p_marron' }], decals: [['E', 0.5, 2.6, 0.7, 1.4, 'v_reja'], ['W', 0.5, 2.6, 0.7, 1.4, 'v_reja']] });
+  propSlots.push({ key: 'm_banco_iglesia', x: 26, z: -195.5, h: 0.9, ry: Math.PI, box: null }); propSlots.push({ key: 'm_banco_iglesia', x: 30, z: -195.5, h: 0.9, ry: Math.PI, box: null });
+  propSlots.push({ key: 'm_altar', x: 28, z: -198.8, h: 1.1, ry: 0, box: null }); PCX_S.push({ x: 28, z: -198.4, w: 1.6, d: 1, ry: 0, kind: 'Cepillo de la iglesia', mesh: null, done: false });
+  propSlots.push({ key: 'm_deposito_agua', x: 0, z: -199.5, h: 7.5, ry: 0, box: null }); blockers.push({ x: 0, z: -199.5, r: 2.6 });
+  // farolas, macetas y algún coche viejo en las calles
+  for (const zs of [-120, -147, -174]) for (const x of [-40, -16, 16, 40]) { prop3d('m_farola', x, zs + (x % 32 ? 2.3 : -2.3), 3.8, 0, 0.15); }
+  for (const [x, z] of [[1.8, -100], [-1.8, -138], [1.8, -160], [-1.8, -186]]) prop3d('m_farola', x, z, 3.8, 0, 0.15);
+  // límites del mapa ampliado
+  limitLine(-86.4, -86.4, -57.5, -86.4); limitLine(52.5, -86.4, 86.4, -86.4);
+  limitLine(-57.5, -207.5, -57.5, -86.4); limitLine(52.5, -207.5, 52.5, -86.4); limitLine(-57.5, -207.5, 52.5, -207.5);
+  outShade(-146.4, -267.5, -57.5, -86.4); outShade(52.5, -267.5, 146.4, -86.4); outShade(-57.5, -267.5, 52.5, -207.5); }
+function pcxLate() { // al final de la carga: registros de la ampliación y unos zombis por las calles nuevas
+  searchables.push(...PCX_S);
+  SHIPZ.ladera = [10, laderaSpot]; }
+function laderaSpot() { for (let i = 0; i < 40; i++) { const [x, z] = pick([[rnd(-50, 46), pick([-120, -147, -174]) + rnd(-1.5, 1.5)], [rnd(-2, 2), rnd(-200, -95)]]); if (Math.hypot(x - player.pos.x, z - player.pos.z) > 16) return [x, z]; } return [0, -190]; }
+let _ladT = 0;
+function pcxEnsure(dt) { if ((_ladT -= dt) > 0 || !models.z1 || !SHIPZ.ladera) return; _ladT = 3; if (player.pos.z > -70) return; // los zombis de la Ladera aparecen cuando te acercas
+  const have = zombies.filter(z => z.zone === 'ladera').length; for (let i = have; i < SHIPZ.ladera[0]; i++) { const zb = spawnZombie(); zb.zone = 'ladera'; const [x, z] = laderaSpot(); zb.pos.set(x, 0, z); if (zb.obj) zb.obj.position.copy(zb.pos); } }
+if (PCX) pcxLadera();
+
 // ---------- boot ----------
 initDoors(); decorate();
 // iconos, recuerdos y retratos van en 3 hojas (atlas): el artefacto admite pocos archivos. Se recortan al cargar.
@@ -5016,7 +5117,7 @@ Promise.all([...LOAD_KEYS.map(loadModel), loadAtlas('atlas_it'), loadAtlas('atla
   window.__alleys = clearAlleys(0); placeTrees3D(); placeProps(); placed = true;
   player.obj = prepare('s1', 1.76); scene.add(player.obj);
   for (let i = 0; i < 30; i++) spawnZombie();
-  buildNavGrid(); initSecrets(); initWater(); placeNotes(); tiedDog = dogMesh(); tiedDog.position.set(-74, 0, -60.8); tiedDog.rotation.y = 0.4; scene.add(tiedDog); initShip(); initProps2(); rideSetup(); liftFloorDecals();
+  buildNavGrid(); initSecrets(); initWater(); placeNotes(); tiedDog = dogMesh(); tiedDog.position.set(-74, 0, -60.8); tiedDog.rotation.y = 0.4; scene.add(tiedDog); initShip(); initProps2(); rideSetup(); liftFloorDecals(); if (PCX) pcxLate();
   { const rt = recordsText(); if (rt) $('msg').textContent += ' · ' + rt; }
   $('bar').style.display = 'none'; $('msg').textContent = 'Cala Morena · prototipo'; $('play').style.display = 'block'; if (loadSave()) { $('cont').style.display = 'block'; $('play').textContent = 'NUEVA PARTIDA'; }
   // first frame so the scene is visible behind the title
@@ -5114,7 +5215,7 @@ function pcAniso() { const a = CFG.q === 'ultra' ? renderer.capabilities.getMaxA
 function pcTick(dt) {
   if (CFG.q === 'ultra' && (_anisoT -= dt) <= 0) { _anisoT = 6; pcAniso(); }
   if (!PC.on) return;
-  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt);
+  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); if (PCX) pcxEnsure(dt);
   if (PC.R && AIM.on && aimOK()) { const d = pcMouseDir(); if (d != null) AIM.dir = d; } // la mira sigue al cursor
   else if (PC.R && AIM.on && !aimOK()) { AIM.on = false; AIM.active = false; if (AIM.cone) AIM.cone.visible = false; }
   if (PC.L && !GUNS[player.weapon] && playing && !modalOpen && player.atkCd <= 0) { pcFace(); attack(); } // mantener el clic: golpes seguidos
