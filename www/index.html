@@ -1663,7 +1663,9 @@ function buildRig(src, height, cloth) { /* cloth: ropa de los conjuntos (torso c
     }
     if (cloth && !arm && p.y < 0.5 * H) { /* pierna entera con el muslo; junto a la cadera se funde con la cadera para que el culo y la ingle no se estiren */
       const hj = J['hip' + sd], dy = hj.y - p.y, band = 0.09 * H;
-      if (dy < band && (b1 === idx('thigh' + sd) || b1 === idx('hips'))) { const tt = Math.max(0, dy) / band, s3 = tt * tt * (3 - 2 * tt); b1 = idx('thigh' + sd); b2 = idx('hips'); w1 = 0.25 + 0.75 * s3; w2 = 1 - w1; } }
+      const dT = segD(p, idx('thigh' + sd));
+      if (p.y > 0.4 * H && dT > legR * 1.15) { b1 = idx('hips'); w1 = 1; b2 = -1; w2 = 0; } /* bajo de la chaqueta: lejos del muslo, va entero con la cadera (sin corte en medio) */
+      else if (dy < band && (b1 === idx('thigh' + sd) || b1 === idx('hips'))) { const tt = Math.max(0, dy) / band, s3 = tt * tt * (3 - 2 * tt); b1 = idx('thigh' + sd); b2 = idx('hips'); w1 = 0.25 + 0.75 * s3; w2 = 1 - w1; } }
     if (cloth && arm) { /* el brazo entero va con el brazo; solo junto al hombro se funde con el pecho para que la axila no se abra */
       const shj = J['shoulder' + sd], ds = Math.hypot(p.x - shj.x, p.y - shj.y, p.z - shj.z), band = 0.075 * H;
       if (ds < band && b1 === idx('upperArm' + sd)) { const tt = ds / band, s3 = tt * tt * (3 - 2 * tt); b2 = idx('chest'); w1 = 0.35 + 0.65 * s3; w2 = 1 - w1; } }
