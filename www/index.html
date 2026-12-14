@@ -217,6 +217,7 @@ const SKY = [ // hora, cielo/niebla, hemi color, hemi int., sol color, sol int.,
 const world = { hour: 16, day: 1 };
 const cA = new THREE.Color(), cB = new THREE.Color();
 const flash = new THREE.SpotLight(0xfff1d6, 0, 24, 0.62, 0.35, 1.2); flash.position.set(0, 1.2, 0); scene.add(flash, flash.target);
+if (IS_PC) { flash.castShadow = true; flash.shadow.mapSize.set(512, 512); flash.shadow.bias = -0.002; flash.shadow.camera.near = 0.3; flash.shadow.camera.far = 24; } // PC: la linterna no atraviesa paredes
 const flashNear = new THREE.PointLight(0xfff1d6, 0, 4.5, 1.6); scene.add(flashNear); // halo suave a los pies: la luz arranca desde el personaje
 let flashOn = false;
 // ---------- mapa del pueblo: dibujo + nombres + dónde estás ----------
@@ -1937,6 +1938,7 @@ const LOOT = [ // [patrón del sitio, objetos posibles, probabilidad de encontra
   [/Chalet/, ['agua', 'leche', 'zumo', 'pan', 'queso', 'fuet', 'galletas', 'analgesicos', 'venda', 'refresco'], 0.8],
   [/Ferreter|Taller/, ['clavos', 'clavos', 'cuerda', 'cinta_americana', 'agua', 'alcohol'], 0.6],
   [/Dormitorio|Armario del dormitorio|Mesilla|Cómoda/, ['venda', 'analgesicos', 'chocolate', 'agua', 'bengala', 'cuerda', 'monedas', 'galletas', 'anillo'], 0.55],
+  [/^Armario$|Estantería de casa/, ['venda', 'cuerda', 'galletas', 'agua', 'cinta_americana', 'clavos', 'jabon', 'lana'], 0.4],
   [/Altillo de cocina/, ['atun', 'fabada', 'galletas', 'chocolate', 'agua', 'refresco', 'alcohol', 'atun'], 0.6],
   [/Armario del baño/, ['venda', 'analgesicos', 'alcohol', 'gasas', 'jabon', 'jabon'], 0.4],
   [/^Baño$/, ['jabon', 'venda'], 0.2],
@@ -2111,6 +2113,7 @@ function finishSearch(sx) {
   sx.done = true; if (sx.mesh && sx.mesh.material) { sx.mesh.material = sx.mesh.material.clone(); sx.mesh.material.color.multiplyScalar(0.75); }
   if (sx.ground) { scene.remove(sx.ground); sx.ground = null; }
   missionEvent('search');
+  if (sx.items && PC.on && !sx.legacy && !window._lootAll) { sx.done = false; return pcLootPanel(sx); }
   if (sx.items) { const took = [], rest = []; for (const [k, n] of sx.items) { const g = addItem(k, n); if (g) took.push(k); if (g < n) rest.push([k, n - g]); } if (sx.legacy) clearLegacy(); else if (sx.ground) { scene.remove(sx.ground); } if (rest.length) { sx.items = rest; sx.done = false; } // tumba o montón de cosas
     showLoot(took, []); info(took.length ? (sx.legacy ? 'Recuperas el equipo de tu superviviente anterior: ' : 'Recoges: ') + took.map(k => ITEMS[k][0]).join(', ') : 'No te cabe nada'); drawInv(); return; }
   const rule = LOOT.find(r => r[0].test(sx.kind)); const got = [];
@@ -2122,6 +2125,7 @@ function finishSearch(sx) {
   const ar = WLOOT_ACC.find(r => r[0].test(sx.kind)); if (Math.random() < ar[2]) got.push(pick(ar[1]));
   const gr = GLOOT.find(r => r[0].test(sx.kind)); if (gr && Math.random() < gr[2]) got.push(pick(gr[1]));
   const mr = MLOOT.find(r => r[0].test(sx.kind)); if (Math.random() < mr[2]) { const k = pick(mr[1]); got.push(k); if (k === 'tablas' && Math.random() < 0.5) got.push('tablas'); }
+  if (PC.on && got.length && !gold && !sx.bagK && !window._lootAll) { const m = new Map(); for (const k of got) m.set(k, (m.get(k) || 0) + (AMMO_N[k] || 1)); sx.items = [...m]; sx.done = false; return pcLootPanel(sx); } // PC: eliges qué coger
   const took = [], left = []; for (const k of got) (addItem(k, AMMO_N[k] || 1) ? took : left).push(k);
   showLoot(took, gold && took.includes(gold) ? [gold] : []); for (const k of took) missionEvent('got', k); clearTimeout(window.svT); window.svT = setTimeout(() => saveGame(), 1500); // lo registrado queda guardado
   if (gold && took.includes(gold)) { info('¡Hallazgo raro! ' + ITEMS[gold][0]); drawInv(); const bag0 = took.find(k => BAGCAP[k]); if (bag0) setTimeout(() => openBagPanel(bag0), 700); return; }
@@ -4539,7 +4543,7 @@ const _sRay = new THREE.Raycaster(), _sDown = new THREE.Vector3(0, -1, 0), _sO =
 function surfName(n) { return /agua/.test(n) ? 'agua' : /arena/.test(n) ? 'arena' : /hierba|cesped|rastrojo|huerto|arada/.test(n) ? 'hierba'
   : /madera|muelle|tablon|desvan|tarima|parquet|pasarela|escalera|cubierta_verde/.test(n) ? 'madera' : /grava|guijarro|cantos|piedra_seca|lecho/.test(n) ? 'gravilla'
   : /tierra|barro|camino|camping|moqueta|almendro|hojarasca/.test(n) ? 'tierra' : 'asfalto'; }
-function groundList() { const n = scene.children.length; if (GROUND && n === _gN && performance.now() - _gT < 8000) return GROUND; _gN = n; _gT = performance.now(); GROUND = [];
+function groundList() { const n = scene.children.length; if (GROUND && (n === _gN || performance.now() - _gT < 4000) && performance.now() - _gT < 20000) return GROUND; /* no recorrer toda la escena cada pocos pasos (daba tirones al andar) */ _gN = n; _gT = performance.now(); GROUND = [];
   scene.updateMatrixWorld(); const bb = new THREE.Box3();
   scene.traverse(o => { if (!o.isMesh || !o.visible || o.isSkinnedMesh) return; const m = Array.isArray(o.material) ? o.material[0] : o.material, tn = m && m.map && m.map.userData && m.map.userData.tn; if (!tn || !/^t_/.test(tn)) return;
     bb.setFromObject(o); if (bb.max.y - bb.min.y > 0.6 && (bb.max.x - bb.min.x < 3 || bb.max.z - bb.min.z < 3)) return; // paredes y cosas altas, fuera
@@ -5158,6 +5162,7 @@ function grassTick(dt) { if (!GRASS.mat) return; const sh = GRASS.mat.userData.s
     burst(0.22 + Math.random() * 0.12, 1800 + Math.random() * 1400, 0.6, run ? 0.16 : 0.1, 0, 'bandpass'); addLure(player.pos.x, player.pos.z, 1.5, run ? 9 : 5); } }
 // altillos de cocina y armarios de baño: más sitios que registrar en cada casa
 const cabMat = new THREE.MeshStandardMaterial({ map: tex('t_madera_tablones', 1, 1), color: 0xf0e6d4, roughness: 0.8 });
+const knobMat = new THREE.MeshStandardMaterial({ color: 0x2a1d12, roughness: 0.5 });
 function pcxCabinets() {
   for (const sl of propSlots) { if (!/^m_(cocina_gas|cocina_moderna|cocina_rustica|fregadero|lavabo)$/.test(sl.key)) continue;
     const bath = sl.key === 'm_lavabo', up = sl.y || 0, rs = up ? Object.keys(UPRSET).find(k => { const r = UPRSET[k].rects; return r.some(q => sl.x > q[0] - 1 && sl.x < q[2] + 1 && sl.z > q[1] - 1 && sl.z < q[3] + 1); }) : null;
@@ -5166,6 +5171,7 @@ function pcxCabinets() {
     const w = bath ? 0.55 : 0.95, h = bath ? 0.6 : 0.62, d = bath ? 0.16 : 0.34, x = sl.x - bx * back, z = sl.z - bz * back;
     if (!inB(x, z)) continue; // solo dentro de casa, contra la pared
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cabMat); m.position.set(x, up + (bath ? 1.5 : 1.68), z); m.rotation.y = sl.ry || 0; m.castShadow = true; (sl.parent || scene).add(m);
+    for (const kx of bath ? [w / 2 - 0.08] : [-0.08, 0.08]) { const kn = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), knobMat); kn.position.set(kx, -h / 2 + 0.1, d / 2 + 0.02); m.add(kn); } // pomos oscuros
     PCX_S.push({ x, z, w: w + 0.2, d: 0.8, ry: 0, kind: bath ? 'Armario del baño' : 'Altillo de cocina', mesh: m, done: false, roof: rs || null }); } }
 // ---------- PC · heridas, vendas, grifos, arbustos y sentarse ----------
 // Herida (arañazo): sangra hasta que la vendas. La venda se ensucia y hay que cambiarla; si no, se infecta.
@@ -5213,7 +5219,17 @@ function bushTick(dt) { const px = player.pos.x, pz = player.pos.z, mv = Math.hy
   _bushLX = player.pos.x; _bushLZ = player.pos.z; }
 function sitToggle() { if (!playing || modalOpen || RIDE.on || searching) return; player.sit = !player.sit; if (player.sit) { player.cr = false; info('Te sientas a descansar: recuperas el aliento más rápido (muévete para levantarte)'); } }
 addEventListener('keydown', e => { if (PC.on && e.code === 'KeyV' && !e.repeat) sitToggle(); });
+function snapToWalls() { // muebles altos con modelo: la espalda pegada a la pared (sin hueco)
+  const re = /^m_(estante|estanteria|armario|vitrina|nevera|aparador|comoda|archivador|taquilla|botellero|mueble_bajo|tocador|lavadora|cocina|fregadero)/, bb = new THREE.Box3();
+  for (const sl of propSlots) { const o = sl.holder; if (!o || !re.test(sl.key) || (sl.y || 0) > 0.5) continue; o.updateMatrixWorld(true); bb.setFromObject(o); let best = null;
+    for (const w of walls) { if (Math.abs(w.ax - w.bx) < 0.01) { const wx = w.ax; if (sl.z < Math.min(w.az, w.bz) || sl.z > Math.max(w.az, w.bz)) continue;
+        const g = wx < sl.x ? bb.min.x - (wx + 0.13) : (wx - 0.13) - bb.max.x; if (g > 0.005 && g < 0.45 && (!best || g < best.g)) best = { g, dx: wx < sl.x ? -g : g, dz: 0 }; }
+      else if (Math.abs(w.az - w.bz) < 0.01) { const wz = w.az; if (sl.x < Math.min(w.ax, w.bx) || sl.x > Math.max(w.ax, w.bx)) continue;
+        const g = wz < sl.z ? bb.min.z - (wz + 0.13) : (wz - 0.13) - bb.max.z; if (g > 0.005 && g < 0.45 && (!best || g < best.g)) best = { g, dx: 0, dz: wz < sl.z ? -g : g }; } }
+    if (best) { o.position.x += best.dx; o.position.z += best.dz; } } }
 function pcxLate() {
+  snapToWalls();
+  searchables.push(...FILL_S); FILL_S.length = 0;
   pcxGrass(); pcxCabinets(); pcxTaps(); // al final de la carga: registros de la ampliación y unos zombis por las calles nuevas
   searchables.push(...PCX_S);
   SHIPZ.ladera = [10, laderaSpot]; }
@@ -5222,6 +5238,104 @@ let _ladT = 0;
 function pcxEnsure(dt) { if ((_ladT -= dt) > 0 || !models.z1 || !SHIPZ.ladera) return; _ladT = 3; if (player.pos.z > -70) return; // los zombis de la Ladera aparecen cuando te acercas
   const have = zombies.filter(z => z.zone === 'ladera').length; for (let i = have; i < SHIPZ.ladera[0]; i++) { const zb = spawnZombie(); zb.zone = 'ladera'; const [x, z] = laderaSpot(); zb.pos.set(x, 0, z); if (zb.obj) zb.obj.position.copy(zb.pos); } }
 if (PCX) pcxLadera();
+// ---------- Interiores más llenos: estanterías hechas por código, pasillos en tiendas, objetos en casas y en la lonja ----------
+const FILL_S = [];
+function vcBox(w, h, d, x, y, z, col, ry = 0) { const g = new THREE.BoxGeometry(w, h, d); g.deleteAttribute('uv'); if (ry) g.rotateY(ry); g.translate(x, y, z);
+  const c = new THREE.Color(col), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; }
+const SHELF_T = { // marco, colores de producto, [ancho min, max], [alto min, max], niveles
+  farmacia: [0xf1f0ea, [0xffffff, 0xe8f0f8, 0x4a8fd0, 0x3aa86a, 0xe05050, 0xf0c040, 0xb8d8f0, 0xffffff], [0.06, 0.13], [0.08, 0.18], 5],
+  comida: [0xcfd4d8, [0xc0392b, 0xe6b422, 0x2e7d32, 0x8d5524, 0xb8bcc0, 0xb8bcc0, 0xf2e6c8, 0x1f5fa8, 0xd35400, 0x6a1b9a], [0.07, 0.2], [0.1, 0.3], 4],
+  ferreteria: [0x5c636a, [0xe67e22, 0xf1c40f, 0xc0392b, 0x2c3e50, 0x7f8c8d, 0x27ae60, 0x95a5a6], [0.12, 0.32], [0.08, 0.26], 4],
+  libros: [0xc9a57a, [0x8e2b2b, 0x2b4f8e, 0x2e6b3a, 0xc9b27a, 0x5a3d2b, 0xd8d0c0, 0x6b2b5a, 0x1f1f1f], [0.03, 0.07], [0.18, 0.28], 5],
+  archivo: [0x6d7378, [0xd8c49a, 0xc8b48a, 0x9aa4ae, 0xe8e0c8, 0x7a8a9a], [0.08, 0.14], [0.25, 0.32], 5] };
+function cupboardGeos(L, R, out, M) { const H = 0.9 + R() * 1.1, D = 0.42, c = [0xd9bf98, 0xe8dcc4, 0xc9a57a, 0xb8c8c0][Math.floor(R() * 4)], add = g => { g.applyMatrix4(M); out.push(g); };
+  add(vcBox(L, H, D, 0, H / 2, 0, c)); const nd = L > 0.9 ? 2 : 1;
+  for (let i = 0; i < nd; i++) { const cx = -L / 2 + L * (i + 0.5) / nd; add(vcBox(L / nd - 0.06, H - 0.12, 0.02, cx, H / 2, D / 2 + 0.01, new THREE.Color(c).multiplyScalar(0.92).getHex())); // puerta
+    add(vcBox(0.05, 0.05, 0.05, cx + (nd === 2 ? (i ? -1 : 1) * (L / 4 - 0.07) : L / 2 - 0.1), H * 0.55, D / 2 + 0.045, 0x2a1d12)); } // pomo oscuro
+  return H; }
+function shelfGeos(T, L, two, R, out, M) {
+  if (T === 'armario') return cupboardGeos(L, R, out, M); // estantería a lo largo de x local, centrada; two = doble cara (góndola)
+  const [fc, pal, [wa, wb], [ha, hb], lv] = SHELF_T[T], D = two ? 0.7 : 0.38, H = lv * 0.38 + 0.2, add = g => { g.applyMatrix4(M); out.push(g); };
+  add(vcBox(L, 0.12, D, 0, 0.06, 0, fc)); add(vcBox(0.05, H, D, -L / 2, H / 2, 0, fc)); add(vcBox(0.05, H, D, L / 2, H / 2, 0, fc));
+  add(vcBox(L, H - 0.1, 0.03, 0, H / 2 + 0.05, two ? 0 : -D / 2 + 0.02, fc));
+  for (let k = 0; k < lv; k++) { const y = 0.14 + k * 0.38; add(vcBox(L, 0.03, D, 0, y, 0, fc));
+    for (const sd of two ? [1, -1] : [1]) { let x = -L / 2 + 0.05; const empty = R() < 0.25; // estantes saqueados: algunos vacíos
+      while (x < L / 2 - 0.06) { const w = wa + R() * (wb - wa), h = ha + R() * (hb - ha); if (x + w > L / 2 - 0.04) break;
+        if (!empty && R() > 0.3) add(vcBox(w * 0.92, h, 0.22, x + w / 2, y + 0.015 + h / 2, sd * (two ? 0.17 : -D / 2 + 0.16), pal[Math.floor(R() * pal.length)]));
+        x += w + 0.01; } } }
+  if (R() < 0.6) for (let i = 0; i < 2 + R() * 3; i++) add(vcBox(wa + R() * (wb - wa), 0.1, 0.14, (R() - 0.5) * L, 0.05, (two ? 1 : 0.5) * (R() < 0.5 ? 1 : -1) * (D / 2 + 0.25 + R() * 0.3), pal[Math.floor(R() * pal.length)], R() * 3)); // cosas caídas al suelo
+  return H; }
+const fillMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
+const rugTex = [0x8e2b2b, 0x2b4f8e, 0x6b5a2b, 0x3a6b4a, 0x7a4a6a].map(c => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'), col = new THREE.Color(c);
+  g.fillStyle = '#' + col.getHexString(); g.fillRect(0, 0, 64, 64); g.strokeStyle = 'rgba(240,225,190,.7)'; g.lineWidth = 3; g.strokeRect(5, 5, 54, 54); g.strokeRect(12, 12, 40, 40);
+  g.fillStyle = 'rgba(240,225,190,.5)'; for (let i = 0; i < 4; i++) g.fillRect(20 + i * 7, 28, 4, 8); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshStandardMaterial({ map: t, roughness: 1 }); });
+function segD(px, pz, w) { const dx = w.bx - w.ax, dz = w.bz - w.az, l2 = dx * dx + dz * dz || 1; let t = ((px - w.ax) * dx + (pz - w.az) * dz) / l2; t = Math.max(0, Math.min(1, t)); return Math.hypot(px - w.ax - t * dx, pz - w.az - t * dz); }
+function pcxFill() {
+  const ship = /Camarote|Puente de mando|Bodega del Mistral|Sótano|Campanario|Iglesia|Ermita|Capilla|Bloque|faro/i;
+  for (const b of buildings) { if (!b.roof || ship.test(b.name) || b.h > 8 || (b.x1 - b.x0) * (b.z1 - b.z0) < 18) continue;
+    const n = b.name, R = pcxRng([...n].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) + Math.round(b.x0 * 7 + b.z0 * 13)), geos = [];
+    const W = walls.filter(w => Math.max(w.ax, w.bx) > b.x0 - 1 && Math.min(w.ax, w.bx) < b.x1 + 1 && Math.max(w.az, w.bz) > b.z0 - 1 && Math.min(w.az, w.bz) < b.z1 + 1);
+    const ds = (b.doors || []).map(d => { const s = { N: [b.x0, b.z0, b.x1, b.z0], S: [b.x0, b.z1, b.x1, b.z1], W: [b.x0, b.z0, b.x0, b.z1], E: [b.x1, b.z0, b.x1, b.z1] }[d.side]; return [s[0] + (s[2] - s[0]) * d.at, s[1] + (s[3] - s[1]) * d.at]; });
+    const free = (x, z, r, wallOk = 0.1) => { if (x - r < b.x0 + 0.25 || x + r > b.x1 - 0.25 || z - r < b.z0 + 0.25 || z + r > b.z1 - 0.25) return false;
+      for (const d of ds) if (Math.hypot(d[0] - x, d[1] - z) < 1.9 + r) return false;
+      for (const q of blockers) if (Math.abs(q.x - x) < q.r + r + 0.35 && Math.abs(q.z - z) < q.r + r + 0.35 && Math.hypot(q.x - x, q.z - z) < q.r + r + 0.35) return false;
+      for (const s of searchables.concat(PCX_S, FILL_S)) if (!s.roof && Math.abs(s.x - x) < r + (s.w || 1) / 2 + 0.2 && Math.abs(s.z - z) < r + (s.d || 1) / 2 + 0.2) return false;
+      for (const w of W) if (segD(x, z, w) < r + wallOk) return false; return true; };
+    const shopT = /Farmacia|Centro de salud|Hospital/.test(n) ? 'farmacia' : /Ferreter|Taller|Nave|Cobertizo/.test(n) ? 'ferreteria' : /Colmado|Supermercado|Tienda|Panader|Mercado|ultramarinos|comestibles|Mercería/.test(n) ? 'comida' : null;
+    const blockLine = (x0, z0, x1, z1, r) => { const L = Math.hypot(x1 - x0, z1 - z0), k = Math.max(1, Math.round(L / 0.6)); for (let i = 0; i <= k; i++) blockers.push({ x: x0 + (x1 - x0) * i / k, z: z0 + (z1 - z0) * i / k, r }); };
+    // 1) tiendas: pasillos de góndolas perpendiculares a la puerta principal
+    if (shopT && !/Hospital/.test(n)) { const dside = (b.doors && b.doors[0] && b.doors[0].side) || 'S', alongX = dside === 'N' || dside === 'S' ? false : true; // góndolas a lo largo del eje que va hacia dentro
+      const front = 2.3, back = 1.1, side = 0.9;
+      const [a0, a1] = alongX ? (dside === 'E' ? [b.x0 + back, b.x1 - front] : [b.x0 + front, b.x1 - back]) : (dside === 'S' ? [b.z0 + back, b.z1 - front] : [b.z0 + front, b.z1 - back]);
+      const [c0, c1] = alongX ? [b.z0 + side, b.z1 - side] : [b.x0 + side, b.x1 - side]; let gi = 0;
+      for (let c = c0 + 0.35; c <= c1 - 0.35; c += 1.95) { // cada góndola, partida en trozos libres
+        let s0 = null; const step = 0.3;
+        for (let a = a0; a <= a1 + 1e-6; a += step) { const x = alongX ? a : c, z = alongX ? c : a, ok = a < a1 && free(x, z, 0.4);
+          if (ok && s0 === null) s0 = a; if ((!ok || a + step > a1) && s0 !== null) { const e = ok ? a : a - step; if (e - s0 >= 1.2) {
+            const L = e - s0, m = (s0 + e) / 2, x = alongX ? m : c, z = alongX ? c : m, M = new THREE.Matrix4().makeRotationY(alongX ? 0 : Math.PI / 2).setPosition(x, 0, z);
+            shelfGeos(shopT, L, true, R, geos, M); alongX ? blockLine(s0 + 0.2, c, e - 0.2, c, 0.42) : blockLine(c, s0 + 0.2, c, e - 0.2, 0.42);
+            if (gi++ % 2 === 0) FILL_S.push({ x, z, w: alongX ? L : 1.0, d: alongX ? 1.0 : L, ry: 0, kind: n, mesh: null, done: false }); } s0 = null; } } } }
+    // 2) estanterías de pared: en tiendas (más productos), en casas (libros) y en oficinas (archivo)
+    const home = /Casa|Chalet|Villa|Apartament|Hotel|Hostal|Caseta|Granero|Las Dunas|Brisamar|La Pineda|Mirasol/.test(n), office = /Ayuntamiento|Cuartel|Comisar|Correos|Oficina/.test(n);
+    const wallShelves = shopT ? 4 : home ? 1 + Math.floor(R() * 2) : office ? 3 : 0;
+    const tryWall = (fn, tries = 18) => { for (let t = 0; t < tries; t++) { const sd = 'NSEW'[Math.floor(R() * 4)], u = 0.15 + R() * 0.7, off = fn.depth / 2 + 0.17;
+        const x = sd === 'W' ? b.x0 + off : sd === 'E' ? b.x1 - off : b.x0 + (b.x1 - b.x0) * u, z = sd === 'N' ? b.z0 + off : sd === 'S' ? b.z1 - off : b.z0 + (b.z1 - b.z0) * u;
+        const ry = { N: 0, S: Math.PI, W: Math.PI / 2, E: -Math.PI / 2 }[sd], hx = (sd === 'N' || sd === 'S') ? fn.len / 2 : 0, hz = (sd === 'W' || sd === 'E') ? fn.len / 2 : 0;
+        if (free(x, z, fn.depth / 2 + 0.05, -1) && free(x - hx, z - hz, 0.3, -1) && free(x + hx, z + hz, 0.3, -1) && W.every(w => segD(x, z, w) > fn.depth / 2 + 0.08)) { fn.put(x, z, ry, sd); return true; } } return false; };
+    for (let i = 0; i < wallShelves; i++) { const T = shopT || (office ? 'archivo' : R() < 0.55 ? 'armario' : 'libros'), len = T === 'libros' ? 0.9 + R() * 0.5 : 1.4 + R() * 0.8;
+      tryWall({ len, depth: 0.38, put: (x, z, ry) => { const M = new THREE.Matrix4().makeRotationY(ry).setPosition(x, 0, z); shelfGeos(T, len, false, R, geos, M);
+        const dx = Math.abs(Math.sin(ry)) > 0.5; blockLine(x - (dx ? 0 : len / 2 - 0.2), z - (dx ? len / 2 - 0.2 : 0), x + (dx ? 0 : len / 2 - 0.2), z + (dx ? len / 2 - 0.2 : 0), 0.3);
+        if (R() < 0.5) FILL_S.push({ x, z, w: dx ? 0.7 : len, d: dx ? len : 0.7, ry: 0, kind: shopT ? n : home ? (T === 'armario' ? 'Armario' : 'Estantería de casa') : 'Archivador', mesh: null, done: false }); } }); }
+    // 3) objetos sueltos con modelo: según el sitio
+    const P = (key, h, r, kind = null, cnt = 1) => { for (let i = 0; i < cnt; i++) for (let t = 0; t < 14; t++) { const x = b.x0 + 0.6 + R() * (b.x1 - b.x0 - 1.2), z = b.z0 + 0.6 + R() * (b.z1 - b.z0 - 1.2);
+        if (!free(x, z, r)) continue; propSlots.push({ key, x, z, h, ry: R() * 6.28, box: null }); blockers.push({ x, z, r }); if (kind) FILL_S.push({ x, z, w: r * 2 + 0.3, d: r * 2 + 0.3, ry: 0, kind, mesh: null, done: false }); break; } };
+    if (/Lonja/.test(n)) { // mesas de acero con hielo y pescado, cubas abiertas en vez de cubos lisos
+      b.group.traverse(m => { if (!m.isMesh || !m.material || !m.material.color || !m.geometry.parameters) return; const hx = m.material.color.getHex(), pr = m.geometry.parameters, wp = m.getWorldPosition(new THREE.Vector3());
+        if (hx === 0x9aa3a8 && pr.width > 4) { m.material = new THREE.MeshStandardMaterial({ color: 0xc4ccd0, metalness: 0.55, roughness: 0.35 }); const top = wp.y + pr.height / 2;
+          geos.push(vcBox(pr.width - 0.2, 0.05, pr.depth - 0.2, wp.x, top + 0.025, wp.z, 0xeef4f6));
+          for (let i = 0; i < 46; i++) { const fx = wp.x + (R() - 0.5) * (pr.width - 0.6), fz = wp.z + (R() - 0.5) * (pr.depth - 0.5), c = [0xaab4ba, 0xc8ced2, 0xd98c7a, 0x8a9aa8, 0xb0a080][Math.floor(R() * 5)];
+            geos.push(vcBox(0.32 + R() * 0.2, 0.05, 0.08, fx, top + 0.08, fz, c, R() * 3.14)); } }
+        if (hx === 0x3a7ab0 && pr.width > 1) { m.visible = false; const s = pr.width, hh = pr.height, x = wp.x, z = wp.z, c = 0x2f78b8;
+          for (const [dx, dz, w, d] of [[0, -s / 2 + 0.04, s, 0.08], [0, s / 2 - 0.04, s, 0.08], [-s / 2 + 0.04, 0, 0.08, s], [s / 2 - 0.04, 0, 0.08, s]]) geos.push(vcBox(w, hh, d, x + dx, hh / 2, z + dz, c));
+          geos.push(vcBox(s - 0.16, 0.06, s - 0.16, x, hh - 0.18, z, 0x6d8f9c)); for (let i = 0; i < 9; i++) geos.push(vcBox(0.3, 0.05, 0.08, x + (R() - 0.5) * (s - 0.5), hh - 0.13, z + (R() - 0.5) * (s - 0.5), 0xaab4ba, R() * 3)); } });
+      P('m_cajas_pescado', 0.7, 0.45, 'Cajas de pescado', 7); P('m_redes', 0.6, 0.6, 'Redes', 2); P('m_cestas', 0.5, 0.35, null, 3); P('m_carretilla', 0.8, 0.5, null, 1); P('m_bidon', 0.9, 0.35, null, 2); P('m_nevera_playa', 0.45, 0.35, 'Nevera portátil', 1); P('m_pales', 0.3, 0.6, null, 2); }
+    else if (/Bar|Chiringuito|Cafe/.test(n)) { P('m_mesa_terraza', 0.75, 0.5, null, 3); P('m_silla_cafe', 0.9, 0.3, null, 5); P('m_sillas_apiladas', 1.2, 0.35, null, 1); }
+    else if (shopT === 'comida') { P('m_cajas', 0.7, 0.45, 'Cajas del almacén', 2); P('m_carrito', 1.0, 0.45, null, 1); P('m_pales', 0.3, 0.6, null, 1); }
+    else if (shopT === 'farmacia') { P('m_cajas', 0.6, 0.4, 'Cajas de la farmacia', 1); P('m_silla_ruedas', 0.9, 0.4, null, /Hospital|salud/.test(n) ? 2 : 0); P('m_camilla', 0.8, 0.7, 'Camilla', /salud/.test(n) ? 1 : 0); }
+    else if (shopT === 'ferreteria') { P('m_cajas', 0.7, 0.45, 'Cajas de material', 2); P('m_bidon', 0.9, 0.35, null, 2); P('m_neumaticos', 0.8, 0.5, null, /Taller/.test(n) ? 2 : 0); P('m_sacos', 0.5, 0.5, null, 1); }
+    else if (office) { P('m_escritorio', 0.8, 0.6, 'Escritorio', 2); P('m_silla_oficina', 1.0, 0.3, null, 2); P('m_archivador', 1.3, 0.35, 'Archivador', 2); }
+    else if (home) { P('m_maceta', 0.6, 0.25, null, 1 + Math.floor(R() * 2)); P(R() < 0.5 ? 'm_lampara_pie' : 'm_perchero', 1.6, 0.25, null, 1); P('m_cajas', 0.6, 0.4, 'Cajas', R() < 0.5 ? 1 : 0); P(R() < 0.5 ? 'm_silla_enea' : 'm_taburete', 0.9, 0.3, null, 1); P('m_maleta', 0.5, 0.35, 'Maleta', R() < 0.35 ? 1 : 0);
+      for (let i = 0; i < 1 + (R() < 0.5); i++) for (let t = 0; t < 10; t++) { const w = 1.2 + R() * 0.9, d = 0.8 + R() * 0.6, x = b.x0 + 0.8 + R() * (b.x1 - b.x0 - 1.6), z = b.z0 + 0.8 + R() * (b.z1 - b.z0 - 1.6); // alfombra
+        if (!W.every(q => segD(x, z, q) > Math.max(w, d) / 2 + 0.1)) continue; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), rugTex[Math.floor(R() * rugTex.length)]); m.rotation.x = -Math.PI / 2; m.rotation.z = R() < 0.5 ? 0 : Math.PI / 2; m.position.set(x, 0.022, z); m.receiveShadow = true; scene.add(m); break; } }
+    if (geos.length) { const g = mergeGeometries(geos, false); geos.forEach(q => q.dispose()); const m = new THREE.Mesh(g, fillMat); m.receiveShadow = true; m.castShadow = true; scene.add(m); } } }
+function pcxDock() { // muelle y alrededores de la lonja: cajas, redes, boyas, palés, barcas en tierra
+  const R = pcxRng(777), K = [['m_cajas_pescado', 0.7, 0.45, 'Cajas de pescado'], ['m_cajas_pescado', 0.7, 0.45, null], ['m_redes', 0.6, 0.6, 'Redes'], ['m_boya', 0.8, 0.4, null], ['m_cestas', 0.5, 0.35, null], ['m_pales', 0.3, 0.6, null], ['m_bidon', 0.9, 0.35, null], ['m_nevera_playa', 0.45, 0.35, 'Nevera portátil'], ['m_carretilla', 0.8, 0.5, null], ['m_salvavidas', 0.9, 0.35, null], ['m_canas', 1.4, 0.3, null]];
+  let n = 0; for (let t = 0; t < 400 && n < 34; t++) { const x = -40 + R() * 62, z = 25 + R() * 18, k = K[Math.floor(R() * K.length)];
+    if (inB(x, z) || buildings.some(b => x > b.x0 - 1.2 && x < b.x1 + 1.2 && z > b.z0 - 1.2 && z < b.z1 + 1.2)) continue;
+    if (blockers.some(q => Math.hypot(q.x - x, q.z - z) < q.r + k[2] + 0.6) || walls.some(w => segD(x, z, w) < k[2] + 0.3)) continue;
+    if (/agua/.test(surfaceAt(x, z, 0))) continue;
+    propSlots.push({ key: k[0], x, z, h: k[1], ry: R() * 6.28, box: null }); blockers.push({ x, z, r: k[2] }); if (k[3]) FILL_S.push({ x, z, w: k[2] * 2 + 0.3, d: k[2] * 2 + 0.3, ry: 0, kind: k[3], mesh: null, done: false }); n++; } }
+pcxFill(); pcxDock(); // todas las versiones de la rama pc (también la prueba en el móvil)
 
 // ---------- boot ----------
 initDoors(); decorate();
@@ -5239,7 +5353,7 @@ Promise.all([...LOAD_KEYS.map(loadModel), loadAtlas('atlas_it'), loadAtlas('atla
   window.__alleys = clearAlleys(0); placeTrees3D(); placeProps(); placed = true;
   player.obj = prepare('s1', 1.76); scene.add(player.obj);
   for (let i = 0; i < 30; i++) spawnZombie();
-  buildNavGrid(); initSecrets(); initWater(); placeNotes(); tiedDog = dogMesh(); tiedDog.position.set(-74, 0, -60.8); tiedDog.rotation.y = 0.4; scene.add(tiedDog); initShip(); initProps2(); rideSetup(); liftFloorDecals(); if (PCX) pcxLate();
+  buildNavGrid(); initSecrets(); initWater(); placeNotes(); tiedDog = dogMesh(); tiedDog.position.set(-74, 0, -60.8); tiedDog.rotation.y = 0.4; scene.add(tiedDog); initShip(); initProps2(); rideSetup(); liftFloorDecals(); if (PCX) pcxLate(); else { searchables.push(...FILL_S); FILL_S.length = 0; }
   { const rt = recordsText(); if (rt) $('msg').textContent += ' · ' + rt; }
   $('bar').style.display = 'none'; $('msg').textContent = 'Cala Morena · prototipo'; $('play').style.display = 'block'; if (loadSave()) { $('cont').style.display = 'block'; $('play').textContent = 'NUEVA PARTIDA'; }
   // first frame so the scene is visible behind the title
@@ -5337,12 +5451,34 @@ function pcAniso() { const a = CFG.q === 'ultra' ? renderer.capabilities.getMaxA
 function pcTick(dt) {
   if (CFG.q === 'ultra' && (_anisoT -= dt) <= 0) { _anisoT = 6; pcAniso(); }
   if (!PC.on) return;
-  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); if (PCX) { pcxEnsure(dt); grassTick(dt); } bushTick(dt); woundTick(dt);
+  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); lpTick(); if (PCX) { pcxEnsure(dt); grassTick(dt); } bushTick(dt); woundTick(dt);
   if (PC.R && AIM.on && aimOK()) { const d = pcMouseDir(); if (d != null) AIM.dir = d; } // la mira sigue al cursor
   else if (PC.R && AIM.on && !aimOK()) { AIM.on = false; AIM.active = false; if (AIM.cone) AIM.cone.visible = false; }
   if (PC.L && !GUNS[player.weapon] && playing && !modalOpen && player.atkCd <= 0) { pcFace(); attack(); } // mantener el clic: golpes seguidos
   if (PC.R && !aimOK() && !(player.swing > 0) && !keys.KeyW && !keys.KeyA && !keys.KeyS && !keys.KeyD) pcFace(); // sin arma de fuego: el clic derecho te gira hacia el cursor
 }
+// ---------- PC: al registrar, ventana con lo encontrado para elegir qué coger ----------
+const LP = { el: null, sx: null };
+function pcLootPanel(sx) {
+  if (!LP.el) { const d = document.createElement('div'); d.id = 'lootp'; d.style.cssText = 'position:fixed;right:18px;top:50%;transform:translateY(-50%);z-index:40;width:300px;max-height:70vh;overflow:auto;background:rgba(24,19,14,.94);border:2px solid #6b5640;border-radius:12px;padding:12px 12px 10px;color:#efe6d6;font:15px Oswald,system-ui,sans-serif;display:none;box-shadow:0 8px 30px #0008';
+    d.addEventListener('pointerdown', e => e.stopPropagation()); d.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.k) lpTake(b.dataset.k); else if (b.dataset.a === 'all') lpTake(null); else lpClose(); });
+    document.body.appendChild(d); LP.el = d; }
+  LP.sx = sx; lpDraw(); }
+function lpDraw() { const sx = LP.sx; if (!sx || !sx.items || !sx.items.length) return lpClose();
+  LP.el.innerHTML = `<div style="font-weight:700;font-size:17px;margin-bottom:8px">${sx.kind}</div>` + sx.items.map(([k, n]) => `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid #ffffff14">
+    <img src="${IC('it_' + k)}" alt="" style="width:40px;height:40px;object-fit:contain"><span style="flex:1">${ITEMS[k][0]}${n > 1 ? ' ×' + n : ''}</span>
+    <button data-k="${k}" style="min-height:34px;padding:0 12px;border-radius:7px;border:0;background:#e0782f;color:#1c1712;font:600 14px Oswald,system-ui;cursor:pointer">Coger</button></div>`).join('') +
+    `<div style="display:flex;gap:8px;margin-top:10px"><button data-a="all" style="flex:1;min-height:38px;border-radius:8px;border:0;background:#e0b33a;color:#1c1712;font:600 15px Oswald,system-ui;cursor:pointer">Coger todo <b>[F]</b></button><button data-a="x" style="min-height:38px;padding:0 14px;border-radius:8px;border:1px solid #6b5640;background:none;color:#efe6d6;font:500 15px Oswald,system-ui;cursor:pointer">Cerrar <b>[Esc]</b></button></div>`;
+  LP.el.style.display = 'block'; }
+function lpTake(k) { const sx = LP.sx; if (!sx || !sx.items) return; const took = [], full = [];
+  for (const it of sx.items) { if (k && it[0] !== k) continue; const g = addItem(it[0], it[1]); if (g) { took.push(it[0]); missionEvent('got', it[0]); } it[1] -= g; if (it[1] > 0) full.push(it[0]); }
+  sx.items = sx.items.filter(it => it[1] > 0); if (took.length) { showLoot(took, []); drawInv(); const bag = took.find(q => BAGCAP[q]); if (bag) setTimeout(() => openBagPanel(bag), 500); }
+  if (full.length) info('No te cabe: ' + [...new Set(full)].map(q => ITEMS[q][0]).join(', ')); else if (took.length) info('Coges: ' + took.map(q => ITEMS[q][0]).join(', '));
+  sx.done = !sx.items.length; if (!sx.items.length) sx.items = null; clearTimeout(window.svT); window.svT = setTimeout(() => saveGame(), 1500); lpDraw(); }
+function lpClose() { if (LP.el) LP.el.style.display = 'none'; const sx = LP.sx; LP.sx = null; if (sx) { sx.done = !(sx.items && sx.items.length); if (sx.done) sx.items = null; } }
+function lpTick() { if (LP.sx && (distToBox(LP.sx, player.pos) > 2.6 || !playing)) lpClose(); } // al alejarte se cierra; lo que dejes se queda dentro
+addEventListener('keydown', e => { if (!LP.sx) return; if (e.code === 'KeyF') { e.stopImmediatePropagation(); e.preventDefault(); lpTake(null); } else if (e.code === 'Escape') { e.stopImmediatePropagation(); lpClose(); } }, true);
 // ---------- PC: muebles con el ratón (contorno blanco, Registrar / Romper) ----------
 // Pasar el ratón por encima: contorno blanco y etiqueta. Cerca (2 m): clic izquierdo o F registra; X rompe los de madera.
 // Lejos: contorno tenue y «Acércate». Ya registrado: contorno gris y «vacío». El rojo queda solo para el peligro.
@@ -5418,7 +5554,7 @@ function pcBreakTick(dt) { const B = HOV.brk; if (!B) return;
   if (B.t > B.n * 0.7) { B.n++; try { burst(0.18, 300 + Math.random() * 200, 1.2, 0.5); } catch (e) {} addLure(B.sx.x, B.sx.z, 4, 16); } // golpes: se oyen
   if (B.t < B.dur) return;
   HOV.brk = null; progHide(); const sx = B.sx, I = hovInfo(sx);
-  if (!sx.done) finishSearch(sx); // lo que había dentro cae y lo recoges
+  if (!sx.done || sx.items) { window._lootAll = true; try { finishSearch(sx); } finally { window._lootAll = false; } } // lo que había dentro cae y lo recoges
   const got = addItem('tablas', I.tab); drawInv(); gainXP(1);
   setTimeout(() => info(got ? `Rompes ${I.name.toLowerCase()}: ${got} ${got > 1 ? 'tablas' : 'tabla'}` : 'Rompes el mueble, pero no te caben las tablas'), sx.done ? 0 : 900);
   FLAGS['rot_' + Math.round(sx.x * 10) + '_' + Math.round(sx.z * 10)] = 1; pcBrokenSet(sx, true); hovClear(); saveGame(); }
