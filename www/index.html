@@ -1791,6 +1791,7 @@ function pose(o, m, ph, k, atk = 0, push = 0, chase = 0, dead = 0) {
     const cf = o.userData.mesh && o.userData.mesh.userData.cloth ? 0.5 : 1; /* con chaqueta: el hombro mueve poco y el codo dobla más */
     b.upperArmR.rotation.x = (-s * 0.32 * cf - 0.05) * k; b.upperArmL.rotation.x = (s * 0.32 * cf - 0.05) * k;
     b.upperArmR.rotation.z = 0.06 * k; b.upperArmL.rotation.z = -0.06 * k; // brazos un poco separados del cuerpo
+    if (cf < 1) { b.upperArmR.rotation.z = 0.36; b.upperArmL.rotation.z = -0.36; } /* conjuntos en pose A: brazos pegados al costado */
     b.foreArmR.rotation.x = -(0.2 + fwdR * (cf < 1 ? 0.6 : 0.35)) * k; b.foreArmL.rotation.x = -(0.2 + fwdL * (cf < 1 ? 0.6 : 0.35)) * k; // codo más doblado cuando el brazo va delante
     // cadera y hombros giran al revés, con balanceo y ligera inclinación
     b.hips.rotation.y = -s * 0.1 * k; b.hips.rotation.z = c * 0.04 * k;
