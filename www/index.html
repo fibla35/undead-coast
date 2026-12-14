@@ -1452,7 +1452,7 @@ async function loadModel(key) {
 }
 // ---------- auto-rig: esqueleto automático para modelos de TRELLIS ----------
 const rigCache = {};
-function buildRig(src, height) {
+function buildRig(src, height, cloth) { /* cloth: ropa de los conjuntos (torso casi quieto, brazo entero hasta la axila) */
   src.updateMatrixWorld(true);
   const meshes = []; src.traverse(o => { if (o.isMesh) meshes.push(o); });
   const mesh0 = meshes[0];
@@ -1641,7 +1641,7 @@ function buildRig(src, height) {
   const skirt = tot && far / tot > 0.18, skirtT = skirt ? 0.3 : 1.1;
   for (let i = 0; i < N; i++) {
     p.set(X(i), Y(i), Z(i)); const sd = p.x >= 0 ? 'L' : 'R'; const arm = cls[i] === 1;
-    const set = arm ? allowed['arm' + sd] : (p.y < 0.45 * H ? allowed['leg' + sd] : p.y > 0.76 * H && Math.abs(p.x) > torsoHW * 0.6 ? allowed['shoulder' + sd] : allowed['torso' + sd]);
+    const set = arm ? allowed['arm' + sd] : (p.y < 0.45 * H ? allowed['leg' + sd] : p.y > 0.76 * H && Math.abs(p.x) > torsoHW * 0.6 && !cloth ? allowed['shoulder' + sd] : allowed['torso' + sd]);
     let b1 = -1, d1 = 1e9, b2 = -1, d2 = 1e9;
     for (const b of set) {
       const a = segA[b], c = segB[b]; t.subVectors(c, a); const l2 = t.lengthSq() || 1e-6;
@@ -1661,12 +1661,18 @@ function buildRig(src, height) {
       const ua = idx('upperArm' + sd), fa = idx('foreArm' + sd), da = segD(p, ua), df = segD(p, fa), tt = Math.max(0, Math.min(1, 0.5 + (df - da) / (2 * bandE)));
       b1 = ua; b2 = fa; w1 = tt; w2 = 1 - tt;
     }
+    if (cloth && !arm && p.y < 0.5 * H) { /* pierna entera con el muslo; junto a la cadera se funde con la cadera para que el culo y la ingle no se estiren */
+      const hj = J['hip' + sd], dy = hj.y - p.y, band = 0.09 * H;
+      if (dy < band && (b1 === idx('thigh' + sd) || b1 === idx('hips'))) { const tt = Math.max(0, dy) / band, s3 = tt * tt * (3 - 2 * tt); b1 = idx('thigh' + sd); b2 = idx('hips'); w1 = 0.25 + 0.75 * s3; w2 = 1 - w1; } }
+    if (cloth && arm) { /* el brazo entero va con el brazo; solo junto al hombro se funde con el pecho para que la axila no se abra */
+      const shj = J['shoulder' + sd], ds = Math.hypot(p.x - shj.x, p.y - shj.y, p.z - shj.z), band = 0.075 * H;
+      if (ds < band && b1 === idx('upperArm' + sd)) { const tt = ds / band, s3 = tt * tt * (3 - 2 * tt); b2 = idx('chest'); w1 = 0.35 + 0.65 * s3; w2 = 1 - w1; } }
     si[i * 4] = b1; sw[i * 4] = w1; si[i * 4 + 1] = Math.max(0, b2); sw[i * 4 + 1] = w2;
   }
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
   // separa los triángulos que unen brazo y cuerpo (evita las "telas" estiradas al mover el brazo)
-  if (geo.index) {
+  if (geo.index && !cloth) {
     const ix = Array.from(geo.index.array), extra = []; // [origVert, srcVertForSkin]
     const remap = new Map();
     for (let t = 0; t < ix.length; t += 3) {
@@ -1694,11 +1700,11 @@ function buildRig(src, height) {
   }
   const mat = mesh0.material; mat.metalness = 0; mat.roughness = Math.max(0.7, mat.roughness ?? 0.8); mat.metalnessMap = null; mat.needsUpdate = true;
   const sm = new THREE.SkinnedMesh(geo, mat); sm.add(bones[0]); sm.bind(new THREE.Skeleton(bones));
-  sm.castShadow = true; sm.frustumCulled = false; sm.userData.hand = { L: J.tipL.clone().sub(J.wristL).toArray(), R: J.tipR.clone().sub(J.wristR).toArray() };
+  sm.userData.cloth = !!cloth; sm.castShadow = true; sm.frustumCulled = false; sm.userData.hand = { L: J.tipL.clone().sub(J.wristL).toArray(), R: J.tipR.clone().sub(J.wristR).toArray() };
   return sm;
 }
 function prepare(key, height) {
-  if (!rigCache[key]) rigCache[key] = buildRig(models[key], 1.76);
+  if (!rigCache[key]) rigCache[key] = buildRig(models[key], 1.76, /^p_(sup|inv|cha)$|^c_/.test(key));
   const sm = cloneSkinned(rigCache[key]);
   sm.material = sm.material.clone();
   const root = new THREE.Group(), pivot = new THREE.Group(); pivot.add(sm); root.add(pivot);
@@ -1776,9 +1782,10 @@ function pose(o, m, ph, k, atk = 0, push = 0, chase = 0, dead = 0) {
     b.footL.rotation.x = -b.shinL.rotation.x * 0.35 + Math.max(0, -s) * 0.25 * k; b.footR.rotation.x = -b.shinR.rotation.x * 0.35 + Math.max(0, s) * 0.25 * k;
     // brazos: cada brazo va con la pierna contraria (pierna izq. delante -> brazo der. delante), sin pasarse
     const fwdR = Math.max(0, s), fwdL = Math.max(0, -s);
-    b.upperArmR.rotation.x = (-s * 0.32 - 0.05) * k; b.upperArmL.rotation.x = (s * 0.32 - 0.05) * k;
+    const cf = o.userData.mesh && o.userData.mesh.userData.cloth ? 0.5 : 1; /* con chaqueta: el hombro mueve poco y el codo dobla más */
+    b.upperArmR.rotation.x = (-s * 0.32 * cf - 0.05) * k; b.upperArmL.rotation.x = (s * 0.32 * cf - 0.05) * k;
     b.upperArmR.rotation.z = 0.06 * k; b.upperArmL.rotation.z = -0.06 * k; // brazos un poco separados del cuerpo
-    b.foreArmR.rotation.x = -(0.2 + fwdR * 0.35) * k; b.foreArmL.rotation.x = -(0.2 + fwdL * 0.35) * k; // codo más doblado cuando el brazo va delante
+    b.foreArmR.rotation.x = -(0.2 + fwdR * (cf < 1 ? 0.6 : 0.35)) * k; b.foreArmL.rotation.x = -(0.2 + fwdL * (cf < 1 ? 0.6 : 0.35)) * k; // codo más doblado cuando el brazo va delante
     // cadera y hombros giran al revés, con balanceo y ligera inclinación
     b.hips.rotation.y = -s * 0.1 * k; b.hips.rotation.z = c * 0.04 * k;
     b.spine.rotation.y = s * 0.12 * k; b.chest.rotation.y = s * 0.06 * k; b.spine.rotation.z = -c * 0.03 * k;
@@ -2164,7 +2171,7 @@ function glbCloth(sm, key) { /* prenda 3D ajustada: cada vértice copia los peso
   return grp.userData.list || null; }
 function swapBody(key, force) { /* conjuntos completos: se cambia el modelo entero del prota y se le vuelven a poner accesorios, arma y linterna */
   const old = player.obj; if (!old || !models[key]) return false; if (old.userData.key === key && !force) return true;
-  const o = prepare(key, 1.76); o.position.copy(old.position); o.rotation.copy(old.rotation);
+  const o = prepare(key, 1.76); o.position.copy(old.position); o.rotation.copy(old.rotation); if (key !== 'p_base') { o.userData.mesh.material.side = THREE.DoubleSide; o.userData.mesh.material.needsUpdate = true; }
   const acc = Object.values(old.userData.wear || {}).filter(w => !w.ropa).map(w => w.k), wk = player.weapon;
   if (player.wmesh && player.wmesh.parent) player.wmesh.parent.remove(player.wmesh); if (player.lmesh && player.lmesh.parent) player.lmesh.parent.remove(player.lmesh); player.wmesh = player.lmesh = null;
   scene.remove(old); player.obj = o; scene.add(o); for (const k of acc) wearOn(o, k); if (wk) setWeapon(wk); if (flashOn) flashInHand(true); return true; }
@@ -2177,15 +2184,16 @@ function comboModel(top, bot) { /* parte de arriba de un conjunto + parte de aba
   const take = (S, keep, remap) => { const P = S.g.attributes.position, U = S.g.attributes.uv;
     for (let f = 0; f < P.count; f += 3) { let ym = 0, um = 0; for (let q = 0; q < 3; q++) { ym += P.getY(f + q) / 3; um += U.getX(f + q) / 3; }
       if (!keep(ym, um)) continue; for (let q = 0; q < 3; q++) { pos.push(P.getX(f + q), P.getY(f + q), P.getZ(f + q)); uv.push(remap(U.getX(f + q)), U.getY(f + q)); } } };
-  take(A, (y, u) => u < 0.5 || y > hem - 0.01, u => u * 4096 / 6144);
-  take(B, (y, u) => u >= 0.5 && y < hem + 0.06, u => (u * 4096 + 2048) / 6144);
+  const hemB = HEM[bot] * 1.76; take(A, (y, u) => u < 0.5 || y > hem - 0.01, u => u * 4096 / 6144);
+  if (hemB < hem) { const t0 = hem + 0.17, k = (t0 - (hemB - 0.012)) / (t0 - (hem - 0.012)); for (let i = 1; i < pos.length; i += 3) if (uv[(i - 1) / 3 * 2] >= 2048 / 6144 && pos[i] < t0) pos[i] = t0 - (t0 - pos[i]) * k; } /* el bajo de la prenda de arriba baja hasta tapar la cintura del pantalón */
+  take(B, (y, u) => u >= 0.5 && y < Math.min(hemB, hem + 0.035) - 0.004, u => (u * 4096 + 2048) / 6144);
   const c = document.createElement('canvas'); c.width = 6144; c.height = 2048; const x = c.getContext('2d'); x.drawImage(A.img, 0, 0, 4096, 2048); x.drawImage(B.img, 2048, 0, 2048, 2048, 4096, 0, 2048, 2048);
   const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
   const grp = new THREE.Group(); grp.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, metalness: 0 }))); models[key] = grp; return key; }
 function outfitTint(o, top, bot, tints) { /* cambia el color de la prenda de arriba, el pantalón y las botas sin tocar piel, pelo ni camiseta */
   const sm = o.userData.mesh, mat = sm.material, g = sm.geometry, P = g.attributes.position, U = g.attributes.uv; if (!U) return;
-  const hem = HEM[top] * 1.76, bt = BOOT[bot] * 1.76, part = new Float32Array(P.count);
+  const hem = Math.min(HEM[top], HEM[bot]) * 1.76, bt = BOOT[bot] * 1.76, part = new Float32Array(P.count);
   for (let i = 0; i < P.count; i++) { const y = P.getY(i), u = U.getX(i), head = top === bot ? u < 0.5 : u < 2048 / 6144; part[i] = head ? 0 : y > hem ? 1 : y > bt ? 2 : 3; }
   g.setAttribute('ropaPart', new THREE.BufferAttribute(part, 1));
   const img = mat.map.image, c = document.createElement('canvas'), W = 512, Hh = 256; c.width = W; c.height = Hh; const x = c.getContext('2d'); x.drawImage(img, 0, 0, W, Hh); const D = x.getImageData(0, 0, W, Hh).data;
@@ -2199,7 +2207,7 @@ function outfitTint(o, top, bot, tints) { /* cambia el color de la prenda de arr
     sh.fragmentShader = 'varying float vPart;\nuniform vec3 uDom[3];\nuniform vec3 uTint[3];\nuniform vec3 uOn;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
   { int p = int(vPart + 0.5) - 1; if (p >= 0) { vec3 d = uDom[p]; float on = p == 0 ? uOn.x : p == 1 ? uOn.y : uOn.z; vec3 c = diffuseColor.rgb;
     float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sat = mx > 0.0 ? (mx - mn) / mx : 0.0; vec3 cn = c / max(mx, 1e-4), dn = d / max(max(d.r, max(d.g, d.b)), 1e-4);
-    float dmx = max(d.r, max(d.g, d.b)), dsat = dmx > 0.0 ? (dmx - min(d.r, min(d.g, d.b))) / dmx : 0.0; bool hit = dsat < 0.15 ? (sat < 0.25 && mx < dmx * 3.0 + 0.08) : (sat > 0.12 && distance(cn, dn) < 0.42);
+    float dmx = max(d.r, max(d.g, d.b)), dsat = dmx > 0.0 ? (dmx - min(d.r, min(d.g, d.b))) / dmx : 0.0; bool hit = dsat < 0.15 ? (sat < 0.25 && mx < dmx * 3.0 + 0.08) : (sat > 0.06 && distance(cn, dn) < 0.45);
     if (on > 0.5 && hit) { float l = dot(c, vec3(0.3, 0.59, 0.11)) / max(dot(d, vec3(0.3, 0.59, 0.11)), 0.01); diffuseColor.rgb = clamp(uTint[p] * l, 0.0, 1.0); } } }`); };
   mat.customProgramCacheKey = () => 'tinte' + tg.map(c2 => c2 ? c2.getHexString() : '-').join(''); mat.needsUpdate = true; }
 function outfitApply() { /* aplica lo que llevas: arriba y abajo (o conjunto) */
