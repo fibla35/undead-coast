@@ -2000,6 +2000,7 @@ const AMMO_N = { cartuchos: 4, balas: 6, virotes: 3 };
 const GLOOT = [[/Caseta de caza|guarda forestal/, ['ballesta', 'virotes', 'virotes', 'cartuchos', 'carcaj'], 0.35], [/coche/, ['balas', 'balas', 'pistola', 'bengala', 'porra', 'silenciador'], 0.1],
   [/Lonja|Redes|Cajas de pescado/, ['bengala', 'bengala', 'bengala'], 0.2], [/Ferreter|Taller/, ['tirachinas', 'bengala', 'virotes', 'gasolina'], 0.14], [/Tienda de la gasolinera|Generador|Bidón/, ['gasolina', 'gasolina'], 0.5], [/Casa|Chalet|Mesita|Cómoda|Armario/, ['balas', 'revolver', 'tirachinas', 'balas'], 0.04], [/./, ['bengala'], 0.02]];
 if (IS_PC) { GLOOT.unshift([/^Bar\b|Barra del bar/, ['escopeta', 'cartuchos', 'cartuchos'], 0.12]); GLOOT[GLOOT.length - 2][2] = 0.015; } // PC: armas de fuego raras en casas; alguna escopeta tras la barra de un bar
+if (IS_PC) GLOOT.unshift([/Armario|Dormitorio|Mercer|Cómoda|Perchero|ropa|Taquilla/, ['camiseta_blanca', 'camiseta_negra', 'manga_larga', 'sudadera', 'pantalon_cargo', 'chandal', 'botas', 'gorro_lana', 'zapatillas', 'vaquero'], 0.2], [/Taquilla|guarda forestal|Caseta de caza|Armario/, ['chaqueta_campo'], 0.04]); /* PC: ropa en armarios y tiendas */
 // ---------- accesorios de cabeza y cara (se ven puestos en el personaje y en algunos zombis) ----------
 // [hueco, ancho en m, alto sobre el hueso de la cabeza, adelante, protección contra golpes]
 const ACC = {
@@ -2040,10 +2041,125 @@ function fitAcc(o, k, m) { const f = fitOf(o); if (!f) return; const slot = ACC[
   else if (slot === 'carcaj') m.position.z = ACC[k][3] + (f.cback - R.cback); }
 function wearOn(o, k) { // pone el accesorio en el hueso de la cabeza del personaje o zombi
   const slot = ACC[k][0], hb = o.userData.bones[slot === 'espalda' || slot === 'carcaj' ? 'chest' : 'head']; o.userData.wear = o.userData.wear || {};
-  if (o.userData.wear[slot]) { hb.remove(o.userData.wear[slot].m); delete o.userData.wear[slot]; }
+  if (o.userData.wear[slot]) { if (o.userData.wear[slot].ropa) ropaOff(o, slot); else { hb.remove(o.userData.wear[slot].m); delete o.userData.wear[slot]; } }
   const m = accMesh(k); if (!m) return; fitAcc(o, k, m); hb.add(m); o.userData.wear[slot] = { k, m };
 }
-function takeOff(o, slot) { const w = o.userData.wear && o.userData.wear[slot]; if (w) { w.m.parent && w.m.parent.remove(w.m); delete o.userData.wear[slot]; } }
+function takeOff(o, slot) { const w = o.userData.wear && o.userData.wear[slot]; if (w && w.ropa) return ropaOff(o, slot); if (w) { w.m.parent && w.m.parent.remove(w.m); delete o.userData.wear[slot]; } }
+/* ---------- ROPA por capas (PC): debajo por código (se hace del propio cuerpo), encima modelos 3D ajustados ---------- */
+const ROPA = { /* nombre, hueco, cómo se hace, abrigo/protección */
+  camiseta_gris: ['Camiseta gris', 'torso', { c: 'camiseta', hex: '#8a8f86', off: 0.008 }, 0.01], camiseta_blanca: ['Camiseta blanca', 'torso', { c: 'camiseta', hex: '#d6d2c6' }, 0.01],
+  camiseta_negra: ['Camiseta negra', 'torso', { c: 'camiseta', hex: '#2e2d2b' }, 0.01], manga_larga: ['Camiseta de manga larga', 'torso', { c: 'manga_larga', hex: '#7a4f3c' }, 0.03],
+  sudadera: ['Sudadera', 'torso', { c: 'manga_larga', hex: '#4f5a46', off: 0.009 }, 0.05],
+  vaquero: ['Pantalón vaquero', 'piernas', { c: 'pantalon', hex: '#3b4a63', tex: 'vaquero', off: 0.007 }, 0.05], pantalon_cargo: ['Pantalón cargo', 'piernas', { c: 'pantalon', hex: '#7a6e52', off: 0.008 }, 0.06],
+  chandal: ['Pantalón de chándal', 'piernas', { c: 'pantalon', hex: '#2d3140' }, 0.02],
+  zapatillas: ['Zapatillas', 'pies', { c: 'pies', hex: '#d8d6cf', off: 0.009 }, 0], botas: ['Botas de trabajo', 'pies', { c: 'botas', hex: '#4a3424', off: 0.011 }, 0.04],
+  chaqueta_campo: ['Chaqueta de campo', 'encima', { g: 'r_chaqueta', hide: 'chaqueta' }, 0.12], gorro_lana: ['Gorro de lana', 'cabeza', { g: 'r_gorro_lana', hide: 'gorro_lana' }, 0.02] };
+for (const k in ROPA) ITEMS[k] = [ROPA[k][0], 'ropa', 0];
+let ROPA_HIDE = null; if (IS_PC) fetch('a/ropa_hide.json').then(r => r.json()).then(j => ROPA_HIDE = j).catch(() => {});
+const CUTD = { /* distancia al corte de la prenda (en alturas): > 0 dentro; el borde se corta al dibujar, recto como la ropa de verdad */
+  camiseta: (y, arm, fz) => arm ? Math.min(y - 0.665, 0.838 - y) : Math.min(y - 0.47, 0.838 - Math.max(0, fz) * 0.55 - y),
+  manga_larga: (y, arm, fz) => arm ? Math.min(y - 0.5, 0.84 - y) : Math.min(y - 0.47, 0.84 - Math.max(0, fz) * 0.35 - y),
+  pantalon: (y, arm) => arm ? -1 : Math.min(y - 0.065, 0.53 - y), pies: (y, arm) => arm ? -1 : 0.07 - y, botas: (y, arm) => arm ? -1 : 0.115 - y };
+const BANDW = { camiseta: 0.0075, manga_larga: 0.007, pantalon: 0.011, pies: 0, botas: 0 };
+function fabricTex(hex, kind) { /* tela por código: color, ruido y trama */
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.fillStyle = hex; x.fillRect(0, 0, 256, 256);
+  const im = x.getImageData(0, 0, 256, 256), d = im.data;
+  for (let i = 0; i < 256 * 256; i++) { const px = i & 255, py = i >> 8; let n = (Math.random() - 0.5) * 16 + ((px + py) % 4 < 2 ? 4 : -4); if (kind === 'vaquero') n += ((px - py) & 3) ? -6 : 8;
+    for (let q = 0; q < 3; q++) d[i * 4 + q] = Math.max(0, Math.min(255, d[i * 4 + q] + n)); }
+  x.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 6); return t; }
+function skinOf(o) { const sm = o.userData.mesh; if (!o.userData.baseIdx) { sm.geometry = sm.geometry.clone(); o.userData.baseIdx = sm.geometry.index.array.slice(); o.userData.hideBy = {}; } return sm; }
+function bodyRefresh(o) { /* la piel tapada por la ropa no se dibuja: así nunca asoma al moverse */
+  const sm = o.userData.mesh, B = o.userData.baseIdx, nf = B.length / 3, hid = new Uint8Array(nf);
+  for (const h of Object.values(o.userData.hideBy)) for (const f of h) hid[f] = 1;
+  const LAY = { torso: 1, piernas: 1, pies: 2, encima: 3, cabeza: 3 }; /* la prenda de encima tapa a la de debajo */
+  for (const [sl, w] of Object.entries(o.userData.wear || {})) { if (!w.ropa || !w.faces) continue; const top = new Uint8Array(nf);
+    for (const [s2, h] of Object.entries(o.userData.hideBy)) if ((LAY[s2] || 0) > (LAY[sl] || 0)) for (const f of (o.userData.hideCloth && o.userData.hideCloth[s2]) || h) top[f] = 1;
+    const ix = []; for (const f of w.faces) if (!top[f]) ix.push(B[f * 3], B[f * 3 + 1], B[f * 3 + 2]); w.ms[0].geometry.setIndex(ix); }
+  const out = new Uint32Array(B.length - 3 * hid.reduce((a, v) => a + v, 0)); let j = 0;
+  for (let f = 0; f < nf; f++) if (!hid[f]) { out[j++] = B[f * 3]; out[j++] = B[f * 3 + 1]; out[j++] = B[f * 3 + 2]; }
+  sm.geometry.setIndex(new THREE.BufferAttribute(out, 1)); }
+function tightCloth(sm, base, R) { /* ropa hecha del propio cuerpo: mismos pesos (se mueve como la piel), holgada, alisada y con ribetes cosidos */
+  const g = sm.geometry, P = g.attributes.position, N = g.attributes.normal; g.computeBoundingBox(); const bb = g.boundingBox, h = bb.max.y - bb.min.y, cx = (bb.min.x + bb.max.x) / 2, hb = h / 1.76;
+  const kind = R.c, off = R.off || 0.006, n = P.count, cd = new Float32Array(n), inside = new Uint8Array(n);
+  let tz = 0, tn = 0; for (let i = 0; i < n; i++) { const y = (P.getY(i) - bb.min.y) / h; if (y > 0.6 && y < 0.75 && Math.abs(P.getX(i) - cx) / h < 0.06) { tz += P.getZ(i); tn++; } } const cz = tn ? tz / tn : 0;
+  const isArm = i => { const y = (P.getY(i) - bb.min.y) / h, ax = Math.abs(P.getX(i) - cx) / h; return y > 0.45 && ax > 0.105 + (0.83 - y) * 0.06; };
+  for (let i = 0; i < n; i++) { const y = (P.getY(i) - bb.min.y) / h; cd[i] = CUTD[kind](y, isArm(i), (P.getZ(i) - cz) / h); inside[i] = cd[i] > -0.035 ? 1 : 0; }
+  const cut = [], hide = [], own = []; for (let f = 0; f < base.length; f += 3) { const a = base[f], b = base[f + 1], c = base[f + 2];
+    if (inside[a] && inside[b] && inside[c] && (cd[a] > 0 || cd[b] > 0 || cd[c] > 0)) { cut.push(a, b, c); own.push(f / 3); if (cd[a] > 0.004 && cd[b] > 0.004 && cd[c] > 0.004) hide.push(f / 3); } }
+  const geo = g.clone(); const Q = geo.attributes.position, sc = off * hb, X = new Float32Array(n * 3), nb = Array.from({ length: n }, () => null);
+  const add = (a, b) => { (nb[a] = nb[a] || new Set()).add(b); };
+  for (let f = 0; f < cut.length; f += 3) { const a = cut[f], b = cut[f + 1], c = cut[f + 2]; add(a, b); add(a, c); add(b, a); add(b, c); add(c, a); add(c, b); }
+  const key = i => Math.round(Q.getX(i) * 2e4) + ',' + Math.round(Q.getY(i) * 2e4) + ',' + Math.round(Q.getZ(i) * 2e4), grp = new Map();
+  for (let i = 0; i < n; i++) if (nb[i]) { const k = key(i); let a = grp.get(k); if (!a) grp.set(k, a = []); a.push(i); }
+  for (const a of grp.values()) if (a.length > 1) { const u = new Set(); for (const i of a) for (const j of nb[i]) u.add(j); for (const i of a) nb[i] = u; }
+  for (let i = 0; i < n; i++) { let e = 0; if (nb[i]) { const y = (Q.getY(i) - bb.min.y) / h, arm = isArm(i);
+      e = off * (arm ? 2.2 : 3.2); if (!arm && (kind === 'camiseta' || kind === 'manga_larga')) e += Math.max(0, 0.6 - y) * off * 10; if (arm) e += Math.max(0, 0.72 - y) * off * 8;
+      if (kind === 'pantalon') e = off * 2.6 + Math.max(0, 0.32 - y) * off * 7; if (kind === 'pies' || kind === 'botas') e = off * 1.6; if (cd[i] < BANDW[kind] && cd[i] > -0.01) e += 0.002; e *= hb; }
+    X[i * 3] = Q.getX(i) + N.getX(i) * e; X[i * 3 + 1] = Q.getY(i) + N.getY(i) * e; X[i * 3 + 2] = Q.getZ(i) + N.getZ(i) * e; }
+  if (kind === 'camiseta' || kind === 'manga_larga') { /* la camiseta cae recta desde el pecho: no se ciñe a la cintura */
+    const NS = 24, ref = new Float32Array(NS), sec = (x, z) => Math.floor((Math.atan2(z - cz, x - cx) + Math.PI) / (2 * Math.PI) * NS) % NS;
+    for (let i = 0; i < n; i++) { if (!nb[i] || isArm(i)) continue; const y = (Q.getY(i) - bb.min.y) / h, ax = Math.abs(Q.getX(i) - cx) / h; if (y < 0.69 || y > 0.74 || ax > 0.1) continue;
+      const x = X[i * 3], z = X[i * 3 + 2], r = Math.hypot(x - cx, z - cz), k = sec(x, z); if (r > ref[k]) ref[k] = r; }
+    for (let i = 0; i < n; i++) { if (!nb[i] || isArm(i)) continue; const y = (Q.getY(i) - bb.min.y) / h; if (y > 0.7) continue;
+      const x = X[i * 3], z = X[i * 3 + 2], r = Math.hypot(x - cx, z - cz), k = sec(x, z), t = ref[k] * (0.9 - Math.max(0, 0.62 - y) * 0.15);
+      if (r < t && r > 1e-4) { const w = Math.min(1, (0.7 - y) / 0.06); X[i * 3] = cx + (x - cx) / r * (r + (t - r) * w); X[i * 3 + 2] = cz + (z - cz) / r * (r + (t - r) * w); } } }
+  const T = new Float32Array(n * 3), its = kind === 'pies' || kind === 'botas' ? 8 : 20;
+  for (let it = 0; it < its; it++) { T.set(X);
+    for (let i = 0; i < n; i++) { if (!nb[i] || nb[i].size < 3) continue; let sx = 0, sy = 0, sz = 0, c = 0; for (const j of nb[i]) { sx += T[j * 3]; sy += T[j * 3 + 1]; sz += T[j * 3 + 2]; c++; }
+      X[i * 3] = T[i * 3] * 0.4 + sx / c * 0.6; X[i * 3 + 1] = T[i * 3 + 1] * 0.4 + sy / c * 0.6; X[i * 3 + 2] = T[i * 3 + 2] * 0.4 + sz / c * 0.6; }
+    for (let i = 0; i < n; i++) { if (!nb[i]) continue; const dx = X[i * 3] - Q.getX(i), dy = X[i * 3 + 1] - Q.getY(i), dz = X[i * 3 + 2] - Q.getZ(i), d = dx * N.getX(i) + dy * N.getY(i) + dz * N.getZ(i), m = sc * 1.2;
+      if (d < m) { X[i * 3] += N.getX(i) * (m - d); X[i * 3 + 1] += N.getY(i) * (m - d); X[i * 3 + 2] += N.getZ(i) * (m - d); } } }
+  const col = new Float32Array(n * 3).fill(1);
+  for (let i = 0; i < n; i++) { if (!nb[i]) continue; Q.setXYZ(i, X[i * 3], X[i * 3 + 1], X[i * 3 + 2]); const y = (P.getY(i) - bb.min.y) / h; let c = 1;
+    if (kind === 'pies' || kind === 'botas') { if (y < 0.018) c = kind === 'botas' ? 0.35 : 1.15; else if (y < 0.024) c = 0.6; } col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = c; }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setAttribute('cutd', new THREE.Float32BufferAttribute(cd, 1));
+  geo.setIndex(cut); geo.computeVertexNormals();
+  const band = BANDW[kind], mat = new THREE.MeshStandardMaterial({ map: fabricTex(R.hex, R.tex), roughness: 0.95, metalness: 0, side: THREE.DoubleSide, vertexColors: true });
+  mat.onBeforeCompile = sh => { sh.uniforms.uBand = { value: band };
+    sh.vertexShader = 'attribute float cutd;\nvarying float vCut;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCut = cutd;');
+    sh.fragmentShader = 'varying float vCut;\nuniform float uBand;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  if (vCut < 0.0) discard;\n  if (uBand > 0.0) { if (vCut < uBand) diffuseColor.rgb *= 0.84 + 0.1 * vCut / uBand; if (abs(vCut - uBand * 0.55) < 0.0006) diffuseColor.rgb *= 0.6; if (abs(vCut - uBand - 0.0016) < 0.0007) diffuseColor.rgb *= 0.62; }'); };
+  mat.customProgramCacheKey = () => 'ropa' + band;
+  const gm = new THREE.SkinnedMesh(geo, mat); gm.castShadow = true; gm.frustumCulled = false;
+  sm.parent.add(gm); gm.position.copy(sm.position); gm.quaternion.copy(sm.quaternion); gm.scale.copy(sm.scale); gm.bind(sm.skeleton, sm.bindMatrix); return { m: gm, hide, own }; }
+function glbCloth(sm, key) { /* prenda 3D ajustada: cada vértice copia los pesos del punto de piel más cercano */
+  const srcBody = models.p_base, G = models[key]; if (!srcBody || !G) return null;
+  srcBody.updateMatrixWorld(true); let m0 = null; srcBody.traverse(o => { if (o.isMesh && !m0) m0 = o; });
+  const g0 = m0.geometry.clone(); g0.applyMatrix4(m0.matrixWorld); g0.computeBoundingBox(); const bb = g0.boundingBox, s = 1.76 / (bb.max.y - bb.min.y);
+  const off = new THREE.Vector3(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
+  const BP = sm.geometry.attributes.position, SI = sm.geometry.attributes.skinIndex, SW = sm.geometry.attributes.skinWeight, NB = BP.count;
+  const cell = 0.03, grid = new Map(); for (let i = 0; i < NB; i++) { const k = Math.floor(BP.getX(i) / cell) + ',' + Math.floor(BP.getY(i) / cell) + ',' + Math.floor(BP.getZ(i) / cell); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(i); }
+  const near = (x, y, z) => { let best = -1, bd = 1e9; const cx = Math.floor(x / cell), cy = Math.floor(y / cell), cz = Math.floor(z / cell);
+    for (let r = 1; r <= 4 && best < 0; r++) for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (let c = -r; c <= r; c++) { const L = grid.get((cx + a) + ',' + (cy + b) + ',' + (cz + c)); if (!L) continue;
+      for (const i of L) { const d = (BP.getX(i) - x) ** 2 + (BP.getY(i) - y) ** 2 + (BP.getZ(i) - z) ** 2; if (d < bd) { bd = d; best = i; } } } return best < 0 ? 0 : best; };
+  const grp = new THREE.Group(); G.updateMatrixWorld(true);
+  G.traverse(o => { if (!o.isMesh) return; const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); geo.translate(off.x, off.y, off.z); geo.scale(s, s, s);
+    const P = geo.attributes.position, n = P.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) { const j = near(P.getX(i), P.getY(i), P.getZ(i)); for (let q = 0; q < 4; q++) { si[i * 4 + q] = SI.getComponent(j, q); sw[i * 4 + q] = SW.getComponent(j, q); } }
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+    const mat = o.material.clone(); mat.metalness = 0; mat.side = THREE.DoubleSide; const gm = new THREE.SkinnedMesh(geo, mat); gm.castShadow = true; gm.frustumCulled = false;
+    sm.parent.add(gm); gm.position.copy(sm.position); gm.quaternion.copy(sm.quaternion); gm.scale.copy(sm.scale); gm.bind(sm.skeleton, sm.bindMatrix); grp.userData.first = grp.userData.first || gm; (grp.userData.list = grp.userData.list || []).push(gm); });
+  return grp.userData.list || null; }
+function ropaOn(o, k) { /* ponerse una prenda (quita la que hubiera en el mismo hueco) */
+  if (!o.userData.key || o.userData.key !== 'p_base') return false; const [, slot, R] = ROPA[k]; o.userData.wear = o.userData.wear || {};
+  if (o.userData.wear[slot]) takeOff(o, slot); const sm = skinOf(o); let ms, hide = [];
+  if (R.c) { const r = tightCloth(sm, o.userData.baseIdx, R); ms = [r.m]; hide = r.hide; var own = r.own; }
+  else { ms = glbCloth(sm, R.g); if (!ms) return false; const rl = H => { const a = []; if (H) for (let i = 0; i < H.length; i += 2) for (let f = H[i]; f < H[i] + H[i + 1]; f++) a.push(f); return a; };
+    hide = rl(ROPA_HIDE && ROPA_HIDE[R.hide]); const hc = ROPA_HIDE && ROPA_HIDE[R.hide + '_ropa']; o.userData.hideCloth = o.userData.hideCloth || {}; if (hc) o.userData.hideCloth[slot] = rl(hc); else delete o.userData.hideCloth[slot]; }
+  o.userData.wear[slot] = { k, ms, ropa: true, faces: R.c ? own : null }; o.userData.hideBy[slot] = hide; bodyRefresh(o); return true; }
+function ropaOff(o, slot) { const w = o.userData.wear && o.userData.wear[slot]; if (!w) return; for (const m of w.ms) { m.parent && m.parent.remove(m); m.geometry.dispose(); }
+  delete o.userData.wear[slot]; if (o.userData.hideBy) { delete o.userData.hideBy[slot]; bodyRefresh(o); } }
+const ropaWorn = () => Object.values(player.obj?.userData.wear || {}).filter(w => w.ropa).map(w => w.k);
+function ropaIcon(k) { /* icono dibujado por código para cada prenda */
+  const [, slot, R] = ROPA[k], c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = R.hex || (k === 'chaqueta_campo' ? '#4a5a34' : '#2f7a4a'); x.strokeStyle = '#0008'; x.lineWidth = 4; x.lineJoin = 'round'; x.beginPath();
+  if (slot === 'torso' || slot === 'encima') { const L = R.c === 'camiseta' ? 30 : 50; x.moveTo(44, 22); x.lineTo(20, 34); x.lineTo(20 - (L > 30 ? 8 : 0), 34 + L); x.lineTo(34, 36 + L); x.lineTo(36, 56); x.lineTo(36, 108); x.lineTo(92, 108); x.lineTo(92, 56); x.lineTo(94, 36 + L); x.lineTo(108 + (L > 30 ? 8 : 0), 34 + L); x.lineTo(108, 34); x.lineTo(84, 22); x.quadraticCurveTo(64, 36, 44, 22); }
+  else if (slot === 'piernas') { x.moveTo(40, 16); x.lineTo(88, 16); x.lineTo(94, 112); x.lineTo(70, 112); x.lineTo(64, 50); x.lineTo(58, 112); x.lineTo(34, 112); x.closePath(); }
+  else if (slot === 'pies') { x.moveTo(30, 44); x.lineTo(56, 44); x.lineTo(60, 74); x.quadraticCurveTo(104, 78, 106, 96); x.lineTo(22, 98); x.closePath(); }
+  else { x.moveTo(28, 92); x.quadraticCurveTo(26, 24, 64, 22); x.quadraticCurveTo(102, 24, 100, 92); x.closePath(); }
+  x.fill(); x.stroke(); if (slot === 'encima') { x.beginPath(); x.moveTo(64, 30); x.lineTo(64, 108); x.stroke(); } return c.toDataURL(); }
+function ropaInit(resume) { /* partida nueva: el prota sale vestido; al continuar, se pone lo que llevaba */
+  const o = player.obj; if (!o || o.userData.key !== 'p_base') return; for (const s of Object.keys(o.userData.wear || {})) if (o.userData.wear[s].ropa) ropaOff(o, s);
+  if (!FLAGS.ropa) { FLAGS.ropa = ['camiseta_gris', 'vaquero', 'zapatillas']; for (const k of FLAGS.ropa) inv[k] = inv[k] || 1; }
+  for (const k of FLAGS.ropa) if (inv[k] && ROPA[k]) ropaOn(o, k); drawInv(); }
 // la mochila da más huecos en el inventario
 const BAGCAP = { mochila_escolar: 12, mochila_montana: 18, mochila_militar: 24 };
 const invCap = () => { const w = player.obj && player.obj.userData.wear && player.obj.userData.wear.espalda; return (w ? BAGCAP[w.k] : 8) + (PK.has('bolsillos') ? 4 : 0) + (FLAGS.furgon ? 4 : 0); }; // sin mochila: solo los bolsillos
@@ -2062,7 +2178,7 @@ function addItem(k, n = 1) { let got = 0; const had = (inv[k] || 0) > 0; // mete
   for (; got < n; got++) { inv[k] = (inv[k] || 0) + 1; if (invUsed() > invCap()) { inv[k]--; if (!inv[k]) delete inv[k]; break; } }
   if (got && !had && FLAGS.proj && typeof partNote === 'function') partNote(k);
   return got; }
-const wornDef = () => Object.values(player.obj.userData.wear || {}).reduce((a, w) => a + ACC[w.k][4], 0);
+const wornDef = () => Object.values(player.obj.userData.wear || {}).reduce((a, w) => a + (w.ropa ? ROPA[w.k][3] : ACC[w.k][4]), 0);
 function distToBox(sx, p) { // distancia del jugador al rectángulo del mueble o coche (girado si hace falta)
   let dx = p.x - sx.x, dz = p.z - sx.z;
   if (sx.ry) { const c = Math.cos(-sx.ry), sn = Math.sin(-sx.ry); [dx, dz] = [dx * c - dz * sn, dx * sn + dz * c]; }
@@ -2203,8 +2319,11 @@ function useItem(k) {
   if (type === 'throw') { inv[k]--; if (!inv[k]) delete inv[k]; drawInv(); return throwFlare(); }
   if (type === 'mat' || type === 'tool') return info(type === 'mat' ? 'Tablas: para tapiar puertas (necesitas un martillo)' : 'Martillo: sirve para tapiar puertas');
   if (type === 'weapon') { setWeapon(player.weapon === k ? null : k); info(player.weapon ? 'Equipado: ' + name : 'Guardas el arma'); drawInv(); return; }
+  if (type === 'ropa') { const slot = ROPA[k][1], cur = player.obj.userData.wear && player.obj.userData.wear[slot];
+    if (cur && cur.k === k) { takeOff(player.obj, slot); info('Te quitas: ' + name); } else if (ropaOn(player.obj, k)) info('Te pones: ' + name + (ROPA[k][3] ? ' · protege ' + Math.round(ROPA[k][3] * 100) + '%' : '')); else info(name + ': aún se está cargando');
+    FLAGS.ropa = ropaWorn(); drawInv(); return; }
   if (type === 'wear') { const slot = ACC[k][0], cur = player.obj.userData.wear && player.obj.userData.wear[slot];
-    if (cur && cur.k === k) { takeOff(player.obj, slot); info('Te quitas: ' + name); } else { wearOn(player.obj, k); info('Te pones: ' + name + (ACC[k][4] ? ' · protege ' + Math.round(ACC[k][4] * 100) + '%' : '') + (BAGCAP[k] ? ' · ' + BAGCAP[k] + ' huecos' : '')); }
+    if (cur && cur.k === k) { takeOff(player.obj, slot); info('Te quitas: ' + name); } else { wearOn(player.obj, k); FLAGS.ropa = ropaWorn(); info('Te pones: ' + name + (ACC[k][4] ? ' · protege ' + Math.round(ACC[k][4] * 100) + '%' : '') + (BAGCAP[k] ? ' · ' + BAGCAP[k] + ' huecos' : '')); }
     drawInv(); return; }
   if (type === 'food') { if (player.food > 97) return info('No tienes hambre'); player.food = Math.min(100, player.food + v); if (CANS.includes(k) || k === 'conserva') addItem('lata_vacia'); }
   if (type === 'drink') { if (player.water > 97) return info('No tienes sed'); player.water = Math.min(100, player.water + v); if (k === 'agua_sucia' && Math.random() < 0.35) { player.hp -= 12; setTimeout(() => info('El agua sin tratar te ha sentado mal (-12 salud). Hiérvela o fíltrala.'), 600); } }
@@ -2832,6 +2951,7 @@ function start(resume) {
   MIS.day = 0; MIS.list = []; MIS.done = 0; NOTES_GOT.clear(); COLL_GOT.clear(); SECRETS_DONE.clear(); PK.clear(); LV.lvl = 1; LV.xp = 0; for (const k in FLAGS) delete FLAGS[k]; for (let i = zombies.length - 1; i >= 0; i--) if (zombies[i].zone) { scene.remove(zombies[i].obj); zombies.splice(i, 1); } OTHER.forEach(o => o.done = false);
   DOG.on = false; if (DOG.obj) { scene.remove(DOG.obj); DOG.obj = null; } if (!tiedDog) { tiedDog = dogMesh(); tiedDog.position.set(-74, 0, -60.8); scene.add(tiedDog); } WX.day = 0; for (const sx of searchables) if (sx.secret) sx.done = false; Object.assign(HORDE, { next: 7, active: false, warned: 0 }); DROP.next = 3;
   if (sv) applySave(sv);
+  if (IS_PC) ropaInit(resume === true);
   hoseTo(FLAGS.lluviaTo || null, true); WX.day = -1; // la manguera conectada y el tiempo del día
   placeLegacy(); assignKeyZombie(); if (MIS.day !== world.day) newDay(true); drawMissions();
   if (resume !== true) setTimeout(intro, 300);
@@ -5434,9 +5554,9 @@ async function loadAtlas(name) {
       return new Promise(ok => c.toBlob(b => { ICONS[k] = URL.createObjectURL(b); ok(); }, 'image/webp', 0.9)); }));
   } catch (e) { console.warn('atlas', name, e); } }
 m5Build(); m4Build(); m4BaseBuild(); m6Build();
-Promise.all([...LOAD_KEYS.map(loadModel), loadAtlas('atlas_it'), loadAtlas('atlas_ic'), loadAtlas('atlas_pt')]).then(() => {
+Promise.all([...LOAD_KEYS.map(loadModel), ...(IS_PC ? ['p_base', 'r_chaqueta', 'r_gorro_lana'].map(k => loadModel(k).catch(e => console.warn('ropa', k, e))) : []), loadAtlas('atlas_it'), loadAtlas('atlas_ic'), loadAtlas('atlas_pt')]).then(() => {
   window.__alleys = clearAlleys(0); placeTrees3D(); placeProps(); placed = true;
-  player.obj = prepare('s1', 1.76); scene.add(player.obj);
+  player.obj = prepare(IS_PC && models.p_base ? 'p_base' : 's1', 1.76); scene.add(player.obj); if (IS_PC) for (const k in ROPA) ICONS['it_' + k] = ropaIcon(k);
   for (let i = 0; i < 30; i++) spawnZombie();
   buildNavGrid(); initSecrets(); initWater(); placeNotes(); tiedDog = dogMesh(); tiedDog.position.set(-74, 0, -60.8); tiedDog.rotation.y = 0.4; scene.add(tiedDog); initShip(); initProps2(); rideSetup(); liftFloorDecals(); if (PCX) pcxLate(); else { searchables.push(...FILL_S); FILL_S.length = 0; }
   { const rt = recordsText(); if (rt) $('msg').textContent += ' · ' + rt; }
