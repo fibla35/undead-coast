@@ -2000,7 +2000,7 @@ const AMMO_N = { cartuchos: 4, balas: 6, virotes: 3 };
 const GLOOT = [[/Caseta de caza|guarda forestal/, ['ballesta', 'virotes', 'virotes', 'cartuchos', 'carcaj'], 0.35], [/coche/, ['balas', 'balas', 'pistola', 'bengala', 'porra', 'silenciador'], 0.1],
   [/Lonja|Redes|Cajas de pescado/, ['bengala', 'bengala', 'bengala'], 0.2], [/Ferreter|Taller/, ['tirachinas', 'bengala', 'virotes', 'gasolina'], 0.14], [/Tienda de la gasolinera|Generador|Bidón/, ['gasolina', 'gasolina'], 0.5], [/Casa|Chalet|Mesita|Cómoda|Armario/, ['balas', 'revolver', 'tirachinas', 'balas'], 0.04], [/./, ['bengala'], 0.02]];
 if (IS_PC) { GLOOT.unshift([/^Bar\b|Barra del bar/, ['escopeta', 'cartuchos', 'cartuchos'], 0.12]); GLOOT[GLOOT.length - 2][2] = 0.015; } // PC: armas de fuego raras en casas; alguna escopeta tras la barra de un bar
-if (IS_PC) GLOOT.unshift([/Armario|Dormitorio|Mercer|Cómoda|Perchero|ropa|Taquilla/, ['botas', 'gorro_lana', 'zapatillas'], 0.12], [/Taquilla|guarda forestal|Caseta de caza|Armario/, ['chaqueta_campo'], 0.04]); /* PC: ropa en armarios y tiendas */
+if (IS_PC) GLOOT.unshift([/Armario|Dormitorio|Mercer|Cómoda|Perchero|ropa|Taquilla/, ['botas', 'gorro_lana', 'zapatillas', 'camisa_cuadros'], 0.12], [/Taquilla|guarda forestal|Caseta de caza|Armario/, ['chaqueta_campo'], 0.04]); /* PC: ropa en armarios y tiendas */
 // ---------- accesorios de cabeza y cara (se ven puestos en el personaje y en algunos zombis) ----------
 // [hueco, ancho en m, alto sobre el hueso de la cabeza, adelante, protección contra golpes]
 const ACC = {
@@ -2053,7 +2053,7 @@ const ROPA = { /* nombre, hueco, cómo se hace, abrigo/protección */
   vaquero: ['Pantalón vaquero', 'piernas', { c: 'pantalon', hex: '#3b4a63', tex: 'vaquero', off: 0.007 }, 0.05], pantalon_cargo: ['Pantalón cargo', 'piernas', { c: 'pantalon', hex: '#7a6e52', off: 0.009, cargo: 1 }, 0.06],
   chandal: ['Pantalón de chándal', 'piernas', { c: 'pantalon', hex: '#2d3140' }, 0.02],
   zapatillas: ['Zapatillas', 'pies', { c: 'pies', hex: '#d8d6cf', off: 0.009 }, 0], botas: ['Botas de trabajo', 'pies', { c: 'botas', hex: '#4a3424', off: 0.011 }, 0.04],
-  chaqueta_campo: ['Chaqueta de campo', 'encima', { g: 'r_chaqueta', hide: 'chaqueta' }, 0.12], gorro_lana: ['Gorro de lana', 'cabeza', { g: 'r_gorro_lana', hide: 'gorro_lana' }, 0.02] };
+  camisa_cuadros: ['Camisa de cuadros', 'torso', { g: 'r_camisa_cuadros', hide: 'camisa' }, 0.03], chaqueta_campo: ['Chaqueta de campo', 'encima', { g: 'r_chaqueta', hide: 'chaqueta' }, 0.12], gorro_lana: ['Gorro de lana', 'cabeza', { g: 'r_gorro_lana', hide: 'gorro_lana' }, 0.02] };
 for (const k in ROPA) ITEMS[k] = [ROPA[k][0], 'ropa', 0];
 let ROPA_HIDE = null; if (IS_PC) fetch('a/ropa_hide.json').then(r => r.json()).then(j => ROPA_HIDE = j).catch(() => {});
 const CUTD = { /* distancia al corte de la prenda (en alturas): > 0 dentro; el borde se corta al dibujar, recto como la ropa de verdad */
@@ -2072,8 +2072,9 @@ function bodyRefresh(o) { /* la piel tapada por la ropa no se dibuja: así nunca
   const sm = o.userData.mesh, B = o.userData.baseIdx, nf = B.length / 3, hid = new Uint8Array(nf);
   for (const h of Object.values(o.userData.hideBy)) for (const f of h) hid[f] = 1;
   const LAY = { torso: 1, piernas: 1, pies: 2, encima: 3, cabeza: 3 }; /* la prenda de encima tapa a la de debajo */
-  for (const [sl, w] of Object.entries(o.userData.wear || {})) { if (!w.ropa || !w.faces) continue; const top = new Uint8Array(nf);
+  for (const [sl, w] of Object.entries(o.userData.wear || {})) { if (!w.ropa || !(w.faces || w.bf)) continue; const top = new Uint8Array(nf);
     for (const [s2, h] of Object.entries(o.userData.hideBy)) if ((LAY[s2] || 0) > (LAY[sl] || 0)) for (const f of (o.userData.hideCloth && o.userData.hideCloth[s2]) || h) top[f] = 1;
+    if (w.bf) { const G = w.gidx, ix = []; for (let f = 0; f < G.length / 3; f++) if (!top[w.bf[f]]) ix.push(G[f * 3], G[f * 3 + 1], G[f * 3 + 2]); w.ms[0].geometry.setIndex(ix); continue; } /* prenda 3D de debajo: lo que tapa la de encima no se dibuja */
     const ix = []; for (const f of w.faces) if (!top[f]) ix.push(B[f * 3], B[f * 3 + 1], B[f * 3 + 2]); w.ms[0].geometry.setIndex(ix); }
   const out = new Uint32Array(B.length - 3 * hid.reduce((a, v) => a + v, 0)); let j = 0;
   for (let f = 0; f < nf; f++) if (!hid[f]) { out[j++] = B[f * 3]; out[j++] = B[f * 3 + 1]; out[j++] = B[f * 3 + 2]; }
@@ -2160,7 +2161,9 @@ function ropaOn(o, k) { /* ponerse una prenda (quita la que hubiera en el mismo 
   if (R.c) { const r = tightCloth(sm, o.userData.baseIdx, R); ms = [r.m]; hide = r.hide; var own = r.own; }
   else { ms = glbCloth(sm, R.g); if (!ms) return false; const rl = H => { const a = []; if (H) for (let i = 0; i < H.length; i += 2) for (let f = H[i]; f < H[i] + H[i + 1]; f++) a.push(f); return a; };
     hide = rl(ROPA_HIDE && ROPA_HIDE[R.hide]); const hc = ROPA_HIDE && ROPA_HIDE[R.hide + '_ropa']; o.userData.hideCloth = o.userData.hideCloth || {}; if (hc) o.userData.hideCloth[slot] = rl(hc); else delete o.userData.hideCloth[slot]; }
-  o.userData.wear[slot] = { k, ms, ropa: true, faces: R.c ? own : null }; o.userData.hideBy[slot] = hide; bodyRefresh(o); return true; }
+  let bf = null, gidx = null; const b64 = !R.c && ROPA_HIDE && ROPA_HIDE[R.hide + '_bf'];
+  if (b64 && ms.length === 1 && ms[0].geometry.index) { const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); bf = new Uint32Array(u8.buffer); gidx = ms[0].geometry.index.array.slice(); if (bf.length !== gidx.length / 3) bf = null; }
+  o.userData.wear[slot] = { k, ms, ropa: true, faces: R.c ? own : null, bf, gidx }; o.userData.hideBy[slot] = hide; bodyRefresh(o); return true; }
 function ropaOff(o, slot) { const w = o.userData.wear && o.userData.wear[slot]; if (!w) return; for (const m of w.ms) { m.parent && m.parent.remove(m); m.geometry.dispose(); }
   delete o.userData.wear[slot]; if (o.userData.hideBy) { delete o.userData.hideBy[slot]; bodyRefresh(o); } }
 const ropaWorn = () => Object.values(player.obj?.userData.wear || {}).filter(w => w.ropa).map(w => w.k);
@@ -2173,7 +2176,7 @@ function ropaIcon(k) { /* icono dibujado por código para cada prenda */
   x.fill(); x.stroke(); if (slot === 'encima') { x.beginPath(); x.moveTo(64, 30); x.lineTo(64, 108); x.stroke(); } return c.toDataURL(); }
 function ropaInit(resume) { /* partida nueva: el prota sale vestido; al continuar, se pone lo que llevaba */
   const o = player.obj; if (!o || o.userData.key !== 'p_base') return; for (const s of Object.keys(o.userData.wear || {})) if (o.userData.wear[s].ropa) ropaOff(o, s);
-  if (!FLAGS.ropa2) { FLAGS.ropa2 = 1; FLAGS.ropa = ['chaqueta_campo', 'gorro_lana', 'zapatillas']; for (const k of FLAGS.ropa) inv[k] = inv[k] || 1; for (const k of ['camiseta_gris', 'vaquero']) delete inv[k]; } /* de serie: prendas 3D; la ropa de debajo por código queda fuera */
+  if (!FLAGS.ropa3) { FLAGS.ropa3 = 1; FLAGS.ropa = ['camisa_cuadros', 'chaqueta_campo', 'gorro_lana', 'zapatillas']; for (const k of FLAGS.ropa) inv[k] = inv[k] || 1; for (const k of ['camiseta_gris', 'vaquero']) delete inv[k]; } /* de serie: prendas 3D; la ropa de debajo por código queda fuera */
   for (const k of FLAGS.ropa) if (inv[k] && ROPA[k]) ropaOn(o, k); drawInv(); }
 // la mochila da más huecos en el inventario
 const BAGCAP = { mochila_escolar: 12, mochila_montana: 18, mochila_militar: 24 };
@@ -5569,7 +5572,7 @@ async function loadAtlas(name) {
       return new Promise(ok => c.toBlob(b => { ICONS[k] = URL.createObjectURL(b); ok(); }, 'image/webp', 0.9)); }));
   } catch (e) { console.warn('atlas', name, e); } }
 m5Build(); m4Build(); m4BaseBuild(); m6Build();
-Promise.all([...LOAD_KEYS.map(loadModel), ...(IS_PC ? ['p_base', 'r_chaqueta', 'r_gorro_lana'].map(k => loadModel(k).catch(e => console.warn('ropa', k, e))) : []), loadAtlas('atlas_it'), loadAtlas('atlas_ic'), loadAtlas('atlas_pt')]).then(() => {
+Promise.all([...LOAD_KEYS.map(loadModel), ...(IS_PC ? ['p_base', 'r_chaqueta', 'r_gorro_lana', 'r_camisa_cuadros'].map(k => loadModel(k).catch(e => console.warn('ropa', k, e))) : []), loadAtlas('atlas_it'), loadAtlas('atlas_ic'), loadAtlas('atlas_pt')]).then(() => {
   window.__alleys = clearAlleys(0); placeTrees3D(); placeProps(); placed = true;
   player.obj = prepare(IS_PC && models.p_base ? 'p_base' : 's1', 1.76); scene.add(player.obj); if (IS_PC) for (const k in ROPA) ICONS['it_' + k] = ropaIcon(k);
   for (let i = 0; i < 30; i++) spawnZombie();
