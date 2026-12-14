@@ -327,6 +327,46 @@ function tex(name, rx = 1, ry = 1) {
   return t;
 }
 const matCache = {};
+// ---------- PC: ventanas de verdad hechas por código (marco, cristal, alféizar, persianas o reja) ----------
+// Las de planta baja se pueden abrir y colarse por ellas, o romper el cristal (mucho ruido y te puedes cortar). Con reja, no.
+function cutSides(b, on) { const W = b.walls, S = W.scale.y;
+  if (!on) { if (b._cs) { for (const c of b._cs) { c.o.scale.y = c.sy; c.o.position.y = c.py; } b._cs = null; } return; }
+  if (!b._cs) { b._cs = []; const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, wp = W.position, v = new THREE.Vector3();
+    const addC = (o, par) => { if (o.isGroup && o.children.length > 1 && o !== W) { for (const ch of o.children) addC(ch, o); return; }
+      if (o.geometry) { o.geometry.computeBoundingSphere && !o.geometry.boundingSphere && o.geometry.computeBoundingSphere(); v.copy(o.geometry.boundingSphere ? o.geometry.boundingSphere.center : v.set(0, 0, 0)).applyMatrix4(o.matrix); } else v.copy(o.position);
+      if (par !== W) v.add(par.position); b._cs.push({ o, sy: o.scale.y, py: o.position.y, dx: v.x + wp.x - cx, dz: v.z + wp.z - cz, par }); };
+    for (const ch of W.children) addC(ch, W); }
+  const cdx = camera.position.x - (b.x0 + b.x1) / 2, cdz = camera.position.z - (b.z0 + b.z1) / 2, cl = Math.hypot(cdx, cdz) || 1;
+  W.scale.y = 1; // el grupo entero ya no baja: cada pieza por su lado
+  for (const c of b._cs) { const front = (c.dx * cdx + c.dz * cdz) / cl > -0.4; const s = front ? S : 1; c.o.scale.y = c.sy * s; c.o.position.y = c.py * s; if (b.lintels && b.lintels.includes(c.o)) c.o.visible = !front || b.cut < 0.2; } }
+function pcWinStyle(name) { return /escaparate/.test(name) ? { fr: 0x8e959b, sh: 0, bars: 0, big: 1 } : /reja/.test(name) ? { fr: 0xe8e4dc, sh: 0, bars: 1 } : /alu/.test(name) ? { fr: 0x9aa0a6, sh: 0, bars: 0 }
+  : /bano/.test(name) ? { fr: 0xe8e4dc, sh: 0, bars: 0, frost: 1 } : /verde_ab/.test(name) ? { fr: 0xe8e4dc, sh: 0x3f6b3a, open: 1 } : /verde/.test(name) ? { fr: 0xe8e4dc, sh: 0x3f6b3a, open: 0 }
+  : /contraventana_abierta/.test(name) ? { fr: 0xe0dccf, sh: 0x7a5232, open: 1 } : /contraventana/.test(name) ? { fr: 0xe0dccf, sh: 0x7a5232, open: 0 } : /masia/.test(name) ? { fr: 0x8a7a62, sh: 0x6b4a2e, open: 1 } : { fr: 0x6b4a2e, sh: 0, bars: 0 }; }
+function pcWindow(o, x, z, nx, nz, ux, uz, y, w, hh, name) {
+  if (!pcWindow.glass) { pcWindow.glass = new THREE.MeshStandardMaterial({ color: 0x41596a, metalness: 0.55, roughness: 0.12, transparent: true, opacity: 0.82 }); pcWindow.frost = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, roughness: 0.6, transparent: true, opacity: 0.9 }); pcWindow.hit = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }); }
+  const S = pcWinStyle(name), ry = -Math.atan2(uz, ux), WG = o._wg || (o._wg = {}), sk = Math.round(nx) + ',' + Math.round(nz), G = WG[sk] || (WG[sk] = []), half = WALL_T / 2;
+  const box = (wu, h, dn, cu, cy, cn, col) => { const g = vcBox0(wu, h, dn, col); g.rotateY(ry); g.translate(x + ux * cu + nx * cn, cy, z + uz * cu + nz * cn); G.push(g); };
+  const fw = S.big ? 0.06 : 0.075, closedSh = S.sh && !S.open;
+  for (const sd of [1, -1]) { const off = sd * (half + 0.03);
+    box(w, fw, 0.06, 0, y + hh / 2 - fw / 2, off, S.fr); box(w, fw, 0.06, 0, y - hh / 2 + fw / 2, off, S.fr); box(fw, hh, 0.06, -w / 2 + fw / 2, y, off, S.fr); box(fw, hh, 0.06, w / 2 - fw / 2, y, off, S.fr);
+    if (!S.big && !S.frost) box(0.05, hh - 0.1, 0.05, 0, y, off, S.fr); // parteluz
+    if (sd < 0 && !S.big) box(w + 0.1, 0.04, 0.16, 0, y - hh / 2 - 0.02, -(half + 0.08), 0xd8d0c0); } // repisa de dentro
+  box(w + 0.18, 0.06, 0.16, 0, y - hh / 2 - 0.03, half + 0.08, 0xcfc8b8); // alféizar
+  if (S.sh) { const pw = w / 2, slat = new THREE.Color(S.sh).multiplyScalar(0.72).getHex();
+    for (const sgn of [-1, 1]) { const cu = closedSh ? sgn * pw / 2 : sgn * (w / 2 + pw / 2 + 0.03), cn = half + (closedSh ? 0.09 : 0.06);
+      box(pw - 0.02, hh, 0.035, cu, y, cn, S.sh); for (let k = 0; k < 7; k++) box(pw - 0.1, 0.025, 0.02, cu, y - hh / 2 + 0.12 + k * (hh - 0.24) / 6, cn + 0.025, slat); } }
+  if (S.bars) { const n = Math.max(3, Math.round(w / 0.13)); for (let i = 1; i < n; i++) box(0.025, hh, 0.025, -w / 2 + w * i / n, y, half + 0.12, 0x2b2b2b); for (const yy of [-hh / 3, hh / 3]) box(w, 0.03, 0.03, 0, y + yy, half + 0.12, 0x2b2b2b); }
+  const glass = []; for (const sd of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.12, hh - 0.12), S.frost ? pcWindow.frost : pcWindow.glass); m.position.set(x + nx * sd * (half + 0.012), y, z + nz * sd * (half + 0.012)); m.rotation.y = ry + (sd > 0 ? 0 : Math.PI); m.lookAt(m.position.x + nx * sd, y, m.position.z + nz * sd); glass.push(m); }
+  (o._glass || (o._glass = [])).push(...glass);
+  if (y < 2.6 && !S.big) (o._wins || (o._wins = [])).push({ b: o, x, z, nx, nz, ux, uz, y, w, hh, bars: !!S.bars || closedSh, shut: closedSh, glass }); }
+function vcBox0(w, h, d, col) { const g = new THREE.BoxGeometry(w, h, d); g.deleteAttribute('uv'); const c = new THREE.Color(col), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; }
+function pcWindowsFinish(o, wallsG) { const p = wallsG.position;
+  if (!pcWindow.fm) pcWindow.fm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
+  for (const k in o._wg || {}) { const L = o._wg[k]; if (!L.length) continue; const g = mergeGeometries(L, false); L.forEach(q => q.dispose()); g.translate(-p.x, -p.y, -p.z);
+    const m = new THREE.Mesh(g, pcWindow.fm); m.castShadow = true; wallsG.add(m); } o._wg = null;
+  for (const m of o._glass || []) { m.position.sub(p); wallsG.add(m); } o._glass = null;
+  for (const W of o._wins || []) WINS.push(W); o._wins = null; }
+const WINS = [];
 function spriteMat(name) {
   if (!matCache[name]) {
     const t = tl.load('a/' + name + '.webp'); t.colorSpace = THREE.SRGBColorSpace;
@@ -686,11 +726,13 @@ function building(o) {
     let nx = uz, nz = -ux; // outward normal for N/E
     if (s === 'S' || s === 'W') { nx = -uz; nz = ux; }
     if (s === 'N') { nx = 0; nz = -1; } if (s === 'S') { nx = 0; nz = 1; } if (s === 'W') { nx = -1; nz = 0; } if (s === 'E') { nx = 1; nz = 0; }
+    if (IS_PC && /^v_/.test(name) && !o.noPcWin) { pcWindow(o, ax + ux * at * L, az + uz * at * L, nx, nz, ux, uz, y, w, hh, name); continue; } // PC: ventana de verdad
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, hh), spriteMat(name));
     const off = WALL_T / 2 + 0.03 + decals.children.length * 0.012; // cada pieza un poco más fuera: así no parpadean al solaparse
     m.position.set(ax + ux * at * L + nx * off, y, az + uz * at * L + nz * off);
     m.lookAt(m.position.x + nx, y, m.position.z + nz); decals.add(m);
   }
+  if (o._wg || o._glass || o._wins) pcWindowsFinish(o, wallsG);
   // furniture placeholders
   for (const f of o.furn || []) {
     const [x, z, w, d, fh, color] = f;
@@ -2749,6 +2791,7 @@ function update(dt) {
     b.cut += (target - b.cut) * Math.min(1, dt * 10);
     b.roof.visible = b.cut < 0.2; b.walls.scale.y = 1 - b.cut * (tall ? 1 - 2.2 / b.h : 0.72); /* los edificios altos se recortan a 2,2 m para no tapar al jugador */ for (const l of b.lintels || []) l.visible = b.cut < 0.2; /* el dintel no queda flotando */
     if (b.up) { if (upHere) b.walls.scale.y = 1 - b.cut * (1 - (b.up + 1.1) / b.h); else if (b.cut > 0.01) b.walls.scale.y = 1 - b.cut * (1 - 2.0 / b.h); b.upG.visible = upHere; for (const s of b.slab) s.visible = upHere || b.cut < 0.2; }
+    if (IS_PC) cutSides(b, (b === inB || upHere) && b.cut > 0.01); // PC: dentro de casa, solo bajan las paredes que tapan (las del lado de la cámara)
     if (tall && b.cut < 0.01 && b.top) { for (const o of b.top) o.visible = true; b.top = null; }
     if (tall && b.cut >= 0.01) { if (!b.top) b.top = scene.children.filter(o => o !== b.roof && o.position.y > b.h * 0.75 && o.position.x > b.x0 - 2.5 && o.position.x < b.x1 + 2.5 && o.position.z > b.z0 - 2.5 && o.position.z < b.z1 + 2.5); for (const o of b.top) o.visible = b.cut < 0.2; } // lo de la azotea (helipuerto, aires, helicóptero) se esconde con el tejado en el hueco
   }
@@ -5251,8 +5294,26 @@ function doorsTick(dt) { if ((_drT -= dt) > 0 && !PDOORS.some(D => D.bang)) retu
     if (D.hp <= 0) { D.broken = true; doorSet(D, false, true); D.leaf.visible = false; FLAGS['dro_' + D.i] = 2; try { burst(0.5, 200, 0.8, 0.8); } catch (e) {} addLure(dr.x, dr.z, 5, 22);
       if (Math.hypot(player.pos.x - dr.x, player.pos.z - dr.z) < 25) info('¡Han reventado una puerta!'); } } }
 function doorsSync() { for (const D of PDOORS) { const f = FLAGS['dro_' + D.i] || 0; if (f === 2 && !D.broken) { D.broken = true; doorSet(D, false, true); D.leaf.visible = false; } else if (f !== 2) { if (D.broken) { D.broken = false; D.leaf.visible = true; D.hp = 100; } doorSet(D, !f, true); } } }
+function pcxWindows() { WINS.forEach((W, i) => { W.i = i; const hm = new THREE.Mesh(new THREE.BoxGeometry(W.w + 0.1, W.hh + 0.1, WALL_T + 0.14), pcWindow.hit); hm.position.set(W.x, W.y, W.z); hm.rotation.y = -Math.atan2(W.uz, W.ux); scene.add(hm);
+    const ax = Math.abs(W.ux) > 0.5, sx = { x: W.x, z: W.z, w: ax ? W.w : 1.6, d: ax ? 1.6 : W.w, ry: 0, kind: 'Ventana', mesh: hm, win: W, done: false,
+      secret: { n: 'Ventana', again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: () => winUse(W) } };
+    W.sx = sx; W.st = 0; PCX_S.push(sx); winSet(W, FLAGS['win_' + i] || 0); }); }
+function winSet(W, st) { W.st = st; const [a, b] = W.glass;
+  for (const g of W.glass) { g.visible = st !== 2; g.scale.y = st === 1 ? 0.5 : 1; g.position.y = st === 1 ? W.y + W.hh * 0.25 : W.y; } } // abierta: la hoja subida a medias; rota: sin cristal
+function winCut() { if (inv.guantes || Math.random() > 0.35) return; player.bleed = true; player.hp -= 6; player.hurt = 0.3; info('¡Te has cortado con los cristales! Sangras: usa una venda'); }
+function winUse(W) { const out = (player.pos.x - W.x) * W.nx + (player.pos.z - W.z) * W.nz > 0;
+  if (W.bars) return info(W.shut ? 'La persiana está cerrada por dentro' : 'Tiene reja: por aquí no se entra');
+  if (W.st === 0) { winSet(W, 1); FLAGS['win_' + W.i] = 1; try { burst(0.25, 700, 1.4, 0.25); } catch (e) {} addLure(W.x, W.z, 1, 6); return info('Abres la ventana'); }
+  if (player.st < 12) return info('Estás demasiado cansado para trepar');
+  player.st -= 14; const s = out ? -1 : 1; player.pos.x = W.x + W.nx * s * 0.85; player.pos.z = W.z + W.nz * s * 0.85; // al otro lado
+  try { burst(0.3, 320, 1, 0.35); burst(0.25, 180, 0.8, 0.3, 0.1); } catch (e) {} addLure(W.x, W.z, 2, 8); if (W.st === 2) winCut();
+  info(out ? 'Te cuelas por la ventana' : 'Sales por la ventana'); }
+function winBreak(W) { if (W.bars) return info(W.shut ? 'Primero tendrías que abrir la persiana' : 'Tiene reja: no puedes romperla');
+  if (W.st === 2) return info('El cristal ya está roto'); winSet(W, 2); FLAGS['win_' + W.i] = 2;
+  try { burst(0.5, 4200, 0.7, 0.7); burst(0.4, 2600, 1, 0.5, 0.05); burst(0.2, 900, 1, 0.4); } catch (e) {} addLure(W.x, W.z, 5, 22); info('¡Rompes el cristal! Se ha oído lejos'); winCut(); saveGame(); }
+function winSync() { for (const W of WINS) { const f = FLAGS['win_' + W.i] || 0; if (f !== W.st) winSet(W, f); } }
 function pcxLate() {
-  snapToWalls(); pcxDoors();
+  snapToWalls(); pcxDoors(); pcxWindows();
   searchables.push(...FILL_S); FILL_S.length = 0;
   pcxGrass(); pcxCabinets(); pcxTaps(); // al final de la carga: registros de la ampliación y unos zombis por las calles nuevas
   searchables.push(...PCX_S);
@@ -5475,7 +5536,7 @@ function pcAniso() { const a = CFG.q === 'ultra' ? renderer.capabilities.getMaxA
 function pcTick(dt) {
   if (CFG.q === 'ultra' && (_anisoT -= dt) <= 0) { _anisoT = 6; pcAniso(); }
   if (!PC.on) return;
-  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); lpTick(); if (PDOORS.length) { doorsTick(dt); if ((HOV.dsT = (HOV.dsT || 0) - dt) <= 0) { HOV.dsT = 2; doorsSync(); } } if (PCX) { pcxEnsure(dt); grassTick(dt); } bushTick(dt); woundTick(dt);
+  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); lpTick(); if (PDOORS.length) { doorsTick(dt); if ((HOV.dsT = (HOV.dsT || 0) - dt) <= 0) { HOV.dsT = 2; doorsSync(); winSync(); } } if (PCX) { pcxEnsure(dt); grassTick(dt); } bushTick(dt); woundTick(dt);
   if (PC.R && AIM.on && aimOK()) { const d = pcMouseDir(); if (d != null) AIM.dir = d; } // la mira sigue al cursor
   else if (PC.R && AIM.on && !aimOK()) { AIM.on = false; AIM.active = false; if (AIM.cone) AIM.cone.visible = false; }
   if (PC.L && !GUNS[player.weapon] && playing && !modalOpen && player.atkCd <= 0) { pcFace(); attack(); } // mantener el clic: golpes seguidos
@@ -5561,6 +5622,7 @@ function pcHover(dt) {
   let t = `<b>${I.name}</b>`;
   if (st === 'lejos') t += ' · <span style="opacity:.7">Acércate</span>';
   else if (st === 'vacio') t += ' · <span style="opacity:.7">vacío</span>' + (canBreak ? ` · ${k('X')} Romper` : '');
+  else if (sx.win) { const W = sx.win; t = `<b>Ventana</b> · ` + (W.bars ? (W.shut ? 'persiana cerrada' : 'con reja') : W.st === 0 ? `${k('F')} Abrir · ${k('X')} Romper` : `${k('F')} Colarse` + (W.st === 2 ? ' (cristales)' : '')); }
   else if (sx.door) t = `<b>Puerta</b> · ${k('F')} ${sx.door.broken ? 'reventada' : sx.door.closed ? 'Abrir' : 'Cerrar'}`;
   else t += ` · ${k('F')} ${ap ? 'Apartar' : sx.secret ? 'Usar' : 'Registrar'}` + (canBreak ? ` · ${k('X')} Romper` : '');
   if (HOV.brk) t = `<b>${I.name}</b> · rompiendo…`;
@@ -5568,6 +5630,7 @@ function pcHover(dt) {
 // romper un mueble de madera: tarda, hace ruido y da tablas; lo que tenía dentro te lo quedas
 function pcBreak() {
   if (HOV.brk || searching || !playing || modalOpen) return;
+  if (HOV.sx && HOV.sx.win && distToBox(HOV.sx, player.pos) < REACH) return winBreak(HOV.sx.win);
   const sx = HOV.sx && distToBox(HOV.sx, player.pos) < REACH ? HOV.sx : null; if (!sx) return;
   const I = hovInfo(sx); if (!(I.tab > 0) || sx.secret) return info(I.name + ': no se puede romper');
   const tool = ['martillo', 'hacha', 'hacha_bombero', 'palanca'].find(w => player.weapon === w || has(w));
