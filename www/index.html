@@ -1703,6 +1703,7 @@ function buildRig(src, height, cloth) { /* cloth: ropa de los conjuntos (torso c
   }
   const mat = mesh0.material; mat.metalness = 0; mat.roughness = Math.max(0.7, mat.roughness ?? 0.8); mat.metalnessMap = null; mat.needsUpdate = true;
   const sm = new THREE.SkinnedMesh(geo, mat); sm.add(bones[0]); sm.bind(new THREE.Skeleton(bones));
+  sm.userData.rdir = {}; for (const [n, , a, c] of defs) sm.userData.rdir[n] = J[c].clone().sub(J[a]).normalize().toArray(); /* dirección de cada hueso en reposo: para las animaciones de Mixamo */
   sm.userData.cloth = !!cloth; sm.castShadow = true; sm.frustumCulled = false; sm.userData.hand = { L: J.tipL.clone().sub(J.wristL).toArray(), R: J.tipR.clone().sub(J.wristR).toArray() };
   return sm;
 }
@@ -1774,7 +1775,55 @@ function attackPose(b, atk, st, jabL) {
   b.upperArmL.rotation.x = -0.45 * up - 0.25 * dn - 0.15; b.foreArmL.rotation.x = -0.9 * up - 0.5 * dn; b.upperArmL.rotation.z = -0.25 * up - 0.1;
   b.spine.rotation.y = 0.3 * up - 0.35 * dn; lean(-0.12 * up + 0.32 * dn); b.head.rotation.x = -0.1 * up + 0.12 * dn;
 }
+/* ---------- animaciones grabadas (Mixamo), adaptadas al esqueleto de cada modelo ---------- */
+let MXA = null; if (IS_PC) fetch('a/anims.json').then(r => r.json()).then(j => { MXA = j; for (const k in j) mxPrep(j[k]); }).catch(() => {});
+const MX_ORDER = ['hips', 'spine', 'chest', 'neck', 'head', 'upperArmL', 'foreArmL', 'handL', 'upperArmR', 'foreArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
+const MX_PAR = { hips: null, spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck', upperArmL: 'chest', foreArmL: 'upperArmL', handL: 'foreArmL', upperArmR: 'chest', foreArmR: 'upperArmR', handR: 'foreArmR', thighL: 'hips', shinL: 'thighL', footL: 'shinL', thighR: 'hips', shinR: 'thighR', footR: 'shinR' };
+const MX_UP = new Set(['spine', 'chest', 'neck', 'head', 'upperArmL', 'foreArmL', 'handL', 'upperArmR', 'foreArmR', 'handR']);
+function mxPrep(c) { /* golpe: el momento en que el brazo derecho va más rápido */
+  const a = c.q.upperArmR, f = c.q.foreArmR; let best = 0, bf = Math.floor(c.N / 2);
+  for (let i = 2; i < Math.floor(c.N * 0.75); i++) { const d = (j, q) => 1 - Math.abs(q[j * 4] * q[j * 4 - 4] + q[j * 4 + 1] * q[j * 4 - 3] + q[j * 4 + 2] * q[j * 4 - 2] + q[j * 4 + 3] * q[j * 4 - 1]); const v = d(i, a) + d(i, f); if (v > best) { best = v; bf = i; } }
+  c.peak = bf;
+  const tl = c.q.thighL, tr = c.q.thighR; let bs = 9, sf = 0; if (tl && tr) for (let i = 0; i < c.N; i++) { const dd = 1 - Math.abs(tl[i * 4] * tr[i * 4] + tl[i * 4 + 1] * tr[i * 4 + 1] + tl[i * 4 + 2] * tr[i * 4 + 2] + tl[i * 4 + 3] * tr[i * 4 + 3]); if (dd < bs) { bs = dd; sf = i; } } c.still = sf; } /* fotograma con las piernas más juntas: para estar quieto */
+const _mq = new THREE.Quaternion(), _mq2 = new THREE.Quaternion(), _mA = new THREE.Quaternion(), _mv = new THREE.Vector3(), _mv2 = new THREE.Vector3();
+function mxSample(c, t, k, out) { /* cuaternión mundial del clip en el tiempo t (interpolado) */
+  const x = Math.max(0, Math.min(c.N - 1.001, t * c.fps)), i = Math.floor(x), f = x - i, q = c.q[k]; if (!q) return null;
+  _mq.fromArray(q, i * 4); _mq2.fromArray(q, Math.min(c.N - 1, i + 1) * 4); return out.copy(_mq).slerp(_mq2, f); }
+function mxApply(o, c, t, mask, w = 1) { /* pone los huesos del modelo como en el clip (solo los de la máscara), mezclando con lo que hubiera */
+  const sm = o.userData.mesh, rd = sm.userData.rdir, b = o.userData.bones; if (!rd) return false;
+  const W = o.userData.mxW || (o.userData.mxW = {}), A = sm.userData.mxA || (sm.userData.mxA = {});
+  for (const k of MX_ORDER) {
+    const par = MX_PAR[k], bone = b[k]; if (!bone) continue;
+    if (!mask || mask.has(k)) { const D = mxSample(c, t, k, W[k] || (W[k] = new THREE.Quaternion())); if (!D) continue;
+      if (!A[k] && c.d0[k]) A[k] = new THREE.Quaternion().setFromUnitVectors(_mv.fromArray(rd[k]), _mv2.fromArray(c.d0[k])); /* lleva la dirección de reposo del modelo a la del muñeco de Mixamo */
+      if (A[k]) D.multiply(A[k]);
+      let PW = par ? W[par] : null;
+      if (par && mask && !mask.has(par)) { const P = mxSample(c, t, par, new THREE.Quaternion()); if (P && A[par]) PW = P.multiply(A[par]); } /* el tronco del golpe, relativo a la cadera del propio clip */
+      const loc = par ? (PW ? PW.clone().invert().multiply(D) : D.clone()) : D.clone();
+      if (w >= 1) bone.quaternion.copy(loc); else bone.quaternion.slerp(loc, w);
+    } else { /* hueso que no toca: guarda su rotación mundial para los hijos */
+      const pw = par ? W[par] : null; W[k] = (W[k] || new THREE.Quaternion()).copy(pw || new THREE.Quaternion()).multiply(bone.quaternion); }
+  }
+  return true; }
+function mxPose(o, m, ph, k, atk, push, chase, dead) { /* elige el clip según lo que hace el personaje */
+  if (!MXA || !o.userData.mesh.userData.rdir) return false; const isP = player.obj === o, z = !isP;
+  if (z && !o.userData.mesh.userData.cloth && !MX_Z) return false; if (isP && !o.userData.mesh.userData.cloth) return false;
+  const cyc = ph / (Math.PI * 2), fr = x => x - Math.floor(x);
+  if (dead > 0) { const c = MXA[z ? 'z_agony' : 'die']; if (z) { const c2 = MXA.die; mxApply(o, c2, (0.45 + 0.55 * dead) * c2.dur); } else mxApply(o, c, (0.45 + 0.55 * dead) * c.dur); return true; }
+  let base;
+  if (z) base = k > 0.05 ? (chase > 0.5 ? MXA.z_run : MXA.z_walk) : MXA.z_idle;
+  else base = player.cr ? (k > 0.05 ? MXA.crouchwalk : MXA.crouch) : k > 1.15 ? MXA.run : k > 0.05 ? MXA.walk : null;
+  if (base) { const t = base === MXA.z_idle || base === MXA.crouch ? fr(performance.now() / 1000 / base.dur) * base.dur : fr(cyc) * base.dur; mxApply(o, base, t); }
+  else { const c = MXA.walk, bb = o.userData.bones; for (const k2 of ['hips', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR']) if (bb[k2]) bb[k2].quaternion.identity();
+    const ad = o.userData.legIn ?? 0.085; bb.thighL.rotation.z = -ad; bb.thighR.rotation.z = ad; bb.footL.rotation.z = ad; bb.footR.rotation.z = -ad;
+    mxApply(o, c, c.still / c.fps, MX_UP); const br = Math.sin(performance.now() / 900) * 0.02; bb.chest.rotation.x += br; } /* quieto: de pie, piernas rectas, brazos relajados, respirando */
+  if (atk > 0) { const st = o.userData.aStyle || 'chop1', c = z ? (MXA.z_punch || MXA.zpunch) : MXA[{ stab: 'stab', jab: 'punch', slash: 'chop', chop1: 'chop', side2: 'great', over2: 'great', thrust2: 'stab' }[st] || 'chop'];
+    const pk = c.peak / c.fps, t = Math.max(0, Math.min(c.dur, pk + (atk - 0.5) * 0.9)); const ws = Math.min(1, atk * 6, (1 - atk) * 6);
+    mxApply(o, c, t, k > 0.05 ? MX_UP : null, ws); }
+  return true; }
+let MX_Z = true; /* zombis con animaciones grabadas (se activa tras probarlo) */
 function pose(o, m, ph, k, atk = 0, push = 0, chase = 0, dead = 0) {
+  if (o.userData.mxOn !== false && mxPose(o, m, ph, k, atk, push, chase, dead)) return;
   const b = o.userData.bones; if (!b.hips) return;
   const s = Math.sin(ph), c = Math.cos(ph);
   for (const n in b) b[n].rotation.set(0, 0, 0);
