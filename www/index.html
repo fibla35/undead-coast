@@ -1755,7 +1755,8 @@ function pose(o, m, ph, k, atk = 0, push = 0, chase = 0, dead = 0) {
     b.upperArmL.rotation.z = -0.06 * (1 - ch) - 0.15 * ch; b.upperArmR.rotation.z = 0.05 * (1 - ch) + 0.12 * ch;
     b.foreArmL.rotation.x = -0.12 * (1 - ch) - 0.35 * ch; b.foreArmR.rotation.x = -0.2 * (1 - ch) - 0.4 * ch;
     b.handL.rotation.x = -0.3 * ch; b.handR.rotation.x = -0.3 * ch;
-    b.spine.rotation.z = Math.sin(ph * 0.5) * 0.07; b.chest.rotation.x = 0.18 + 0.14 * ch; b.neck.rotation.z = 0.25 * (1 - ch * 0.6) + Math.sin(ph) * 0.05; b.head.rotation.x = 0.15 - 0.12 * ch;
+    const rc = o.userData.reach || 0; if (rc > 0.01) { const sw = Math.sin(ph) * 0.12; b.upperArmL.rotation.x += (-1.25 + sw - b.upperArmL.rotation.x) * rc; b.upperArmR.rotation.x += (-1.3 - sw - b.upperArmR.rotation.x) * rc; b.upperArmL.rotation.z += (-0.1 - b.upperArmL.rotation.z) * rc; b.upperArmR.rotation.z += (0.1 - b.upperArmR.rotation.z) * rc; b.foreArmL.rotation.x += (-0.3 - b.foreArmL.rotation.x) * rc; b.foreArmR.rotation.x += (-0.25 - b.foreArmR.rotation.x) * rc; b.handL.rotation.x = b.handR.rotation.x = 0.25 * rc; } // PC: brazos hacia ti al acercarse
+    b.spine.rotation.z = Math.sin(ph * 0.5) * 0.07; b.chest.rotation.x = 0.18 + 0.14 * ch + (IS_PC ? 0.12 + 0.1 * rc : 0); if (IS_PC) b.spine.rotation.x += 0.14; // PC: medio inclinados b.neck.rotation.z = 0.25 * (1 - ch * 0.6) + Math.sin(ph) * 0.05; b.head.rotation.x = 0.15 - 0.12 * ch;
     if (atk > 0) {
       // arañazo: el brazo derecho sube abierto y raja en diagonal; el izquierdo sigue un instante después
       const ss = (a, e, x) => { const t = Math.max(0, Math.min(1, (x - a) / (e - a))); return t * t * (3 - 2 * t); };
@@ -1934,7 +1935,10 @@ const LOOT = [ // [patrón del sitio, objetos posibles, probabilidad de encontra
   [/Caseta/, ['agua', 'fabada', 'sardinas', 'venda', 'garrafa'], 0.55],
   [/Chalet/, ['agua', 'leche', 'zumo', 'pan', 'queso', 'fuet', 'galletas', 'analgesicos', 'venda', 'refresco'], 0.8],
   [/Ferreter|Taller/, ['clavos', 'clavos', 'cuerda', 'cinta_americana', 'agua', 'alcohol'], 0.6],
-  [/Dormitorio|Armario del dormitorio|Mesilla|Cómoda/, ['venda', 'analgesicos', 'chocolate', 'agua', 'bengala', 'cuerda', 'monedas', 'balas', 'galletas', 'anillo'], 0.55],
+  [/Dormitorio|Armario del dormitorio|Mesilla|Cómoda/, ['venda', 'analgesicos', 'chocolate', 'agua', 'bengala', 'cuerda', 'monedas', 'galletas', 'anillo'], 0.55],
+  [/Altillo de cocina/, ['atun', 'fabada', 'galletas', 'chocolate', 'agua', 'refresco', 'alcohol', 'atun'], 0.6],
+  [/Armario del baño/, ['venda', 'analgesicos', 'alcohol', 'gasas'], 0.35],
+  [/^Baño$/, ['venda', 'agua'], 0.15],
   [/Salón|Mueble del salón/, ['galletas', 'chocolate', 'refresco', 'vino', 'cerveza', 'monedas', 'agua'], 0.45],
   [/Mostrador de la tienda/, ['monedas', 'monedas', 'agua', 'chocolate', 'refresco'], 0.7],
   [/Mercería/, ['gorra', 'panuelo', 'gafas_sol', 'mochila_escolar', 'mochila_montana'], 0.8],
@@ -1950,6 +1954,7 @@ const AMMO_N = { cartuchos: 4, balas: 6, virotes: 3 };
 // armas a distancia, munición y bengalas: tirada aparte, poco frecuente
 const GLOOT = [[/Caseta de caza|guarda forestal/, ['ballesta', 'virotes', 'virotes', 'cartuchos', 'carcaj'], 0.35], [/coche/, ['balas', 'balas', 'pistola', 'bengala', 'porra', 'silenciador'], 0.1],
   [/Lonja|Redes|Cajas de pescado/, ['bengala', 'bengala', 'bengala'], 0.2], [/Ferreter|Taller/, ['tirachinas', 'bengala', 'virotes', 'gasolina'], 0.14], [/Tienda de la gasolinera|Generador|Bidón/, ['gasolina', 'gasolina'], 0.5], [/Casa|Chalet|Mesita|Cómoda|Armario/, ['balas', 'revolver', 'tirachinas', 'balas'], 0.04], [/./, ['bengala'], 0.02]];
+if (IS_PC) { GLOOT.unshift([/^Bar\b|Barra del bar/, ['escopeta', 'cartuchos', 'cartuchos'], 0.12]); GLOOT[GLOOT.length - 2][2] = 0.015; } // PC: armas de fuego raras en casas; alguna escopeta tras la barra de un bar
 // ---------- accesorios de cabeza y cara (se ven puestos en el personaje y en algunos zombis) ----------
 // [hueco, ancho en m, alto sobre el hueso de la cabeza, adelante, protección contra golpes]
 const ACC = {
@@ -2588,7 +2593,7 @@ function update(dt) {
     for (const c of crowns) { if (c.slot && c.slot.holder && !c.slotOk) { c.slotOk = 1; c.slot.holder.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); c.mats.push(o.material); } }); } /* la linterna se aclara con la torre */ const dx = c.x - player.pos.x, dz = c.z - player.pos.z; const F = c.far || 16; if (Math.abs(dx) > F || Math.abs(dz) > F) { if (c.a === 1) continue; }
       const along = dx * cx + dz * cz, side = Math.abs(dx * cz - dz * cx), dist = Math.hypot(dx, dz);
       const near = dist < 2.5 + (c.r || 3) || (along > -1 && along < F && side < 2.2 + (c.r || 3) * 0.9);
-    const ta = near ? (isNight() ? 0.12 : 0.2) : 1; if (Math.abs(c.a - ta) < 0.01) continue; c.a += (ta - c.a) * Math.min(1, dt * 10); if (Math.abs(c.a - ta) < 0.02) c.a = ta;
+    const ta = near ? (IS_PC ? 0.05 : isNight() ? 0.12 : 0.2) : 1; // PC: el árbol casi desaparece al pasar por detrás if (Math.abs(c.a - ta) < 0.01) continue; c.a += (ta - c.a) * Math.min(1, dt * 10); if (Math.abs(c.a - ta) < 0.02) c.a = ta;
     for (const m of c.mats) { m.transparent = c.a < 1; m.opacity = c.a; m.depthWrite = c.a >= 1; if (m.map && m.alphaTest > 0) m.alphaTest = c.a < 1 ? 0.12 : 0.42; m.needsUpdate = true; } } }
   flash.intensity = flashOn ? 60 : 0; flashNear.intensity = flashOn ? 4 : 0;
   if (flashOn) { const sx = Math.sin(player.dir), cz = Math.cos(player.dir); flash.position.set(player.pos.x + sx * 0.35, 1.2, player.pos.z + cz * 0.35); flash.target.position.set(player.pos.x + sx * 5.5, 0, player.pos.z + cz * 5.5); flashNear.position.set(player.pos.x + sx * 1.2, 0.9, player.pos.z + cz * 1.2); }
@@ -2702,7 +2707,7 @@ function update(dt) {
     const za = z.atkT > 0 ? 1 - z.atkT / Z_ATK : 0;
     z.ch = (z.ch || 0) + ((z.state === 'chase' ? 1 : 0) - (z.ch || 0)) * Math.min(1, dt * 3);
     const sprint = z.type === 'corredor' && z.state === 'chase' && spd > 2 && za === 0;
-    if (vis) { if (sprint) { pose(z.obj, 'walk', z.walk, 1.35); const B = z.obj.userData.bones; B.chest.rotation.x += 0.3; B.head.rotation.x -= 0.2; B.upperArmL.rotation.x -= 0.5; B.upperArmR.rotation.x -= 0.5; } else if (z.human) pose(z.obj, 'walk', z.walk, z.k, za, 0); else pose(z.obj, 'zombie', z.walk, z.k, za, 0, z.ch); plant(z.obj, z.walk, z.k); }
+    if (vis) { if (sprint) { pose(z.obj, 'walk', z.walk, 1.35); const B = z.obj.userData.bones; B.chest.rotation.x += 0.3; B.head.rotation.x -= 0.2; B.upperArmL.rotation.x -= 0.5; B.upperArmR.rotation.x -= 0.5; } else if (z.human) pose(z.obj, 'walk', z.walk, z.k, za, 0); else { if (IS_PC) { const dd = Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z), tg = dd < 4.5 && (z.ch || 0) > 0.2 ? Math.min(1, (4.5 - dd) / 2) : 0; z.rc = (z.rc || 0) + (tg - (z.rc || 0)) * Math.min(1, dt * 5); z.obj.userData.reach = z.rc; } pose(z.obj, 'zombie', z.walk, z.k, za, 0, z.ch); } plant(z.obj, z.walk, z.k); }
     const hurtCol = z.flash > 0;
     if (hurtCol !== z.obj.userData.f) { z.obj.userData.f = hurtCol; z.obj.traverse(m => { if (m.isMesh) m.material.emissive.setHex(hurtCol ? 0x661111 : 0x000000); }); }
   }
@@ -5092,7 +5097,69 @@ function pcxLadera() {
   limitLine(-86.4, -86.4, -57.5, -86.4); limitLine(52.5, -86.4, 86.4, -86.4);
   limitLine(-57.5, -207.5, -57.5, -86.4); limitLine(52.5, -207.5, 52.5, -86.4); limitLine(-57.5, -207.5, 52.5, -207.5);
   outShade(-146.4, -267.5, -57.5, -86.4); outShade(52.5, -267.5, 146.4, -86.4); outShade(-57.5, -267.5, 52.5, -207.5); }
-function pcxLate() { // al final de la carga: registros de la ampliación y unos zombis por las calles nuevas
+// ---------- PC · ambiente y registro (estilo Zomboid sencillo) ----------
+// Hierba alta que se mueve con el viento y se aparta al pasar (hace ruido de roce), altillos de cocina y armarios de baño.
+const GRASS = { mesh: null, mat: null, cells: new Set(), t: 0, rs: 0, lx: 0, lz: 0 };
+function grassTex() { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+  for (let i = 0; i < 26; i++) { const x = 4 + Math.random() * 56, h = 60 + Math.random() * 66, bend = (Math.random() - 0.5) * 22, w = 2 + Math.random() * 2.5;
+    const col = Math.random() < 0.55 ? `hsl(${48 + Math.random() * 14},${32 + Math.random() * 20}%,${44 + Math.random() * 16}%)` : `hsl(${70 + Math.random() * 25},${28 + Math.random() * 18}%,${30 + Math.random() * 12}%)`;
+    g.fillStyle = col; g.beginPath(); g.moveTo(x - w, 128); g.quadraticCurveTo(x + bend * 0.4, 128 - h * 0.6, x + bend, 128 - h); g.quadraticCurveTo(x + bend * 0.4 + w * 0.6, 128 - h * 0.6, x + w, 128); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+function pcxGrass() {
+  const R = pcxRng(4242), rects = [[-64, -23, -56, -17], [-75, 5.5, -65, 10.5], [40.5, -48, 49.5, -42], [-58.5, -77.5, -51.5, -72.5], [17, -47, 23, -43], [-84.5, -63.5, -75.5, -56.5],
+    [-85.6, -85, -79, 30], [79, -85, 85.6, 22], [-79, -85.6, 79, -80.5], [-57, -205, -52, -100], [48, -205, 52.2, -100], [8, -207, 50, -178], [-50, -207, -8, -180]];
+  const pts = [];
+  for (const [x0, z0, x1, z1] of rects) for (let x = x0; x < x1; x += 0.72) for (let z = z0; z < z1; z += 0.72) {
+    const px = x + (R() - 0.5) * 1.1, pz = z + (R() - 0.5) * 1.1; if (R() < 0.18) continue;
+    if (inB(px, pz) || blockers.some(b => Math.abs(b.x - px) < b.r + 0.5 && Math.abs(b.z - pz) < b.r + 0.5)) continue;
+    if (!/hierba|tierra/.test(surfaceAt(px, pz, 0))) continue;
+    pts.push([px, pz, 0.75 + R() * 0.55, R() * 6.28]); }
+  const geo = new THREE.BufferGeometry(), P = [], U = [], I = [];
+  for (let k = 0; k < 2; k++) { const a = k * Math.PI / 2, cx = Math.cos(a) * 0.45, cz = Math.sin(a) * 0.45, o = P.length / 3;
+    P.push(-cx, 0, -cz, cx, 0, cz, cx, 0.75, cz, -cx, 0.75, -cz); U.push(0, 0, 1, 0, 1, 1, 0, 1); I.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); geo.setIndex(I);
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(P.length / 3).fill(0).flatMap(() => [0, 1, 0]), 3)); // luz de arriba: la hierba no se ve negra por detrás
+  const mat = new THREE.MeshStandardMaterial({ map: grassTex(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, color: 0xd8d0b4 });
+  mat.onBeforeCompile = sh => { sh.uniforms.uT = { value: 0 }; sh.uniforms.uP = { value: new THREE.Vector2() }; mat.userData.sh = sh;
+    sh.vertexShader = 'uniform float uT; uniform vec2 uP;\n' + sh.vertexShader.replace('#include <project_vertex>', `
+      vec4 mvPosition = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        mvPosition = instanceMatrix * mvPosition;
+        vec2 ip = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
+      #else
+        vec2 ip = vec2(0.0);
+      #endif
+      float hh = clamp(position.y / 0.75, 0.0, 1.0); hh *= hh;
+      float sw = sin(uT * 1.6 + ip.x * 0.33 + ip.y * 0.21) + 0.45 * sin(uT * 2.7 + ip.x * 0.9 - ip.y * 0.5);
+      vec2 dv = ip - uP; float d = length(dv);
+      vec2 push = d > 0.001 ? normalize(dv) * (1.0 - smoothstep(0.25, 1.25, d)) * 0.6 : vec2(0.0);
+      mvPosition.xz += (vec2(0.075, 0.035) * sw + push) * hh * 0.75;
+      mvPosition.y -= length(push) * hh * 0.35;
+      mvPosition = modelViewMatrix * mvPosition;
+      gl_Position = projectionMatrix * mvPosition;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);'); }; // la hierba se ilumina siempre desde arriba: sin caras negras
+  const mesh = new THREE.InstancedMesh(geo, mat, pts.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3();
+  pts.forEach(([x, z, k, r], i) => { q.setFromEuler(e.set(0, r, 0)); m4.compose(p.set(x, 0, z), q, s.set(k, k * (0.85 + (i % 7) * 0.05), k)); mesh.setMatrixAt(i, m4); GRASS.cells.add(Math.floor(x) + ',' + Math.floor(z)); });
+  mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh); GRASS.mesh = mesh; GRASS.mat = mat; }
+function grassTick(dt) { if (!GRASS.mat) return; const sh = GRASS.mat.userData.sh; GRASS.t += dt;
+  if (sh) { sh.uniforms.uT.value = GRASS.t; sh.uniforms.uP.value.set(player.pos.x, player.pos.z); }
+  const mv = Math.hypot(player.pos.x - GRASS.lx, player.pos.z - GRASS.lz); GRASS.lx = player.pos.x; GRASS.lz = player.pos.z;
+  if (mv > 0.012 && mv < 1 && !ROOF.on && GRASS.cells.has(Math.floor(player.pos.x) + ',' + Math.floor(player.pos.z)) && (GRASS.rs -= dt) <= 0) {
+    const run = mv / Math.max(dt, 1e-3) > 4.5; GRASS.rs = run ? 0.22 : 0.36; // roce de la hierba: se oye y atrae a los zombis cercanos
+    burst(0.22 + Math.random() * 0.12, 1800 + Math.random() * 1400, 0.6, run ? 0.16 : 0.1, 0, 'bandpass'); addLure(player.pos.x, player.pos.z, 1.5, run ? 9 : 5); } }
+// altillos de cocina y armarios de baño: más sitios que registrar en cada casa
+const cabMat = new THREE.MeshStandardMaterial({ map: tex('t_madera_tablones', 1, 1), color: 0xf0e6d4, roughness: 0.8 });
+function pcxCabinets() {
+  for (const sl of propSlots) { if (!/^m_(cocina_gas|cocina_moderna|cocina_rustica|fregadero|lavabo)$/.test(sl.key)) continue;
+    const bath = sl.key === 'm_lavabo', up = sl.y || 0, rs = up ? Object.keys(UPRSET).find(k => { const r = UPRSET[k].rects; return r.some(q => sl.x > q[0] - 1 && sl.x < q[2] + 1 && sl.z > q[1] - 1 && sl.z < q[3] + 1); }) : null;
+    if (up && !rs) continue;
+    const bx = Math.sin(sl.ry || 0), bz = Math.cos(sl.ry || 0), back = bath ? 0.36 : 0.32;
+    const w = bath ? 0.55 : 0.95, h = bath ? 0.6 : 0.62, d = bath ? 0.16 : 0.34, x = sl.x - bx * back, z = sl.z - bz * back;
+    if (!inB(x, z)) continue; // solo dentro de casa, contra la pared
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cabMat); m.position.set(x, up + (bath ? 1.5 : 1.68), z); m.rotation.y = sl.ry || 0; m.castShadow = true; (sl.parent || scene).add(m);
+    PCX_S.push({ x, z, w: w + 0.2, d: 0.8, ry: 0, kind: bath ? 'Armario del baño' : 'Altillo de cocina', mesh: m, done: false, roof: rs || null }); } }
+function pcxLate() {
+  pcxGrass(); pcxCabinets(); // al final de la carga: registros de la ampliación y unos zombis por las calles nuevas
   searchables.push(...PCX_S);
   SHIPZ.ladera = [10, laderaSpot]; }
 function laderaSpot() { for (let i = 0; i < 40; i++) { const [x, z] = pick([[rnd(-50, 46), pick([-120, -147, -174]) + rnd(-1.5, 1.5)], [rnd(-2, 2), rnd(-200, -95)]]); if (Math.hypot(x - player.pos.x, z - player.pos.z) > 16) return [x, z]; } return [0, -190]; }
@@ -5215,7 +5282,7 @@ function pcAniso() { const a = CFG.q === 'ultra' ? renderer.capabilities.getMaxA
 function pcTick(dt) {
   if (CFG.q === 'ultra' && (_anisoT -= dt) <= 0) { _anisoT = 6; pcAniso(); }
   if (!PC.on) return;
-  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); if (PCX) pcxEnsure(dt);
+  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); if (PCX) { pcxEnsure(dt); grassTick(dt); }
   if (PC.R && AIM.on && aimOK()) { const d = pcMouseDir(); if (d != null) AIM.dir = d; } // la mira sigue al cursor
   else if (PC.R && AIM.on && !aimOK()) { AIM.on = false; AIM.active = false; if (AIM.cone) AIM.cone.visible = false; }
   if (PC.L && !GUNS[player.weapon] && playing && !modalOpen && player.atkCd <= 0) { pcFace(); attack(); } // mantener el clic: golpes seguidos
