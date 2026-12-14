@@ -2000,7 +2000,7 @@ const AMMO_N = { cartuchos: 4, balas: 6, virotes: 3 };
 const GLOOT = [[/Caseta de caza|guarda forestal/, ['ballesta', 'virotes', 'virotes', 'cartuchos', 'carcaj'], 0.35], [/coche/, ['balas', 'balas', 'pistola', 'bengala', 'porra', 'silenciador'], 0.1],
   [/Lonja|Redes|Cajas de pescado/, ['bengala', 'bengala', 'bengala'], 0.2], [/Ferreter|Taller/, ['tirachinas', 'bengala', 'virotes', 'gasolina'], 0.14], [/Tienda de la gasolinera|Generador|Bidón/, ['gasolina', 'gasolina'], 0.5], [/Casa|Chalet|Mesita|Cómoda|Armario/, ['balas', 'revolver', 'tirachinas', 'balas'], 0.04], [/./, ['bengala'], 0.02]];
 if (IS_PC) { GLOOT.unshift([/^Bar\b|Barra del bar/, ['escopeta', 'cartuchos', 'cartuchos'], 0.12]); GLOOT[GLOOT.length - 2][2] = 0.015; } // PC: armas de fuego raras en casas; alguna escopeta tras la barra de un bar
-if (IS_PC) GLOOT.unshift([/Armario|Dormitorio|Mercer|Cómoda|Perchero|ropa|Taquilla/, ['camiseta_blanca', 'camiseta_negra', 'manga_larga', 'sudadera', 'pantalon_cargo', 'chandal', 'botas', 'gorro_lana', 'zapatillas', 'vaquero'], 0.2], [/Taquilla|guarda forestal|Caseta de caza|Armario/, ['chaqueta_campo'], 0.04]); /* PC: ropa en armarios y tiendas */
+if (IS_PC) GLOOT.unshift([/Armario|Dormitorio|Mercer|Cómoda|Perchero|ropa|Taquilla/, ['botas', 'gorro_lana', 'zapatillas'], 0.12], [/Taquilla|guarda forestal|Caseta de caza|Armario/, ['chaqueta_campo'], 0.04]); /* PC: ropa en armarios y tiendas */
 // ---------- accesorios de cabeza y cara (se ven puestos en el personaje y en algunos zombis) ----------
 // [hueco, ancho en m, alto sobre el hueso de la cabeza, adelante, protección contra golpes]
 const ACC = {
@@ -2050,7 +2050,7 @@ const ROPA = { /* nombre, hueco, cómo se hace, abrigo/protección */
   camiseta_gris: ['Camiseta gris', 'torso', { c: 'camiseta', hex: '#8a8f86', off: 0.008 }, 0.01], camiseta_blanca: ['Camiseta blanca', 'torso', { c: 'camiseta', hex: '#d6d2c6' }, 0.01],
   camiseta_negra: ['Camiseta negra', 'torso', { c: 'camiseta', hex: '#2e2d2b' }, 0.01], manga_larga: ['Camiseta de manga larga', 'torso', { c: 'manga_larga', hex: '#7a4f3c' }, 0.03],
   sudadera: ['Sudadera', 'torso', { c: 'manga_larga', hex: '#4f5a46', off: 0.009 }, 0.05],
-  vaquero: ['Pantalón vaquero', 'piernas', { c: 'pantalon', hex: '#3b4a63', tex: 'vaquero', off: 0.007 }, 0.05], pantalon_cargo: ['Pantalón cargo', 'piernas', { c: 'pantalon', hex: '#7a6e52', off: 0.008 }, 0.06],
+  vaquero: ['Pantalón vaquero', 'piernas', { c: 'pantalon', hex: '#3b4a63', tex: 'vaquero', off: 0.007 }, 0.05], pantalon_cargo: ['Pantalón cargo', 'piernas', { c: 'pantalon', hex: '#7a6e52', off: 0.009, cargo: 1 }, 0.06],
   chandal: ['Pantalón de chándal', 'piernas', { c: 'pantalon', hex: '#2d3140' }, 0.02],
   zapatillas: ['Zapatillas', 'pies', { c: 'pies', hex: '#d8d6cf', off: 0.009 }, 0], botas: ['Botas de trabajo', 'pies', { c: 'botas', hex: '#4a3424', off: 0.011 }, 0.04],
   chaqueta_campo: ['Chaqueta de campo', 'encima', { g: 'r_chaqueta', hide: 'chaqueta' }, 0.12], gorro_lana: ['Gorro de lana', 'cabeza', { g: 'r_gorro_lana', hide: 'gorro_lana' }, 0.02] };
@@ -2094,7 +2094,7 @@ function tightCloth(sm, base, R) { /* ropa hecha del propio cuerpo: mismos pesos
   for (const a of grp.values()) if (a.length > 1) { const u = new Set(); for (const i of a) for (const j of nb[i]) u.add(j); for (const i of a) nb[i] = u; }
   for (let i = 0; i < n; i++) { let e = 0; if (nb[i]) { const y = (Q.getY(i) - bb.min.y) / h, arm = isArm(i);
       e = off * (arm ? 2.2 : 3.2); if (!arm && (kind === 'camiseta' || kind === 'manga_larga')) e += Math.max(0, 0.6 - y) * off * 10; if (arm) e += Math.max(0, 0.72 - y) * off * 8;
-      if (kind === 'pantalon') e = off * 2.6 + Math.max(0, 0.32 - y) * off * 7; if (kind === 'pies' || kind === 'botas') e = off * 1.6; if (cd[i] < BANDW[kind] && cd[i] > -0.01) e += 0.002; e *= hb; }
+      if (kind === 'pantalon') e = off * 2.8 + Math.max(0, 0.3 - y) * off * 3; if (kind === 'pies' || kind === 'botas') e = off * 1.6; if (cd[i] < BANDW[kind] && cd[i] > -0.01) e += 0.002; e *= hb; }
     X[i * 3] = Q.getX(i) + N.getX(i) * e; X[i * 3 + 1] = Q.getY(i) + N.getY(i) * e; X[i * 3 + 2] = Q.getZ(i) + N.getZ(i) * e; }
   if (kind === 'camiseta' || kind === 'manga_larga') { /* la camiseta cae recta desde el pecho: no se ciñe a la cintura */
     const NS = 24, ref = new Float32Array(NS), sec = (x, z) => Math.floor((Math.atan2(z - cz, x - cx) + Math.PI) / (2 * Math.PI) * NS) % NS;
@@ -2113,12 +2113,27 @@ function tightCloth(sm, base, R) { /* ropa hecha del propio cuerpo: mismos pesos
   for (let i = 0; i < n; i++) { if (!nb[i]) continue; Q.setXYZ(i, X[i * 3], X[i * 3 + 1], X[i * 3 + 2]); const y = (P.getY(i) - bb.min.y) / h; let c = 1;
     if (kind === 'pies' || kind === 'botas') { if (y < 0.018) c = kind === 'botas' ? 0.35 : 1.15; else if (y < 0.024) c = 0.6; } col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = c; }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setAttribute('cutd', new THREE.Float32BufferAttribute(cd, 1));
+  const bp = new Float32Array(n * 3); for (let i = 0; i < n; i++) { bp[i * 3] = (P.getX(i) - cx) / h; bp[i * 3 + 1] = (P.getY(i) - bb.min.y) / h; bp[i * 3 + 2] = (P.getZ(i) - cz) / h; } geo.setAttribute('bp', new THREE.Float32BufferAttribute(bp, 3));
   geo.setIndex(cut); geo.computeVertexNormals();
   const band = BANDW[kind], mat = new THREE.MeshStandardMaterial({ map: fabricTex(R.hex, R.tex), roughness: 0.95, metalness: 0, side: THREE.DoubleSide, vertexColors: true });
-  mat.onBeforeCompile = sh => { sh.uniforms.uBand = { value: band };
-    sh.vertexShader = 'attribute float cutd;\nvarying float vCut;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCut = cutd;');
-    sh.fragmentShader = 'varying float vCut;\nuniform float uBand;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  if (vCut < 0.0) discard;\n  if (uBand > 0.0) { if (vCut < uBand) diffuseColor.rgb *= 0.84 + 0.1 * vCut / uBand; if (abs(vCut - uBand * 0.55) < 0.0006) diffuseColor.rgb *= 0.6; if (abs(vCut - uBand - 0.0016) < 0.0007) diffuseColor.rgb *= 0.62; }'); };
-  mat.customProgramCacheKey = () => 'ropa' + band;
+  const det = kind === 'pantalon' ? (R.cargo ? 2 : 1) : 0, jean = R.tex === 'vaquero' ? 1 : 0;
+  mat.onBeforeCompile = sh => { sh.uniforms.uBand = { value: band }; sh.uniforms.uDet = { value: det }; sh.uniforms.uJean = { value: jean };
+    sh.vertexShader = 'attribute float cutd;\nattribute vec3 bp;\nvarying float vCut;\nvarying vec3 vBp;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCut = cutd; vBp = bp;');
+    sh.fragmentShader = 'varying float vCut;\nvarying vec3 vBp;\nuniform float uBand, uDet, uJean;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  if (vCut < 0.0) discard;
+  float seam = 0.0, shade = 1.0;
+  if (uBand > 0.0) { if (vCut < uBand) shade *= 0.84 + 0.1 * vCut / uBand; if (abs(vCut - uBand * 0.55) < 0.0006) seam = 1.0; if (abs(vCut - uBand - 0.0016) < 0.0007) seam = 1.0; }
+  if (uDet > 0.0) { float ax = abs(vBp.x), y = vBp.y, z = vBp.z;
+    if (z > 0.0) { if (abs(vBp.x - 0.004) < 0.0007 && y > 0.465 && y < 0.519) seam = 1.0; if (abs(vBp.x - 0.013) < 0.0007 && y > 0.47 && y < 0.519) seam = 1.0;
+      float pk = (ax - 0.03) / 0.042 - (0.518 - y) / 0.05; if (ax > 0.03 && ax < 0.075 && y > 0.465 && y < 0.519 && abs(pk) < 0.05) seam = 1.0;
+      if (ax > 0.03 && ax < 0.075 && y > 0.465 && y < 0.519 && pk > 0.05) shade *= 0.93; }
+    else { float px = ax - 0.045, py = y - 0.455; if (abs(px) < 0.026 && abs(py) < 0.03) { shade *= 0.92; if (abs(abs(px) - 0.025) < 0.0008 || abs(py - 0.029) < 0.0008 || abs(py + 0.029) < 0.0008) seam = 1.0; } }
+    if (ax > 0.045 && abs(z) < 0.0011 && y < 0.5) seam = 1.0;
+    if (y > 0.512 && (abs(ax - 0.035) < 0.0025 || abs(ax - 0.07) < 0.0025 || (z < 0.0 && ax < 0.003))) shade *= 0.8;
+    if (uDet > 1.5 && ax > 0.06 && y > 0.29 && y < 0.37 && abs(z) < 0.032) { shade *= 0.9; if (abs(abs(z) - 0.031) < 0.0009 || abs(y - 0.369) < 0.0009 || abs(y - 0.291) < 0.0009 || abs(y - 0.355) < 0.0009) seam = 1.0; } }
+  diffuseColor.rgb *= shade;
+  if (seam > 0.5) diffuseColor.rgb = uJean > 0.5 ? mix(diffuseColor.rgb, vec3(0.72, 0.48, 0.2), 0.75) : diffuseColor.rgb * 0.6;`); };
+  mat.customProgramCacheKey = () => 'ropa' + band + '_' + det + jean;
   const gm = new THREE.SkinnedMesh(geo, mat); gm.castShadow = true; gm.frustumCulled = false;
   sm.parent.add(gm); gm.position.copy(sm.position); gm.quaternion.copy(sm.quaternion); gm.scale.copy(sm.scale); gm.bind(sm.skeleton, sm.bindMatrix); return { m: gm, hide, own }; }
 function glbCloth(sm, key) { /* prenda 3D ajustada: cada vértice copia los pesos del punto de piel más cercano */
@@ -2158,7 +2173,7 @@ function ropaIcon(k) { /* icono dibujado por código para cada prenda */
   x.fill(); x.stroke(); if (slot === 'encima') { x.beginPath(); x.moveTo(64, 30); x.lineTo(64, 108); x.stroke(); } return c.toDataURL(); }
 function ropaInit(resume) { /* partida nueva: el prota sale vestido; al continuar, se pone lo que llevaba */
   const o = player.obj; if (!o || o.userData.key !== 'p_base') return; for (const s of Object.keys(o.userData.wear || {})) if (o.userData.wear[s].ropa) ropaOff(o, s);
-  if (!FLAGS.ropa) { FLAGS.ropa = ['camiseta_gris', 'vaquero', 'zapatillas']; for (const k of FLAGS.ropa) inv[k] = inv[k] || 1; }
+  if (!FLAGS.ropa2) { FLAGS.ropa2 = 1; FLAGS.ropa = ['chaqueta_campo', 'gorro_lana', 'zapatillas']; for (const k of FLAGS.ropa) inv[k] = inv[k] || 1; for (const k of ['camiseta_gris', 'vaquero']) delete inv[k]; } /* de serie: prendas 3D; la ropa de debajo por código queda fuera */
   for (const k of FLAGS.ropa) if (inv[k] && ROPA[k]) ropaOn(o, k); drawInv(); }
 // la mochila da más huecos en el inventario
 const BAGCAP = { mochila_escolar: 12, mochila_montana: 18, mochila_militar: 24 };
