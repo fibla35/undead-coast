@@ -2000,7 +2000,7 @@ const AMMO_N = { cartuchos: 4, balas: 6, virotes: 3 };
 const GLOOT = [[/Caseta de caza|guarda forestal/, ['ballesta', 'virotes', 'virotes', 'cartuchos', 'carcaj'], 0.35], [/coche/, ['balas', 'balas', 'pistola', 'bengala', 'porra', 'silenciador'], 0.1],
   [/Lonja|Redes|Cajas de pescado/, ['bengala', 'bengala', 'bengala'], 0.2], [/Ferreter|Taller/, ['tirachinas', 'bengala', 'virotes', 'gasolina'], 0.14], [/Tienda de la gasolinera|Generador|Bidón/, ['gasolina', 'gasolina'], 0.5], [/Casa|Chalet|Mesita|Cómoda|Armario/, ['balas', 'revolver', 'tirachinas', 'balas'], 0.04], [/./, ['bengala'], 0.02]];
 if (IS_PC) { GLOOT.unshift([/^Bar\b|Barra del bar/, ['escopeta', 'cartuchos', 'cartuchos'], 0.12]); GLOOT[GLOOT.length - 2][2] = 0.015; } // PC: armas de fuego raras en casas; alguna escopeta tras la barra de un bar
-if (IS_PC) GLOOT.unshift([/Armario|Dormitorio|Mercer|Cómoda|Perchero|ropa|Taquilla/, ['botas', 'gorro_lana', 'zapatillas', 'camisa_cuadros', 'conj_invierno', 'conj_chandal'], 0.12], [/Taquilla|guarda forestal|Caseta de caza|Armario/, ['chaqueta_campo'], 0.04]); /* PC: ropa en armarios y tiendas */
+if (IS_PC) GLOOT.unshift([/Armario|Dormitorio|Mercer|Cómoda|Perchero|ropa|Taquilla/, ['botas', 'gorro_lana', 'zapatillas', 'conj_invierno', 'conj_chandal', 'chaqueta_negra', 'chaqueta_marron', 'plumifero_rojo', 'plumifero_azul', 'plumifero_negro', 'sudadera_azul', 'sudadera_roja', 'sudadera_verde', 'vaqueros_negros', 'cargo_verde', 'cargo_gris', 'chandal_azul', 'chandal_gris', 'plumifero_verde', 'sudadera_gris', 'vaqueros', 'cargo_marron', 'chandal_negro'], 0.14], [/Taquilla|guarda forestal|Caseta de caza|Armario/, ['chaqueta_campo'], 0.04]); /* PC: ropa en armarios y tiendas */
 // ---------- accesorios de cabeza y cara (se ven puestos en el personaje y en algunos zombis) ----------
 // [hueco, ancho en m, alto sobre el hueso de la cabeza, adelante, protección contra golpes]
 const ACC = {
@@ -2047,7 +2047,13 @@ function wearOn(o, k) { // pone el accesorio en el hueso de la cabeza del person
 function takeOff(o, slot) { const w = o.userData.wear && o.userData.wear[slot]; if (w && w.ropa) return ropaOff(o, slot); if (w) { w.m.parent && w.m.parent.remove(w.m); delete o.userData.wear[slot]; } }
 /* ---------- ROPA por capas (PC): debajo por código (se hace del propio cuerpo), encima modelos 3D ajustados ---------- */
 const ROPA = { /* nombre, hueco, cómo se hace, abrigo/protección */
-  conj_superviviente: ['Conjunto de superviviente', 'conjunto', { conj: 'p_sup', hex: '#6b6a3c' }, 0.12], conj_invierno: ['Conjunto de invierno', 'conjunto', { conj: 'p_inv', hex: '#2f4a36' }, 0.16], conj_chandal: ['Chándal', 'conjunto', { conj: 'p_cha', hex: '#44464c' }, 0.04],
+  conj_superviviente: ['Conjunto de superviviente', 'conjunto', { top: 'p_sup', bot: 'p_sup', hex: '#6b6a3c' }, 0.12], conj_invierno: ['Conjunto de invierno', 'conjunto', { top: 'p_inv', bot: 'p_inv', hex: '#2f4a36' }, 0.16], conj_chandal: ['Chándal', 'conjunto', { top: 'p_cha', bot: 'p_cha', hex: '#44464c' }, 0.04],
+  chaqueta_verde: ['Chaqueta de campo', 'arriba', { top: 'p_sup', hex: '#6b6a3c' }, 0.1], chaqueta_negra: ['Chaqueta negra', 'arriba', { top: 'p_sup', tint: '#2b2b2b', hex: '#2b2b2b' }, 0.1], chaqueta_marron: ['Chaqueta marrón', 'arriba', { top: 'p_sup', tint: '#5a3d26', hex: '#5a3d26' }, 0.1],
+  plumifero_verde: ['Plumífero verde', 'arriba', { top: 'p_inv', hex: '#2f4a36' }, 0.14], plumifero_rojo: ['Plumífero rojo', 'arriba', { top: 'p_inv', tint: '#8a2222', hex: '#8a2222' }, 0.14], plumifero_azul: ['Plumífero azul', 'arriba', { top: 'p_inv', tint: '#23395e', hex: '#23395e' }, 0.14], plumifero_negro: ['Plumífero negro', 'arriba', { top: 'p_inv', tint: '#1e1e1e', hex: '#1e1e1e' }, 0.14],
+  sudadera_gris: ['Sudadera gris', 'arriba', { top: 'p_cha', hex: '#44464c' }, 0.03], sudadera_azul: ['Sudadera azul', 'arriba', { top: 'p_cha', tint: '#2c4470', hex: '#2c4470' }, 0.03], sudadera_roja: ['Sudadera roja', 'arriba', { top: 'p_cha', tint: '#7a1f24', hex: '#7a1f24' }, 0.03], sudadera_verde: ['Sudadera verde', 'arriba', { top: 'p_cha', tint: '#3d5234', hex: '#3d5234' }, 0.03],
+  vaqueros: ['Vaqueros y botas', 'abajo', { bot: 'p_sup', hex: '#34466a' }, 0.03], vaqueros_negros: ['Vaqueros negros y botas', 'abajo', { bot: 'p_sup', tint: '#26262a', hex: '#26262a' }, 0.03],
+  cargo_marron: ['Pantalón cargo y botas', 'abajo', { bot: 'p_inv', hex: '#4a3a2c' }, 0.04], cargo_verde: ['Pantalón cargo verde y botas', 'abajo', { bot: 'p_inv', tint: '#47502f', hex: '#47502f' }, 0.04], cargo_gris: ['Pantalón cargo gris y botas negras', 'abajo', { bot: 'p_inv', tint: '#55565a', boots: '#2a2622', hex: '#55565a' }, 0.04],
+  chandal_negro: ['Pantalón de chándal', 'abajo', { bot: 'p_cha', hex: '#1e1e20' }, 0.01], chandal_azul: ['Pantalón de chándal azul', 'abajo', { bot: 'p_cha', tint: '#24365a', hex: '#24365a' }, 0.01], chandal_gris: ['Pantalón de chándal gris', 'abajo', { bot: 'p_cha', tint: '#6a6b70', boots: '#2a2a2a', hex: '#6a6b70' }, 0.01],
   camiseta_gris: ['Camiseta gris', 'torso', { c: 'camiseta', hex: '#8a8f86', off: 0.008 }, 0.01], camiseta_blanca: ['Camiseta blanca', 'torso', { c: 'camiseta', hex: '#d6d2c6' }, 0.01],
   camiseta_negra: ['Camiseta negra', 'torso', { c: 'camiseta', hex: '#2e2d2b' }, 0.01], manga_larga: ['Camiseta de manga larga', 'torso', { c: 'manga_larga', hex: '#7a4f3c' }, 0.03],
   sudadera: ['Sudadera', 'torso', { c: 'manga_larga', hex: '#4f5a46', off: 0.009 }, 0.05],
@@ -2156,16 +2162,59 @@ function glbCloth(sm, key) { /* prenda 3D ajustada: cada vértice copia los peso
     const mat = o.material.clone(); mat.metalness = 0; mat.side = THREE.DoubleSide; const gm = new THREE.SkinnedMesh(geo, mat); gm.castShadow = true; gm.frustumCulled = false;
     sm.parent.add(gm); gm.position.copy(sm.position); gm.quaternion.copy(sm.quaternion); gm.scale.copy(sm.scale); gm.bind(sm.skeleton, sm.bindMatrix); grp.userData.first = grp.userData.first || gm; (grp.userData.list = grp.userData.list || []).push(gm); });
   return grp.userData.list || null; }
-function swapBody(key) { /* conjuntos completos: se cambia el modelo entero del prota y se le vuelven a poner accesorios, arma y linterna */
-  const old = player.obj; if (!old || !models[key]) return false; if (old.userData.key === key) return true;
+function swapBody(key, force) { /* conjuntos completos: se cambia el modelo entero del prota y se le vuelven a poner accesorios, arma y linterna */
+  const old = player.obj; if (!old || !models[key]) return false; if (old.userData.key === key && !force) return true;
   const o = prepare(key, 1.76); o.position.copy(old.position); o.rotation.copy(old.rotation);
   const acc = Object.values(old.userData.wear || {}).filter(w => !w.ropa).map(w => w.k), wk = player.weapon;
   if (player.wmesh && player.wmesh.parent) player.wmesh.parent.remove(player.wmesh); if (player.lmesh && player.lmesh.parent) player.lmesh.parent.remove(player.lmesh); player.wmesh = player.lmesh = null;
   scene.remove(old); player.obj = o; scene.add(o); for (const k of acc) wearOn(o, k); if (wk) setWeapon(wk); if (flashOn) flashInHand(true); return true; }
+const HEM = { p_sup: 0.446, p_inv: 0.477, p_cha: 0.497 }, BOOT = { p_sup: 0.07, p_inv: 0.09, p_cha: 0.05 };
+function comboModel(top, bot) { /* parte de arriba de un conjunto + parte de abajo de otro, en un solo modelo con su textura */
+  const key = 'c_' + top + '_' + bot; if (models[key]) return key; if (top === bot) return top;
+  const get = k => { const sc = models[k]; sc.updateMatrixWorld(true); let m0 = null; sc.traverse(o => { if (o.isMesh && !m0) m0 = o; }); const g = m0.geometry.clone(); g.applyMatrix4(m0.matrixWorld);
+    g.computeBoundingBox(); const bb = g.boundingBox, s = 1.76 / (bb.max.y - bb.min.y); g.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); g.scale(s, s, s); return { g: g.index ? g.toNonIndexed() : g, img: m0.material.map.image }; };
+  const A = get(top), B = get(bot), hem = HEM[top] * 1.76, pos = [], uv = [];
+  const take = (S, keep, remap) => { const P = S.g.attributes.position, U = S.g.attributes.uv;
+    for (let f = 0; f < P.count; f += 3) { let ym = 0, um = 0; for (let q = 0; q < 3; q++) { ym += P.getY(f + q) / 3; um += U.getX(f + q) / 3; }
+      if (!keep(ym, um)) continue; for (let q = 0; q < 3; q++) { pos.push(P.getX(f + q), P.getY(f + q), P.getZ(f + q)); uv.push(remap(U.getX(f + q)), U.getY(f + q)); } } };
+  take(A, (y, u) => u < 0.5 || y > hem - 0.01, u => u * 4096 / 6144);
+  take(B, (y, u) => u >= 0.5 && y < hem + 0.06, u => (u * 4096 + 2048) / 6144);
+  const c = document.createElement('canvas'); c.width = 6144; c.height = 2048; const x = c.getContext('2d'); x.drawImage(A.img, 0, 0, 4096, 2048); x.drawImage(B.img, 2048, 0, 2048, 2048, 4096, 0, 2048, 2048);
+  const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+  const grp = new THREE.Group(); grp.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, metalness: 0 }))); models[key] = grp; return key; }
+function outfitTint(o, top, bot, tints) { /* cambia el color de la prenda de arriba, el pantalón y las botas sin tocar piel, pelo ni camiseta */
+  const sm = o.userData.mesh, mat = sm.material, g = sm.geometry, P = g.attributes.position, U = g.attributes.uv; if (!U) return;
+  const hem = HEM[top] * 1.76, bt = BOOT[bot] * 1.76, part = new Float32Array(P.count);
+  for (let i = 0; i < P.count; i++) { const y = P.getY(i), u = U.getX(i), head = top === bot ? u < 0.5 : u < 2048 / 6144; part[i] = head ? 0 : y > hem ? 1 : y > bt ? 2 : 3; }
+  g.setAttribute('ropaPart', new THREE.BufferAttribute(part, 1));
+  const img = mat.map.image, c = document.createElement('canvas'), W = 512, Hh = 256; c.width = W; c.height = Hh; const x = c.getContext('2d'); x.drawImage(img, 0, 0, W, Hh); const D = x.getImageData(0, 0, W, Hh).data;
+  const acc = [null, [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], hsv = (r, gg, b) => { const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b); return [mx, mx ? (mx - mn) / mx : 0]; };
+  for (let i = 0; i < P.count; i += 3) { const p = part[i]; if (!p) continue; const px = Math.min(W - 1, Math.floor(U.getX(i) * W)), py = Math.min(Hh - 1, Math.floor(U.getY(i) * Hh)), k = (py * W + px) * 4;
+    const r = D[k], gg = D[k + 1], b = D[k + 2], [v, sat] = hsv(r, gg, b); if (r > gg && gg > b && r - b > 40 && v > 110 && p !== 3) continue; const a = acc[p]; a[0] += r; a[1] += gg; a[2] += b; a[3]++; }
+  const dom = [1, 2, 3].map(p => { const a = acc[p]; return a[3] ? new THREE.Color(a[0] / a[3] / 255, a[1] / a[3] / 255, a[2] / a[3] / 255).convertSRGBToLinear() : new THREE.Color(0, 0, 0); });
+  const tg = [tints.top, tints.bot, tints.boots].map(h => h ? new THREE.Color(h) : null);
+  mat.onBeforeCompile = sh => { sh.uniforms.uDom = { value: dom }; sh.uniforms.uTint = { value: tg.map(c2 => c2 || new THREE.Color(0, 0, 0)) }; sh.uniforms.uOn = { value: new THREE.Vector3(tg[0] ? 1 : 0, tg[1] ? 1 : 0, tg[2] ? 1 : 0) };
+    sh.vertexShader = 'attribute float ropaPart;\nvarying float vPart;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPart = ropaPart;');
+    sh.fragmentShader = 'varying float vPart;\nuniform vec3 uDom[3];\nuniform vec3 uTint[3];\nuniform vec3 uOn;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  { int p = int(vPart + 0.5) - 1; if (p >= 0) { vec3 d = uDom[p]; float on = p == 0 ? uOn.x : p == 1 ? uOn.y : uOn.z; vec3 c = diffuseColor.rgb;
+    float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sat = mx > 0.0 ? (mx - mn) / mx : 0.0; vec3 cn = c / max(mx, 1e-4), dn = d / max(max(d.r, max(d.g, d.b)), 1e-4);
+    float dmx = max(d.r, max(d.g, d.b)), dsat = dmx > 0.0 ? (dmx - min(d.r, min(d.g, d.b))) / dmx : 0.0; bool hit = dsat < 0.15 ? (sat < 0.25 && mx < dmx * 3.0 + 0.08) : (sat > 0.12 && distance(cn, dn) < 0.42);
+    if (on > 0.5 && hit) { float l = dot(c, vec3(0.3, 0.59, 0.11)) / max(dot(d, vec3(0.3, 0.59, 0.11)), 0.01); diffuseColor.rgb = clamp(uTint[p] * l, 0.0, 1.0); } } }`); };
+  mat.customProgramCacheKey = () => 'tinte' + tg.map(c2 => c2 ? c2.getHexString() : '-').join(''); mat.needsUpdate = true; }
+function outfitApply() { /* aplica lo que llevas: arriba y abajo (o conjunto) */
+  const w = player.obj.userData.wear || {}, up = w.arriba ? ROPA[w.arriba.k][2] : null, dn = w.abajo ? ROPA[w.abajo.k][2] : null;
+  if (!up && !dn) return swapBody('p_base');
+  const top = up ? up.top : dn.bot, bot = dn ? dn.bot : up.top, keep = { ...w };
+  if (!models[top] || !models[bot]) return false; const key = comboModel(top, bot); if (!swapBody(key, true)) return false;
+  const o = player.obj; o.userData.wear = o.userData.wear || {}; for (const s2 of ['arriba', 'abajo']) if (keep[s2]) o.userData.wear[s2] = keep[s2];
+  outfitTint(o, top, bot, { top: up && up.tint, bot: dn && dn.tint, boots: dn && dn.boots }); return true; }
 function ropaUse(k) { /* ponerse o quitarse ropa: un conjunto cambia el modelo; una prenda suelta va sobre el cuerpo base */
   const R = ROPA[k][2], slot = ROPA[k][1], cur = player.obj.userData.wear && player.obj.userData.wear[slot];
-  if (slot === 'conjunto') { if (cur && cur.k === k) { swapBody('p_base'); return 'off'; }
-    if (!swapBody(R.conj)) return 'load'; player.obj.userData.wear = player.obj.userData.wear || {}; player.obj.userData.wear.conjunto = { k, ms: [], ropa: true }; return 'on'; }
+  if (slot === 'conjunto' || slot === 'arriba' || slot === 'abajo') { const w = player.obj.userData.wear = player.obj.userData.wear || {};
+    for (const s2 of Object.keys(w)) if (w[s2].ropa && w[s2].ms && w[s2].ms.length) ropaOff(player.obj, s2);
+    if (slot === 'conjunto') { const on = w.arriba && w.arriba.k === k; delete w.arriba; delete w.abajo; if (!on) { w.arriba = { k, ms: [], ropa: true }; w.abajo = { k, ms: [], ropa: true }; } return outfitApply() ? (on ? 'off' : 'on') : 'load'; }
+    if (cur && cur.k === k) { delete w[slot]; outfitApply(); return 'off'; } w[slot] = { k, ms: [], ropa: true }; return outfitApply() ? 'on' : 'load'; }
   if (cur && cur.k === k) { takeOff(player.obj, slot); return 'off'; }
   if (player.obj.userData.key !== 'p_base') swapBody('p_base'); return ropaOn(player.obj, k) ? 'on' : 'load'; }
 function ropaOn(o, k) { /* ponerse una prenda (quita la que hubiera en el mismo hueco) */
@@ -2179,12 +2228,12 @@ function ropaOn(o, k) { /* ponerse una prenda (quita la que hubiera en el mismo 
   o.userData.wear[slot] = { k, ms, ropa: true, faces: R.c ? own : null, bf, gidx }; o.userData.hideBy[slot] = hide; bodyRefresh(o); return true; }
 function ropaOff(o, slot) { const w = o.userData.wear && o.userData.wear[slot]; if (!w) return; for (const m of w.ms) { m.parent && m.parent.remove(m); m.geometry.dispose(); }
   delete o.userData.wear[slot]; if (o.userData.hideBy) { delete o.userData.hideBy[slot]; bodyRefresh(o); } }
-const ropaWorn = () => Object.values(player.obj?.userData.wear || {}).filter(w => w.ropa).map(w => w.k);
+const ropaWorn = () => [...new Set(Object.values(player.obj?.userData.wear || {}).filter(w => w.ropa).map(w => w.k))];
 function ropaIcon(k) { /* icono dibujado por código para cada prenda */
   const [, slot, R] = ROPA[k], c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = R.hex || (k === 'chaqueta_campo' ? '#4a5a34' : '#2f7a4a'); x.strokeStyle = '#0008'; x.lineWidth = 4; x.lineJoin = 'round'; x.beginPath();
   if (slot === 'conjunto') { x.moveTo(44, 10); x.lineTo(22, 20); x.lineTo(16, 62); x.lineTo(30, 64); x.lineTo(36, 34); x.lineTo(36, 66); x.lineTo(92, 66); x.lineTo(92, 34); x.lineTo(98, 64); x.lineTo(112, 62); x.lineTo(106, 20); x.lineTo(84, 10); x.quadraticCurveTo(64, 22, 44, 10); x.fill(); x.stroke(); x.fillStyle = '#34466a'; x.beginPath(); x.moveTo(38, 70); x.lineTo(90, 70); x.lineTo(94, 120); x.lineTo(70, 120); x.lineTo(64, 90); x.lineTo(58, 120); x.lineTo(34, 120); x.closePath(); }
-  else if (slot === 'torso' || slot === 'encima') { const L = R.c === 'camiseta' ? 30 : 50; x.moveTo(44, 22); x.lineTo(20, 34); x.lineTo(20 - (L > 30 ? 8 : 0), 34 + L); x.lineTo(34, 36 + L); x.lineTo(36, 56); x.lineTo(36, 108); x.lineTo(92, 108); x.lineTo(92, 56); x.lineTo(94, 36 + L); x.lineTo(108 + (L > 30 ? 8 : 0), 34 + L); x.lineTo(108, 34); x.lineTo(84, 22); x.quadraticCurveTo(64, 36, 44, 22); }
-  else if (slot === 'piernas') { x.moveTo(40, 16); x.lineTo(88, 16); x.lineTo(94, 112); x.lineTo(70, 112); x.lineTo(64, 50); x.lineTo(58, 112); x.lineTo(34, 112); x.closePath(); }
+  else if (slot === 'torso' || slot === 'encima' || slot === 'arriba') { const L = R.c === 'camiseta' ? 30 : 50; x.moveTo(44, 22); x.lineTo(20, 34); x.lineTo(20 - (L > 30 ? 8 : 0), 34 + L); x.lineTo(34, 36 + L); x.lineTo(36, 56); x.lineTo(36, 108); x.lineTo(92, 108); x.lineTo(92, 56); x.lineTo(94, 36 + L); x.lineTo(108 + (L > 30 ? 8 : 0), 34 + L); x.lineTo(108, 34); x.lineTo(84, 22); x.quadraticCurveTo(64, 36, 44, 22); }
+  else if (slot === 'piernas' || slot === 'abajo') { x.moveTo(40, 16); x.lineTo(88, 16); x.lineTo(94, 112); x.lineTo(70, 112); x.lineTo(64, 50); x.lineTo(58, 112); x.lineTo(34, 112); x.closePath(); }
   else if (slot === 'pies') { x.moveTo(30, 44); x.lineTo(56, 44); x.lineTo(60, 74); x.quadraticCurveTo(104, 78, 106, 96); x.lineTo(22, 98); x.closePath(); }
   else { x.moveTo(28, 92); x.quadraticCurveTo(26, 24, 64, 22); x.quadraticCurveTo(102, 24, 100, 92); x.closePath(); }
   x.fill(); x.stroke(); if (slot === 'encima') { x.beginPath(); x.moveTo(64, 30); x.lineTo(64, 108); x.stroke(); } return c.toDataURL(); }
@@ -2210,7 +2259,7 @@ function addItem(k, n = 1) { let got = 0; const had = (inv[k] || 0) > 0; // mete
   for (; got < n; got++) { inv[k] = (inv[k] || 0) + 1; if (invUsed() > invCap()) { inv[k]--; if (!inv[k]) delete inv[k]; break; } }
   if (got && !had && FLAGS.proj && typeof partNote === 'function') partNote(k);
   return got; }
-const wornDef = () => Object.values(player.obj.userData.wear || {}).reduce((a, w) => a + (w.ropa ? ROPA[w.k][3] : ACC[w.k][4]), 0);
+const wornDef = () => { const seen = new Set(); return Object.values(player.obj.userData.wear || {}).reduce((a, w) => { if (seen.has(w.k)) return a; seen.add(w.k); return a + (w.ropa ? ROPA[w.k][3] : ACC[w.k][4]); }, 0); };
 function distToBox(sx, p) { // distancia del jugador al rectángulo del mueble o coche (girado si hace falta)
   let dx = p.x - sx.x, dz = p.z - sx.z;
   if (sx.ry) { const c = Math.cos(-sx.ry), sn = Math.sin(-sx.ry); [dx, dz] = [dx * c - dz * sn, dx * sn + dz * c]; }
