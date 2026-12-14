@@ -647,7 +647,7 @@ function building(o) {
         leaf.rotation.y = -Math.atan2(uz, ux) + Math.PI / 2;
         leaf.position.x += Math.cos(leaf.rotation.y) * 0 ;
         leaf.translateX(w * 0.47 * (s === 'N' || s === 'E' ? -1 : 1));
-        wallsG.add(leaf);
+        wallsG.add(leaf); d._leaf = leaf; d._c = [ax + ux * c, az + uz * c];
       }
       cur = c + w / 2;
     }
@@ -5227,8 +5227,32 @@ function snapToWalls() { // muebles altos con modelo: la espalda pegada a la par
       else if (Math.abs(w.az - w.bz) < 0.01) { const wz = w.az; if (sl.x < Math.min(w.ax, w.bx) || sl.x > Math.max(w.ax, w.bx)) continue;
         const g = wz < sl.z ? bb.min.z - (wz + 0.13) : (wz - 0.13) - bb.max.z; if (g > 0.005 && g < 0.45 && (!best || g < best.g)) best = { g, dx: 0, dz: wz < sl.z ? -g : g }; } }
     if (best) { o.position.x += best.dx; o.position.z += best.dz; } } }
+// ---------- PC: puertas cerradas que se abren con F o clic; los zombis que te persiguen las aporrean hasta reventarlas ----------
+const PDOORS = [];
+function pcxDoors() {
+  const skip = /Camarote|Puente de mando|Bodega del Mistral|Sótano|faro/i;
+  doors.forEach((dr, i) => { const cfg = (dr.b.doors || []).find(q => q._dr === undefined && q._leaf && Math.hypot(q._c[0] - dr.x, q._c[1] - dr.z) < 0.05); if (!cfg || skip.test(dr.b.name)) return; cfg._dr = i;
+    const D = { i, dr, leaf: cfg._leaf, lp: cfg._leaf.position.clone(), lr: cfg._leaf.rotation.y, seg: { ax: dr.zw.ax, az: dr.zw.az, bx: dr.zw.bx, bz: dr.zw.bz, door: true }, closed: false, hp: 100, bangT: 0 };
+    const sx = { x: dr.x, z: dr.z, w: Math.abs(dr.ux) > 0.5 ? dr.w : 1.8, d: Math.abs(dr.ux) > 0.5 ? 1.8 : dr.w, ry: 0, kind: 'Puerta', mesh: D.leaf, door: D, done: false,
+      secret: { n: 'Puerta', again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: () => doorToggle(D) } };
+    D.sx = sx; PCX_S.push(sx); PDOORS.push(D); doorSet(D, !FLAGS['dro_' + i], true); }); }
+function doorSet(D, closed, quiet) { if (D.broken) closed = false; if (D.closed === closed) return; D.closed = closed;
+  const L = D.leaf, dr = D.dr; if (closed) { L.position.set(dr.x - D.dr.b.walls.position.x, 1.15, dr.z - D.dr.b.walls.position.z); L.rotation.y = -Math.atan2(dr.uz, dr.ux); walls.push(D.seg); }
+  else { L.position.copy(D.lp); L.rotation.y = D.lr; const k = walls.indexOf(D.seg); if (k >= 0) walls.splice(k, 1); }
+  zwCache = null; if (!quiet) { try { burst(0.12, closed ? 260 : 420, 1.5, 0.35); } catch (e) {} addLure(dr.x, dr.z, 0.8, 5); } }
+function doorToggle(D) { if (D.broken) return info('La puerta está reventada: ya no cierra'); doorSet(D, !D.closed); FLAGS['dro_' + D.i] = D.closed ? 0 : 1; info(D.closed ? 'Cierras la puerta' : 'Abres la puerta'); }
+let _drT = 0;
+function doorsTick(dt) { if ((_drT -= dt) > 0 && !PDOORS.some(D => D.bang)) return; _drT = 0.25;
+  for (const D of PDOORS) { D.bang = false; if (!D.closed) continue; const dr = D.dr;
+    // zombis que te persiguen y se topan con la puerta: la aporrean (se oye y atrae a más) hasta reventarla
+    let n = 0; for (const z of zombies) if (!z.dead && z.state === 'chase' && Math.abs(z.pos.x - dr.x) < 1.4 && Math.abs(z.pos.z - dr.z) < 1.4) n++;
+    if (!n) continue; D.bang = true; D.hp -= 0.25 * n * 1.6; D.bangT -= 0.25;
+    if (D.bangT <= 0) { D.bangT = 0.85; try { burst(0.2, 140 + Math.random() * 60, 1.2, 0.55); burst(0.08, 900, 2, 0.18, 0.02); } catch (e) {} addLure(dr.x, dr.z, 3, 16); D.leaf.position.y = 1.15 + (Math.random() - 0.5) * 0.04; }
+    if (D.hp <= 0) { D.broken = true; doorSet(D, false, true); D.leaf.visible = false; FLAGS['dro_' + D.i] = 2; try { burst(0.5, 200, 0.8, 0.8); } catch (e) {} addLure(dr.x, dr.z, 5, 22);
+      if (Math.hypot(player.pos.x - dr.x, player.pos.z - dr.z) < 25) info('¡Han reventado una puerta!'); } } }
+function doorsSync() { for (const D of PDOORS) { const f = FLAGS['dro_' + D.i] || 0; if (f === 2 && !D.broken) { D.broken = true; doorSet(D, false, true); D.leaf.visible = false; } else if (f !== 2) { if (D.broken) { D.broken = false; D.leaf.visible = true; D.hp = 100; } doorSet(D, !f, true); } } }
 function pcxLate() {
-  snapToWalls();
+  snapToWalls(); pcxDoors();
   searchables.push(...FILL_S); FILL_S.length = 0;
   pcxGrass(); pcxCabinets(); pcxTaps(); // al final de la carga: registros de la ampliación y unos zombis por las calles nuevas
   searchables.push(...PCX_S);
@@ -5451,7 +5475,7 @@ function pcAniso() { const a = CFG.q === 'ultra' ? renderer.capabilities.getMaxA
 function pcTick(dt) {
   if (CFG.q === 'ultra' && (_anisoT -= dt) <= 0) { _anisoT = 6; pcAniso(); }
   if (!PC.on) return;
-  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); lpTick(); if (PCX) { pcxEnsure(dt); grassTick(dt); } bushTick(dt); woundTick(dt);
+  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); lpTick(); if (PDOORS.length) { doorsTick(dt); if ((HOV.dsT = (HOV.dsT || 0) - dt) <= 0) { HOV.dsT = 2; doorsSync(); } } if (PCX) { pcxEnsure(dt); grassTick(dt); } bushTick(dt); woundTick(dt);
   if (PC.R && AIM.on && aimOK()) { const d = pcMouseDir(); if (d != null) AIM.dir = d; } // la mira sigue al cursor
   else if (PC.R && AIM.on && !aimOK()) { AIM.on = false; AIM.active = false; if (AIM.cone) AIM.cone.visible = false; }
   if (PC.L && !GUNS[player.weapon] && playing && !modalOpen && player.atkCd <= 0) { pcFace(); attack(); } // mantener el clic: golpes seguidos
@@ -5537,6 +5561,7 @@ function pcHover(dt) {
   let t = `<b>${I.name}</b>`;
   if (st === 'lejos') t += ' · <span style="opacity:.7">Acércate</span>';
   else if (st === 'vacio') t += ' · <span style="opacity:.7">vacío</span>' + (canBreak ? ` · ${k('X')} Romper` : '');
+  else if (sx.door) t = `<b>Puerta</b> · ${k('F')} ${sx.door.broken ? 'reventada' : sx.door.closed ? 'Abrir' : 'Cerrar'}`;
   else t += ` · ${k('F')} ${ap ? 'Apartar' : sx.secret ? 'Usar' : 'Registrar'}` + (canBreak ? ` · ${k('X')} Romper` : '');
   if (HOV.brk) t = `<b>${I.name}</b> · rompiendo…`;
   pcTip.innerHTML = t; pcTip.style.left = PC.mx + 'px'; pcTip.style.top = PC.my + 'px'; pcTip.style.display = 'block'; }
