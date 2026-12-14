@@ -929,7 +929,7 @@ function palm(x, z) { return tree3d(Math.random() < 0.5 ? 'palmera' : 'palmera_n
 const TREE3D = { pino: [10.5, 0.45], olivo: [5.2, 0.5], algarrobo: [6.2, 0.5], palmera: [9.5, 0.35], cipres: [9.0, 0.5], adelfa: [2.6, 0.55], carrasco: [8.5, 0.4], arbol: [7.0, 0.45], palmito: [1.8, 0.6], chumbera: [3.6, 0.6], olivo_n: [5.2, 0.5], algarrobo_n: [6.2, 0.5], palmera_n: [9.5, 0.35], adelfa_n: [2.6, 0.55], romero: [1.1, 0.5], pita: [1.6, 0.7], naranjo: [2.7, 0.4], higuera: [3.3, 0.45], arbol_seco: [6.0, 0.3] }; // altura, radio de choque
 const treeSpots = { pino: [], olivo: [], algarrobo: [], palmera: [], cipres: [], adelfa: [], carrasco: [], arbol: [], palmito: [], chumbera: [], olivo_n: [], algarrobo_n: [], palmera_n: [], adelfa_n: [], romero: [], pita: [], naranjo: [], higuera: [], arbol_seco: [] };
 const BUSHES = [], BUSH_K = /^(adelfa|adelfa_n|romero|palmito)$/; // PC: arbustos grandes que se atraviesan (suenan)
-function tree3d(kind, x, z, s = 1) { if (z > 900 && z < 1250 && typeof m3zc === 'function' && Math.abs(z - m3zc(x)) < 5.5) return; /* nunca encima de la carretera */ treeSpots[kind].push({ x, z, s: s * rnd(0.88, 1.12), ry: rnd(0, 6.28) }); if (IS_PC && BUSH_K.test(kind)) { BUSHES.push({ x, z, r: TREE3D[kind][1] * s + 0.25 }); return; } blockers.push({ x, z, r: TREE3D[kind][1] * s }); }
+function tree3d(kind, x, z, s = 1) { if (z > 900 && z < 1250 && typeof m3zc === 'function' && Math.abs(z - m3zc(x)) < 5.5) return; /* nunca encima de la carretera */ const sp0 = { x, z, s: s * rnd(0.88, 1.12), ry: rnd(0, 6.28) }; treeSpots[kind].push(sp0); if (IS_PC && BUSH_K.test(kind)) { BUSHES.push({ x, z, r: TREE3D[kind][1] * s + 0.25, sp: sp0, sh: 0 }); return; } blockers.push({ x, z, r: TREE3D[kind][1] * s }); }
 for (let i = 0; i < 46; i++) { const a = Math.random(); let x, z; if (a < 0.33) { x = rnd(-135, -92); z = rnd(-135, 38); } else if (a < 0.66) { x = rnd(92, 135); z = rnd(-135, 38); } else { x = rnd(-135, 135); z = rnd(-135, -92); } tree3d(Math.random() < 0.6 ? 'pino' : 'carrasco', x, z, rnd(0.85, 1.15)); } // monte fuera del pueblo
 let treesCut = 0;
 function placeTrees3D() {
@@ -943,7 +943,7 @@ function placeTrees3D() {
       if (buildings.some(b => b.roof && sp.x > b.x0 - mg && sp.x < b.x1 + mg && sp.z > b.z0 - mg && sp.z < b.z1 + mg)) { const bi = blockers.findIndex(q => q.x === sp.x && q.z === sp.z); if (bi >= 0) blockers.splice(bi, 1); treesCut++; continue; }
       const t = src.clone(true), holder = new THREE.Group(); t.scale.setScalar(k * sp.s); t.position.set(-cx * k * sp.s, -bb.min.y * k * sp.s, -cz * k * sp.s);
       const mats = []; t.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); mats.push(o.material); o.castShadow = true; o.receiveShadow = true; } });
-      holder.add(t); holder.position.set(sp.x, 0, sp.z); holder.rotation.y = sp.ry; scene.add(holder);
+      holder.add(t); holder.position.set(sp.x, 0, sp.z); holder.rotation.y = sp.ry; scene.add(holder); sp.holder = holder;
       crowns.push({ x: sp.x, z: sp.z, mats, a: 1, r: /adelfa|palmito|romero|pita/.test(kind) ? 1.5 : /cipres|palmera|naranjo/.test(kind) ? 2.2 : 3.2 }); // todos se aclaran al acercarte
     }
   }
@@ -5203,6 +5203,12 @@ function bushTick(dt) { const px = player.pos.x, pz = player.pos.z, mv = Math.hy
   let inB = null; if (!ROOF.on) for (const b of BUSHES) if (Math.abs(b.x - px) < b.r && Math.abs(b.z - pz) < b.r && Math.hypot(b.x - px, b.z - pz) < b.r) { inB = b; break; }
   if (inB && mv > 0.005 && mv < 1) { player.pos.x = _bushLX + (px - _bushLX) * 0.55; player.pos.z = _bushLZ + (pz - _bushLZ) * 0.55; // dentro del arbusto vas despacio
     if ((_bushS -= dt) <= 0) { _bushS = 0.3; burst(0.28 + Math.random() * 0.12, 1500 + Math.random() * 1500, 0.55, 0.2, 0, 'bandpass'); addLure(px, pz, 2, 10); } }
+  if (inB && mv > 0.005) inB.sh = 1; // el arbusto se sacude y se aparta hacia el lado contrario
+  const tt = performance.now() / 1000;
+  for (const b of BUSHES) { if (!(b.sh > 0.001) || !b.sp.holder) continue; const H = b.sp.holder, dx = b.x - player.pos.x, dz = b.z - player.pos.z, dl = Math.hypot(dx, dz) || 1;
+    const lean = inB === b ? 0.16 : 0, w = Math.sin(tt * 17 + b.x) * 0.07 * b.sh;
+    H.rotation.set(0, 0, 0); H.rotateOnWorldAxis(new THREE.Vector3(dz / dl, 0, -dx / dl), lean + w); H.rotateY(b.sp.ry);
+    if (inB !== b) { b.sh *= Math.pow(0.04, dt); if (b.sh < 0.002) { b.sh = 0; H.rotation.set(0, b.sp.ry, 0); } } }
   _bushLX = player.pos.x; _bushLZ = player.pos.z; }
 function sitToggle() { if (!playing || modalOpen || RIDE.on || searching) return; player.sit = !player.sit; if (player.sit) { player.cr = false; info('Te sientas a descansar: recuperas el aliento más rápido (muévete para levantarte)'); } }
 addEventListener('keydown', e => { if (PC.on && e.code === 'KeyV' && !e.repeat) sitToggle(); });
@@ -5427,7 +5433,7 @@ function pcSearch() { const pk = pcPick(); if (!pk) return false; nearS = pk; st
 { const K = { bLight: 'L', bMap: 'M', bBag: 'Tab', bCraft: 'G', bSleep: 'Z', bSearch: 'F', bBar: 'B', bQuit: 'Esc' }; for (const id in K) { const e = $(id); if (e) e.dataset.key = K[id]; } }
 if (PC.on) $('help').innerHTML = 'H · controles';
 
-window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon, HOV, pcBreak, pcSearch }; window.__surf = (x, z) => surfaceAt(x, z, 0); window.__snd = SND.buf;
+window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon, HOV, pcBreak, pcSearch, BUSHES }; window.__surf = (x, z) => surfaceAt(x, z, 0); window.__snd = SND.buf;
 window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
