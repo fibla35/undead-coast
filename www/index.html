@@ -928,7 +928,8 @@ function palm(x, z) { return tree3d(Math.random() < 0.5 ? 'palmera' : 'palmera_n
 // árboles 3D de Albert (TRELLIS): se colocan cuando terminan de cargar
 const TREE3D = { pino: [10.5, 0.45], olivo: [5.2, 0.5], algarrobo: [6.2, 0.5], palmera: [9.5, 0.35], cipres: [9.0, 0.5], adelfa: [2.6, 0.55], carrasco: [8.5, 0.4], arbol: [7.0, 0.45], palmito: [1.8, 0.6], chumbera: [3.6, 0.6], olivo_n: [5.2, 0.5], algarrobo_n: [6.2, 0.5], palmera_n: [9.5, 0.35], adelfa_n: [2.6, 0.55], romero: [1.1, 0.5], pita: [1.6, 0.7], naranjo: [2.7, 0.4], higuera: [3.3, 0.45], arbol_seco: [6.0, 0.3] }; // altura, radio de choque
 const treeSpots = { pino: [], olivo: [], algarrobo: [], palmera: [], cipres: [], adelfa: [], carrasco: [], arbol: [], palmito: [], chumbera: [], olivo_n: [], algarrobo_n: [], palmera_n: [], adelfa_n: [], romero: [], pita: [], naranjo: [], higuera: [], arbol_seco: [] };
-function tree3d(kind, x, z, s = 1) { if (z > 900 && z < 1250 && typeof m3zc === 'function' && Math.abs(z - m3zc(x)) < 5.5) return; /* nunca encima de la carretera */ treeSpots[kind].push({ x, z, s: s * rnd(0.88, 1.12), ry: rnd(0, 6.28) }); blockers.push({ x, z, r: TREE3D[kind][1] * s }); }
+const BUSHES = [], BUSH_K = /^(adelfa|adelfa_n|romero|palmito)$/; // PC: arbustos grandes que se atraviesan (suenan)
+function tree3d(kind, x, z, s = 1) { if (z > 900 && z < 1250 && typeof m3zc === 'function' && Math.abs(z - m3zc(x)) < 5.5) return; /* nunca encima de la carretera */ treeSpots[kind].push({ x, z, s: s * rnd(0.88, 1.12), ry: rnd(0, 6.28) }); if (IS_PC && BUSH_K.test(kind)) { BUSHES.push({ x, z, r: TREE3D[kind][1] * s + 0.25 }); return; } blockers.push({ x, z, r: TREE3D[kind][1] * s }); }
 for (let i = 0; i < 46; i++) { const a = Math.random(); let x, z; if (a < 0.33) { x = rnd(-135, -92); z = rnd(-135, 38); } else if (a < 0.66) { x = rnd(92, 135); z = rnd(-135, 38); } else { x = rnd(-135, 135); z = rnd(-135, -92); } tree3d(Math.random() < 0.6 ? 'pino' : 'carrasco', x, z, rnd(0.85, 1.15)); } // monte fuera del pueblo
 let treesCut = 0;
 function placeTrees3D() {
@@ -1895,7 +1896,7 @@ const ITEMS = {
   llave_maestra: ['Llave maestra de caravanas', 'key', 0], llave_caravana: ['Llave de la caravana', 'key', 0], llave_ermitano: ['Llave del ermitaño', 'key', 0], semillas: ['Semillas raras', 'mat', 0], harina: ['Harina', 'raw', 0], champan: ['Champán', 'drink', 6], carpa: ['Carpa', 'raw', 0], bombilla: ['Bombilla del faro', 'mat', 0], anillo_alc: ['Anillo de la alcaldesa', 'key', 0], oro: ['Cofre de oro', 'mat', 0], placa: ['Placa con código', 'key', 0], remos: ['Remos buenos', 'key', 0], prismaticos_n: ['Prismáticos nocturnos', 'key', 0], chaleco: ['Chaleco antibalas', 'key', 0], diario_abuelo: ['Diario del abuelo', 'key', 0], traje_buzo: ['Traje de buzo', 'mat', 0], caliz: ['Cáliz de plata', 'mat', 0], llave_capilla: ['Llave de la capilla', 'key', 0], generador: ['Generador portátil', 'part', 0], llave_toro: ['Llaves de la camioneta de Toro', 'key', 0],
   muestra: ['Muestras del virus', 'key', 0], manivela: ['Manivela de pescante', 'part', 0], papeles_nereo: ['Papeles de Nereo Biotech', 'key', 0], foto_capitan: ['Foto de la familia del capitán', 'key', 0], carta_nautica: ['Carta náutica', 'key', 0], bengala_rescate: ['Bengala de rescate', 'key', 0],
   monedas: ['Monedas antiguas', 'mat', 0], anillo: ['Anillo de oro', 'mat', 0], gafas_buceo: ['Gafas de buceo', 'part', 0], cristal: ['Cristal de cuarzo', 'mat', 0], nota_doblada: ['Nota doblada', 'key', 0],
-  venda: ['Venda', 'heal', 15], yodo: ['Yodo', 'heal', 8], alcohol: ['Alcohol desinfectante', 'heal', 8], gasas: ['Gasas', 'heal', 10], analgesicos: ['Analgésicos', 'heal', 25], botiquin: ['Botiquín', 'heal', 50],
+  venda: ['Venda', 'heal', 15], venda_lavada: ['Venda lavada sin jabón', 'heal', 10], venda_sucia: ['Venda sucia', 'mat', 0], jabon: ['Jabón', 'mat', 0], yodo: ['Yodo', 'heal', 8], alcohol: ['Alcohol desinfectante', 'heal', 8], gasas: ['Gasas', 'heal', 10], analgesicos: ['Analgésicos', 'heal', 25], botiquin: ['Botiquín', 'heal', 50],
 };
 const LOOT = [ // [patrón del sitio, objetos posibles, probabilidad de encontrar algo]
   [/Camarote/, ['agua', 'atun', 'venda', 'balas', 'chocolate', 'galletas', 'analgesicos', 'refresco', 'cuerda'], 0.75],
@@ -1937,8 +1938,8 @@ const LOOT = [ // [patrón del sitio, objetos posibles, probabilidad de encontra
   [/Ferreter|Taller/, ['clavos', 'clavos', 'cuerda', 'cinta_americana', 'agua', 'alcohol'], 0.6],
   [/Dormitorio|Armario del dormitorio|Mesilla|Cómoda/, ['venda', 'analgesicos', 'chocolate', 'agua', 'bengala', 'cuerda', 'monedas', 'galletas', 'anillo'], 0.55],
   [/Altillo de cocina/, ['atun', 'fabada', 'galletas', 'chocolate', 'agua', 'refresco', 'alcohol', 'atun'], 0.6],
-  [/Armario del baño/, ['venda', 'analgesicos', 'alcohol', 'gasas'], 0.35],
-  [/^Baño$/, ['venda', 'agua'], 0.15],
+  [/Armario del baño/, ['venda', 'analgesicos', 'alcohol', 'gasas', 'jabon', 'jabon'], 0.4],
+  [/^Baño$/, ['jabon', 'venda'], 0.2],
   [/Salón|Mueble del salón/, ['galletas', 'chocolate', 'refresco', 'vino', 'cerveza', 'monedas', 'agua'], 0.45],
   [/Mostrador de la tienda/, ['monedas', 'monedas', 'agua', 'chocolate', 'refresco'], 0.7],
   [/Mercería/, ['gorra', 'panuelo', 'gafas_sol', 'mochila_escolar', 'mochila_montana'], 0.8],
@@ -2161,7 +2162,9 @@ function useItem(k) {
     drawInv(); return; }
   if (type === 'food') { if (player.food > 97) return info('No tienes hambre'); player.food = Math.min(100, player.food + v); if (CANS.includes(k) || k === 'conserva') addItem('lata_vacia'); }
   if (type === 'drink') { if (player.water > 97) return info('No tienes sed'); player.water = Math.min(100, player.water + v); if (k === 'agua_sucia' && Math.random() < 0.35) { player.hp -= 12; setTimeout(() => info('El agua sin tratar te ha sentado mal (-12 salud). Hiérvela o fíltrala.'), 600); } }
-  if (type === 'heal') { if (player.hp > 99 && !player.bleed) return info('No estás herido'); player.hp = Math.min(100, player.hp + v * (PK.has('medico') ? 1.5 : 1)); player.bleed = false; if (k === 'yodo' || k === 'alcohol') player.infect = 0; }
+  if (type === 'heal' && IS_PC && player.wound) { const W = player.wound; // PC: curar la herida
+    if (/^(yodo|alcohol)$/.test(k)) { W.dis = 1; W.inf = Math.max(0, W.inf - 0.6); W.wi = 0; } else if (/^(venda|venda_lavada|gasas|botiquin)$/.test(k)) woundBandage(k); }
+  if (type === 'heal') { if (player.hp > 99 && !player.bleed && !(IS_PC && player.wound)) return info('No estás herido'); player.hp = Math.min(100, player.hp + v * (PK.has('medico') ? 1.5 : 1)); player.bleed = false; if (k === 'yodo' || k === 'alcohol') player.infect = 0; }
   inv[k]--; if (!inv[k]) delete inv[k]; info(name + (type === 'heal' ? ' · +' + v + ' salud' : '')); drawInv();
 }
 function drawInv() { if (FLAGS.libPin) try { drawMissions(); } catch (e) {}
@@ -2182,7 +2185,7 @@ function updateNeeds(dt, moving, running) {
   if (player.food <= 0 || player.water <= 0) { player.hp -= dt * 0.8; if (!updateNeeds.warn || performance.now() - updateNeeds.warn > 8000) { updateNeeds.warn = performance.now(); info(player.water <= 0 ? 'Te mueres de sed' : 'Te mueres de hambre'); } }
   // buscar el mueble más cercano sin registrar
   nearS = null; let bd = 1.0;
-  for (const sx of searchables) { if (sx.done || (sx.roof || null) !== (ROOF.on ? ROOF.set : null)) continue; const d = distToBox(sx, player.pos) + (sx.lowP ? 0.55 : 0); if (d < bd) { bd = d; nearS = sx; } } // el compañero no le quita el sitio a lo que hay que registrar
+  for (const sx of searchables) { if (sx.done || (sx.roof || null) !== (ROOF.on ? ROOF.set : null) || (sx._src && !sx._src.done)) continue; const d = distToBox(sx, player.pos) + (sx.lowP ? 0.55 : 0); if (d < bd) { bd = d; nearS = sx; } } // el compañero no le quita el sitio a lo que hay que registrar
   $('bSearch').style.display = nearS && !searching ? 'block' : 'none'; { const ap = nearS && APT_KIND.has(nearS.kind); $('bSearch').dataset.lbl = ap ? 'Apartar' : 'Registrar'; $('bSearch').classList.toggle('apt', !!ap); } aptSync();
   if (searching) {
     if (moving || player.hurt > 0 || distToBox(searching.s, player.pos) > (searching.reach || 1.3)) { searching = null; progHide(); info('Registro interrumpido'); }
@@ -2266,7 +2269,7 @@ $('bSleep').addEventListener('pointerdown', e => { e.stopPropagation(); sleep();
 const SAVE_KEY = 'undeadcoast_save_v1';
 function saveGame() {
   if (!playing) return;
-  const data = { v: 1, pos: [player.pos.x, player.pos.z], dir: player.dir, hp: player.hp, st: player.st, food: player.food, water: player.water, bleed: !!player.bleed,
+  const data = { v: 1, pos: [player.pos.x, player.pos.z], dir: player.dir, hp: player.hp, st: player.st, food: player.food, water: player.water, bleed: !!player.bleed, wound: player.wound || null,
     kills: player.kills, played: (performance.now() - player.t0) / 1000, inv: { ...inv }, wdur: { ...wdur }, weapon: player.weapon, world: { ...world },
     searched: searchables.map((sx, i) => sx.done ? i : -1).filter(i => i >= 0), bars: doors.map((d, i) => d.hp > 0 ? [i, Math.round(d.hp)] : null).filter(Boolean), said: [...said], mis: MIS, horde: HORDE, drop: DROP, notes: [...NOTES_GOT], coll: [...COLL_GOT], secrets: [...SECRETS_DONE], pk: [...PK], lv: { ...LV }, flags: { ...FLAGS }, dog: DOG.on, other: OTHER.map(o => !!o.done), wx: { ...WX } };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) { }
@@ -2274,7 +2277,7 @@ function saveGame() {
 function loadSave() { try { const t = localStorage.getItem(SAVE_KEY); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
 function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { } }
 function applySave(d) {
-  player.pos.set(d.pos[0], 0, d.pos[1]); player.dir = d.dir; player.hp = d.hp; player.st = d.st; player.food = d.food; player.water = d.water; player.bleed = d.bleed;
+  player.pos.set(d.pos[0], 0, d.pos[1]); player.dir = d.dir; player.hp = d.hp; player.st = d.st; player.food = d.food; player.water = d.water; player.bleed = d.bleed; player.wound = d.wound || null;
   player.kills = d.kills; player.t0 = performance.now() - d.played * 1000;
   Object.assign(inv, d.inv); Object.assign(wdur, d.wdur); Object.assign(world, d.world);
   for (const i of d.searched) { const sx = searchables[i]; if (sx && !sx.done) { sx.done = true; if (sx.mesh && sx.mesh.material) { sx.mesh.material = sx.mesh.material.clone(); sx.mesh.material.color.multiplyScalar(0.75); } } }
@@ -2563,6 +2566,7 @@ function update(dt) {
   missionsTick(dt); systemsTick(dt); musicTick(dt); pcTick(dt); zombieSoundTick(dt);
   // player move
   let mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x, mz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0) + joy.y;
+  if (player.sit) { if (Math.hypot(mx, mz) > 0.2 || player.hurt > 0) player.sit = false; else { mx = 0; mz = 0; } } // sentado: al moverte te levantas
   if (MG.on) { mx = 0; mz = 0; }
   const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
   const ppx = player.pos.x, ppz = player.pos.z;
@@ -2576,7 +2580,7 @@ function update(dt) {
     const want = Math.atan2(wx, wz); let dd = want - player.dir; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); if (!(player.swing > (player.swingT || SWING) * 0.4)) player.dir += dd * Math.min(1, dt * 12);
   }
   aimTick(dt, ml > 0.15);
-  player.st = Math.max(0, Math.min(100, player.st + (running && !RIDE.on ? -16 : 9) * dt));
+  player.st = Math.max(0, Math.min(100, player.st + (running && !RIDE.on ? -16 : player.sit ? 27 : 9) * dt));
   collide(player.pos, 0.35); collidePier(player.pos);
   { // pasos sincronizados con la distancia real recorrida: el pie de apoyo no patina
     const moved = Math.hypot(player.pos.x - ppx, player.pos.z - ppz), kk = player.k || 1;
@@ -2612,6 +2616,10 @@ function update(dt) {
   if (player.crk > 0.01) { const c = player.crk, B = po.userData.bones;
     B.thighL.rotation.x -= 0.8 * c; B.thighR.rotation.x -= 0.8 * c; B.shinL.rotation.x += 1.2 * c; B.shinR.rotation.x += 1.2 * c;
     B.footL.rotation.x -= 0.4 * c; B.footR.rotation.x -= 0.4 * c; B.spine.rotation.x += 0.3 * c; B.chest.rotation.x += 0.15 * c; B.head.rotation.x -= 0.3 * c; }
+  player.sitk = (player.sitk || 0) + ((player.sit ? 1 : 0) - (player.sitk || 0)) * Math.min(1, dt * 6);
+  if (player.sitk > 0.01) { const c = player.sitk, B = po.userData.bones; po.position.y -= 0.74 * c; // sentado en el suelo, piernas delante y brazos sobre las rodillas
+    B.thighL.rotation.x = -1.45 * c; B.thighR.rotation.x = -1.4 * c; B.shinL.rotation.x = 1.3 * c; B.shinR.rotation.x = 1.25 * c; B.thighL.rotation.z -= 0.12 * c; B.thighR.rotation.z += 0.12 * c;
+    B.spine.rotation.x = 0.25 * c; B.upperArmL.rotation.x = -0.75 * c; B.upperArmR.rotation.x = -0.75 * c; B.foreArmL.rotation.x = -0.9 * c; B.foreArmR.rotation.x = -0.9 * c; B.head.rotation.x = 0.1 * c; }
   if (flashOn && !(player.swing > 0)) { const B = po.userData.bones; B.upperArmL.rotation.x = -0.55; B.foreArmL.rotation.x = -0.6; }
   { const G = GUNS[player.weapon]; if (G) { const B = po.userData.bones, r = player.swing > 0 ? Math.sin((1 - player.swing / (player.swingT || SWING)) * Math.PI) : 0; // apuntar: brazo estirado al frente, retroceso al disparar
     B.upperArmR.rotation.x = -1.15 + r * 0.2; B.upperArmR.rotation.z = 0.04; B.foreArmR.rotation.x = -0.12 - r * 0.15; B.chest.rotation.y = 0.12;
@@ -2768,7 +2776,7 @@ function die() {
 }
 function start(resume) {
   closeModal();
-  player.pos.set(0, 0, -10); player.hp = 100; player.st = 100; said.clear(); talkQ.length = 0; talkT = 0; $('talk').classList.remove('show'); player.food = 80; player.water = 75; player.bleed = false; player.cr = false; $('bCrouch').classList.remove('on'); for (const k in wdur) delete wdur[k]; player.kills = 0; world.hour = 16; world.day = 1; toggleFlash(false); for (const d of doors) if (d.hp > 0) unbarricade(d); barring = null;
+  player.pos.set(0, 0, -10); player.hp = 100; player.st = 100; said.clear(); talkQ.length = 0; talkT = 0; $('talk').classList.remove('show'); player.food = 80; player.water = 75; player.bleed = false; player.wound = null; player.sit = false; player.cr = false; $('bCrouch').classList.remove('on'); for (const k in wdur) delete wdur[k]; player.kills = 0; world.hour = 16; world.day = 1; toggleFlash(false); for (const d of doors) if (d.hp > 0) unbarricade(d); barring = null;
   for (const k in inv) delete inv[k]; setWeapon(null); drawInv(); searching = null; progHide();
   for (const sx of searchables) if (sx.done) { sx.done = false; if (sx.mesh && sx.mesh.material) sx.mesh.material.color.multiplyScalar(1 / 0.75); } player.dir = Math.PI; player.t0 = performance.now();
   for (const z of zombies) respawn(z);
@@ -5144,7 +5152,7 @@ function pcxGrass() {
 function grassTick(dt) { if (!GRASS.mat) return; const sh = GRASS.mat.userData.sh; GRASS.t += dt;
   if (sh) { sh.uniforms.uT.value = GRASS.t; sh.uniforms.uP.value.set(player.pos.x, player.pos.z); }
   const mv = Math.hypot(player.pos.x - GRASS.lx, player.pos.z - GRASS.lz); GRASS.lx = player.pos.x; GRASS.lz = player.pos.z;
-  if (mv > 0.012 && mv < 1 && !ROOF.on && GRASS.cells.has(Math.floor(player.pos.x) + ',' + Math.floor(player.pos.z)) && (GRASS.rs -= dt) <= 0) {
+  if (false && mv > 0.012 && mv < 1 && !ROOF.on && GRASS.cells.has(Math.floor(player.pos.x) + ',' + Math.floor(player.pos.z)) && (GRASS.rs -= dt) <= 0) {
     const run = mv / Math.max(dt, 1e-3) > 4.5; GRASS.rs = run ? 0.22 : 0.36; // roce de la hierba: se oye y atrae a los zombis cercanos
     burst(0.22 + Math.random() * 0.12, 1800 + Math.random() * 1400, 0.6, run ? 0.16 : 0.1, 0, 'bandpass'); addLure(player.pos.x, player.pos.z, 1.5, run ? 9 : 5); } }
 // altillos de cocina y armarios de baño: más sitios que registrar en cada casa
@@ -5158,8 +5166,48 @@ function pcxCabinets() {
     if (!inB(x, z)) continue; // solo dentro de casa, contra la pared
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cabMat); m.position.set(x, up + (bath ? 1.5 : 1.68), z); m.rotation.y = sl.ry || 0; m.castShadow = true; (sl.parent || scene).add(m);
     PCX_S.push({ x, z, w: w + 0.2, d: 0.8, ry: 0, kind: bath ? 'Armario del baño' : 'Altillo de cocina', mesh: m, done: false, roof: rs || null }); } }
+// ---------- PC · heridas, vendas, grifos, arbustos y sentarse ----------
+// Herida (arañazo): sangra hasta que la vendas. La venda se ensucia y hay que cambiarla; si no, se infecta.
+// Alcohol o yodo desinfectan. Las vendas sucias se lavan en un grifo: con jabón quedan limpias y desinfectadas; sin jabón, menos eficaces.
+const WD = { t: 0, el: null };
+function woundNew() { player.wound = { dirt: 0, inf: 0, band: 0, poor: 0, dis: 0, heal: 0, wd: 0, wi: 0 }; }
+function woundBandage(k) { const W = player.wound; if (!W) return;
+  if (W.band) { addItem('venda_sucia'); info('Te quitas la venda vieja: ahora tienes una venda sucia'); }
+  W.band = 1; W.dirt = 0; W.poor = k === 'venda_lavada' ? 1 : 0; W.wd = 0; }
+function woundTick(dt) { const W = player.wound;
+  if (!WD.el) { WD.el = document.createElement('div'); WD.el.style.cssText = 'position:fixed;left:12px;top:108px;z-index:6;font:500 13px Oswald,system-ui,sans-serif;padding:3px 9px;border-radius:6px;background:rgba(20,16,12,.7);color:#efe6d6;pointer-events:none;display:none'; document.body.appendChild(WD.el); }
+  if (player.bleed && !W) woundNew();
+  if (!W) { WD.el.style.display = 'none'; return; }
+  if (W.band) { W.dirt = Math.min(1, W.dirt + dt / (W.poor ? 110 : 170)); if (W.dirt >= 1 && !W.wd) { W.wd = 1; info('La venda está sucia: cámbiala o la herida se infectará'); } }
+  const risk = !W.band ? 0.6 : W.dirt >= 1 ? 1 : W.poor ? 0.3 : 0; W.inf = Math.min(1, W.inf + dt * risk * (W.dis ? 0.35 : 1) / 220);
+  if (W.inf > 0.25) { player.hp -= dt * 0.3 * W.inf; if (!W.wi) { W.wi = 1; info('La herida se ha infectado: desinféctala con alcohol o yodo y pon una venda limpia'); } }
+  if (W.band && W.dirt < 1 && W.inf <= 0.25) { W.heal += dt; if (W.heal > 240) { player.wound = null; info('La herida se ha cerrado'); addItem('venda_sucia'); drawInv(); return; } }
+  const st = !W.band ? '<b style="color:#e0563a">sin vendar</b>' : W.dirt >= 1 ? '<b style="color:#d8a03a">venda sucia</b>' : W.poor ? 'venda lavada sin jabón' : 'venda limpia';
+  WD.el.innerHTML = `Herida: ${st}${W.inf > 0.25 ? ' · <b style="color:#e0563a">infectada</b>' : W.dis ? ' · desinfectada' : ''}`; WD.el.style.display = 'block'; }
+function tapUse() { // grifo de cocina o baño: beber, llenar agua y lavar vendas (hasta que se corta el agua el día 10)
+  if (world.day >= 10) return info('Del grifo ya no sale agua: se cortó el día 10');
+  const dirty = inv.venda_sucia || 0;
+  if (dirty) { const n = dirty; delete inv.venda_sucia;
+    if (inv.jabon) { inv.jabon--; if (!inv.jabon) delete inv.jabon; addItem('venda', n); info(`Lavas ${n} ${n > 1 ? 'vendas' : 'venda'} con jabón: limpias y desinfectadas`); }
+    else { addItem('venda_lavada', n); info(`Lavas ${n} ${n > 1 ? 'vendas' : 'venda'} solo con agua: sirven, pero se ensucian antes y no desinfectan (busca jabón)`); }
+    drawInv(); return; }
+  let t = ''; if (player.water < 92) { player.water = Math.min(100, player.water + 45); t = 'Bebes del grifo. '; }
+  const got = addItem('agua', 2); drawInv(); info(t + (got ? `Llenas ${got} ${got > 1 ? 'botellas' : 'botella'} de agua` : t ? '' : 'No te caben más botellas')); }
+function pcxTaps() { // cada fregadero y lavabo es también un grifo (después de registrarlo)
+  for (const sx of [...searchables, ...PCX_S]) { const sl = typeof hovSlot === 'function' ? hovSlot(sx) : null; if (!sl || !/^m_(fregadero|lavabo)$/.test(sl.key) || sx._tap) continue;
+    const t = { x: sx.x, z: sx.z + 0.001, w: sx.w, d: sx.d, ry: 0, kind: 'Grifo', mesh: sx.mesh, _sl: sl, done: false, roof: sx.roof || null, secret: { n: 'Grifo', again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: tapUse } };
+    t._src = sx; sx._tap = t; PCX_S.push(t); } }
+// arbustos grandes: se pueden atravesar despacio, suenan y te delatan
+let _bushLX = 0, _bushLZ = 0, _bushS = 0;
+function bushTick(dt) { const px = player.pos.x, pz = player.pos.z, mv = Math.hypot(px - _bushLX, pz - _bushLZ);
+  let inB = null; if (!ROOF.on) for (const b of BUSHES) if (Math.abs(b.x - px) < b.r && Math.abs(b.z - pz) < b.r && Math.hypot(b.x - px, b.z - pz) < b.r) { inB = b; break; }
+  if (inB && mv > 0.005 && mv < 1) { player.pos.x = _bushLX + (px - _bushLX) * 0.55; player.pos.z = _bushLZ + (pz - _bushLZ) * 0.55; // dentro del arbusto vas despacio
+    if ((_bushS -= dt) <= 0) { _bushS = 0.3; burst(0.28 + Math.random() * 0.12, 1500 + Math.random() * 1500, 0.55, 0.2, 0, 'bandpass'); addLure(px, pz, 2, 10); } }
+  _bushLX = player.pos.x; _bushLZ = player.pos.z; }
+function sitToggle() { if (!playing || modalOpen || RIDE.on || searching) return; player.sit = !player.sit; if (player.sit) { player.cr = false; info('Te sientas a descansar: recuperas el aliento más rápido (muévete para levantarte)'); } }
+addEventListener('keydown', e => { if (PC.on && e.code === 'KeyV' && !e.repeat) sitToggle(); });
 function pcxLate() {
-  pcxGrass(); pcxCabinets(); // al final de la carga: registros de la ampliación y unos zombis por las calles nuevas
+  pcxGrass(); pcxCabinets(); pcxTaps(); // al final de la carga: registros de la ampliación y unos zombis por las calles nuevas
   searchables.push(...PCX_S);
   SHIPZ.ladera = [10, laderaSpot]; }
 function laderaSpot() { for (let i = 0; i < 40; i++) { const [x, z] = pick([[rnd(-50, 46), pick([-120, -147, -174]) + rnd(-1.5, 1.5)], [rnd(-2, 2), rnd(-200, -95)]]); if (Math.hypot(x - player.pos.x, z - player.pos.z) > 16) return [x, z]; } return [0, -190]; }
@@ -5228,7 +5276,7 @@ function pcFace() { const d = pcMouseDir(); if (d != null) player.dir = d; retur
     if (e.code === 'KeyJ') showMissions(99);
     if (e.code === 'ControlLeft') crouch(); }); }
 const PC_KEYS = [['WASD', 'moverse'], ['Shift', 'correr'], ['Ratón', 'el personaje mira al cursor al atacar'], ['Clic izquierdo', 'atacar o disparar (mantener: golpes seguidos)'],
-  ['Clic derecho', 'mantener: mira fina con arma de fuego (quieto se cierra; roja = a la cabeza)'], ['Espacio', 'atacar'], ['E', 'empujar'], ['F', 'registrar / hablar / usar (o el mueble marcado con el ratón)'], ['X', 'romper el mueble de madera marcado'],
+  ['Clic derecho', 'mantener: mira fina con arma de fuego (quieto se cierra; roja = a la cabeza)'], ['Espacio', 'atacar'], ['E', 'empujar'], ['F', 'registrar / hablar / usar (o el mueble marcado con el ratón)'], ['X', 'romper el mueble de madera marcado'], ['V', 'sentarse a descansar'],
   ['C o Ctrl', 'agacharse'], ['B', 'tapiar'], ['L', 'linterna'], ['Tab', 'mochila'], ['G', 'cocinar y fabricar'], ['M', 'mapa'], ['N', 'libreta'], ['J', 'encargos'], ['Z', 'dormir'],
   ['1-9', 'usar objeto'], ['Q / R', 'girar la cámara'], ['Rueda pulsada', 'girar la cámara libre'], ['Rueda', 'zoom'], ['H o F1', 'esta ayuda'], ['Esc', 'opciones']];
 const PAD_KEYS = [['Stick izquierdo', 'moverse (a fondo con L3: correr)'], ['Stick derecho', 'mirar / apuntar'], ['RT', 'atacar o disparar'], ['LT', 'mantener: mira fina'],
@@ -5282,7 +5330,7 @@ function pcAniso() { const a = CFG.q === 'ultra' ? renderer.capabilities.getMaxA
 function pcTick(dt) {
   if (CFG.q === 'ultra' && (_anisoT -= dt) <= 0) { _anisoT = 6; pcAniso(); }
   if (!PC.on) return;
-  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); if (PCX) { pcxEnsure(dt); grassTick(dt); }
+  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); if (PCX) { pcxEnsure(dt); grassTick(dt); } bushTick(dt); woundTick(dt);
   if (PC.R && AIM.on && aimOK()) { const d = pcMouseDir(); if (d != null) AIM.dir = d; } // la mira sigue al cursor
   else if (PC.R && AIM.on && !aimOK()) { AIM.on = false; AIM.active = false; if (AIM.cone) AIM.cone.visible = false; }
   if (PC.L && !GUNS[player.weapon] && playing && !modalOpen && player.atkCd <= 0) { pcFace(); attack(); } // mantener el clic: golpes seguidos
@@ -5338,6 +5386,7 @@ function pcHover(dt) {
   let sx = null; const hit = HOV.list.length ? _pcRay.intersectObjects(HOV.list, true).find(h => !h.object.userData.ol) : null;
   if (hit) { let o = hit.object; while (o && !o.userData.hsx) o = o.parent; sx = o ? o.userData.hsx : null; }
   if (!sx) { const g = pcGround(); if (g) { let bd = 0.3; for (const q of searchables) { if (q.broken || q.done || (q.roof || null) !== (ROOF.on ? ROOF.set : null)) continue; const d = distToBox(q, g); if (d < bd && distToBox(q, player.pos) < REACH + 0.5) { bd = d; sx = q; } } } } // sin modelo (marcas, secretos): solo de cerca
+  if (sx && sx.done && sx._tap) sx = sx._tap; // fregadero o lavabo ya registrado: ahora es un grifo
   if (!sx || pcZombieAtCursor()) { hovClear(); return; }
   const near = distToBox(sx, player.pos) < REACH, st = sx.done && !(sx.secret && sx.secret.again && sx.secret.again()) ? 'vacio' : near ? 'cerca' : 'lejos';
   if (HOV.sx !== sx) { hovClear(); HOV.sx = sx; } if (HOV.st !== st) { HOV.st = st; hovOutline(sx, st); }
@@ -5379,7 +5428,7 @@ function pcSearch() { const pk = pcPick(); if (!pk) return false; nearS = pk; st
 if (PC.on) $('help').innerHTML = 'H · controles';
 
 window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon, HOV, pcBreak, pcSearch }; window.__surf = (x, z) => surfaceAt(x, z, 0); window.__snd = SND.buf;
-window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
+window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
 <script>// los botones de la izquierda van justo debajo de los indicadores, midan lo que midan
