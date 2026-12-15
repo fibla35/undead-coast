@@ -366,33 +366,42 @@ function pcWinStyle(name) { return /escaparate/.test(name) ? { fr: 0x8e959b, sh:
 function pcWindow(o, x, z, nx, nz, ux, uz, y, w, hh, name) {
   if (!pcWindow.glass) { pcWindow.glass = new THREE.MeshStandardMaterial({ color: 0x41596a, metalness: 0.55, roughness: 0.12, transparent: true, opacity: 0.82 }); pcWindow.frost = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, roughness: 0.6, transparent: true, opacity: 0.9 }); pcWindow.hit = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }); }
   const S = pcWinStyle(name), ry = -Math.atan2(uz, ux), WG = o._wg || (o._wg = {}), sk = Math.round(nx) + ',' + Math.round(nz), G = WG[sk] || (WG[sk] = []), half = WALL_T / 2;
-  const box = (wu, h, dn, cu, cy, cn, col) => { const g = vcBox0(wu, h, dn, col); g.rotateY(ry); g.translate(x + ux * cu + nx * cn, cy, z + uz * cu + nz * cn); G.push(g); };
+  const box = (wu, h, dn, cu, cy, cn, col, to = G) => { const g = vcBox0(wu, h, dn, col); g.rotateY(ry); g.translate(x + ux * cu + nx * cn, cy, z + uz * cu + nz * cn); to.push(g); };
   const fw = S.big ? 0.06 : 0.075, closedSh = S.sh && !S.open;
   for (const sd of [1, -1]) { const off = sd * (half + 0.03);
     box(w, fw, 0.06, 0, y + hh / 2 - fw / 2, off, S.fr); box(w, fw, 0.06, 0, y - hh / 2 + fw / 2, off, S.fr); box(fw, hh, 0.06, -w / 2 + fw / 2, y, off, S.fr); box(fw, hh, 0.06, w / 2 - fw / 2, y, off, S.fr);
     if (!S.big && !S.frost) box(0.05, hh - 0.1, 0.05, 0, y, off, S.fr); // parteluz
     if (sd < 0 && !S.big) box(w + 0.1, 0.04, 0.16, 0, y - hh / 2 - 0.02, -(half + 0.08), 0xd8d0c0); } // repisa de dentro
   box(w + 0.18, 0.06, 0.16, 0, y - hh / 2 - 0.03, half + 0.08, 0xcfc8b8); // alféizar
-  if (S.sh) { const pw = w / 2, slat = new THREE.Color(S.sh).multiplyScalar(0.72).getHex();
-    for (const sgn of [-1, 1]) { const cu = closedSh ? sgn * pw / 2 : sgn * (w / 2 + pw / 2 + 0.03), cn = half + (closedSh ? 0.09 : 0.06);
-      box(pw - 0.02, hh, 0.035, cu, y, cn, S.sh); for (let k = 0; k < 7; k++) box(pw - 0.1, 0.025, 0.02, cu, y - hh / 2 + 0.12 + k * (hh - 0.24) / 6, cn + 0.025, slat); } }
+  let shg = null; // contraventanas cerradas: piezas aparte (cerradas y abiertas) para poder abrirlas desde dentro
+  if (S.sh) { const pw = w / 2, slat = new THREE.Color(S.sh).multiplyScalar(0.72).getHex(); if (closedSh) shg = { c: [], o: [] };
+    for (const cl of closedSh ? [1, 0] : [0]) for (const sgn of [-1, 1]) { const to = shg ? (cl ? shg.c : shg.o) : G, cu = cl ? sgn * pw / 2 : sgn * (w / 2 + pw / 2 + 0.03), cn = half + (cl ? 0.09 : 0.06);
+      box(pw - 0.02, hh, 0.035, cu, y, cn, S.sh, to); for (let k = 0; k < 7; k++) box(pw - 0.1, 0.025, 0.02, cu, y - hh / 2 + 0.12 + k * (hh - 0.24) / 6, cn + 0.025, slat, to); } }
   if (S.bars) { const n = Math.max(3, Math.round(w / 0.13)); for (let i = 1; i < n; i++) box(0.025, hh, 0.025, -w / 2 + w * i / n, y, half + 0.12, 0x2b2b2b); for (const yy of [-hh / 3, hh / 3]) box(w, 0.03, 0.03, 0, y + yy, half + 0.12, 0x2b2b2b); }
   const glass = []; for (const sd of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.12, hh - 0.12), S.frost ? pcWindow.frost : pcWindow.glass); m.position.set(x + nx * sd * (half + 0.012), y, z + nz * sd * (half + 0.012)); m.rotation.y = ry + (sd > 0 ? 0 : Math.PI); m.lookAt(m.position.x + nx * sd, y, m.position.z + nz * sd); glass.push(m); }
   (o._glass || (o._glass = [])).push(...glass);
-  if (y < 2.6 && !S.big) (o._wins || (o._wins = [])).push({ b: o, x, z, nx, nz, ux, uz, y, w, hh, bars: !!S.bars || closedSh, shut: closedSh, frost: !!S.frost, glass }); }
+  if (y < 2.6 && !S.big) (o._wins || (o._wins = [])).push({ b: o, x, z, nx, nz, ux, uz, y, w, hh, bars: !!S.bars || closedSh, shut: closedSh, frost: !!S.frost, glass, shg, rbars: !!S.bars }); }
 function vcBox0(w, h, d, col) { const g = new THREE.BoxGeometry(w, h, d); g.deleteAttribute('uv'); const c = new THREE.Color(col), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; }
 function pcWindowsFinish(o, wallsG) { const p = wallsG.position;
   if (!pcWindow.fm) pcWindow.fm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
   for (const k in o._wg || {}) { const L = o._wg[k]; if (!L.length) continue; const g = mergeGeometries(L, false); L.forEach(q => q.dispose()); g.translate(-p.x, -p.y, -p.z);
     const m = new THREE.Mesh(g, pcWindow.fm); m.castShadow = true; wallsG.add(m); } o._wg = null;
   for (const m of o._glass || []) { m.position.sub(p); wallsG.add(m); } o._glass = null;
-  for (const W of o._wins || []) WINS.push(W); o._wins = null; }
+  for (const W of o._wins || []) { if (W.shg) { const mk = L => { const g = mergeGeometries(L, false); L.forEach(q => q.dispose()); g.translate(-p.x, -p.y, -p.z); const m = new THREE.Mesh(g, pcWindow.fm); m.castShadow = true; wallsG.add(m); return m; };
+      W.shm = { c: mk(W.shg.c), o: mk(W.shg.o) }; W.shm.o.visible = false; W.shg = null; } WINS.push(W); } o._wins = null; }
+function shutSet(W, open) { if (!W.shm) return; W.shut = !open; W.bars = W.rbars || !open; W.shm.c.visible = !open; W.shm.o.visible = open; }
 const WINS = [];
 // ---------- puertas hechas por código (madera con vetas, pintada, maciza, de hierro con reja, cristal, garaje y persiana) ----------
 // la hoja es una caja con grosor: al abrirse ya no es una imagen plana con el marco de piedra girando con ella
 const DOOR_ST = { p_marron: 'roble', p_verde: 'verde', p_masia: 'masia', p_chalet: 'blanca', p_hierro: 'reja', p_cristal: 'cristal', p_garaje: 'garaje', p_persiana: 'persiana' };
 const _dtex = {};
+// cara de la puerta: la imagen original recortada (sin el marco de piedra), con relieve sacado de la propia imagen
+const DOOR_IMG = { roble: ['p_marron', 0.12, 0.085, 0.88, 0.985], verde: ['p_verde', 0.11, 0.07, 0.89, 0.975], masia: ['p_masia', 0.15, 0.3, 0.85, 0.95], blanca: ['p_chalet', 0.2, 0.14, 0.8, 0.975],
+  reja: ['p_hierro', 0.13, 0.075, 0.87, 0.95], garaje: ['p_garaje', 0.05, 0.07, 0.95, 0.97], persiana: ['p_persiana', 0.06, 0.21, 0.94, 0.985] };
 function doorTex(st) { if (_dtex[st]) return _dtex[st];
+  if (DOOR_IMG[st]) { const [f, x0, y0, x1, y1] = DOOR_IMG[st], cv = document.createElement('canvas'); cv.width = 256; cv.height = 512; const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const bump = new THREE.CanvasTexture(cv); const im = new Image(); im.onload = () => { cv.getContext('2d').drawImage(im, x0 * im.width, y0 * im.height, (x1 - x0) * im.width, (y1 - y0) * im.height, 0, 0, 256, 512); t.needsUpdate = true; bump.needsUpdate = true; };
+    im.src = 'a/' + f + '.webp'; t.userData.bump = bump; return (_dtex[st] = t); }
   const W = 256, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); let s = st.length * 977;
   const R = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const grain = (x0, y0, w, h, base, dark, n) => { g.fillStyle = base; g.fillRect(x0, y0, w, h); for (let i = 0; i < n; i++) { const x = x0 + R() * w; g.strokeStyle = `rgba(${dark},${0.08 + R() * 0.22})`; g.lineWidth = 0.6 + R() * 1.6; g.beginPath(); g.moveTo(x, y0); for (let y = y0; y <= y0 + h; y += 24) g.lineTo(x + Math.sin(y * 0.02 + i) * (2 + R() * 3), y); g.stroke(); } };
@@ -415,19 +424,37 @@ function doorTex(st) { if (_dtex[st]) return _dtex[st];
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; _dtex[st] = t; return t; }
 const _dmat = {};
 function doorMats(st) { if (_dmat[st]) return _dmat[st]; const t = doorTex(st), glass = st === 'cristal';
-  const face = new THREE.MeshStandardMaterial({ map: t, roughness: st === 'reja' || st === 'garaje' || st === 'persiana' || glass ? 0.55 : 0.8, metalness: st === 'reja' || st === 'garaje' || glass ? 0.45 : 0, transparent: glass, alphaTest: glass ? 0.5 : 0 });
+  const face = new THREE.MeshStandardMaterial({ map: t, bumpMap: t.userData.bump || null, bumpScale: 2.5, roughness: st === 'reja' || st === 'garaje' || st === 'persiana' || glass ? 0.55 : 0.8, metalness: st === 'reja' || st === 'garaje' || glass ? 0.45 : 0, transparent: glass, alphaTest: glass ? 0.5 : 0 });
   const edge = new THREE.MeshStandardMaterial({ color: { roble: 0x5a3820, masia: 0x4a301c, verde: 0x2a5030, blanca: 0xe0ddd6, reja: 0x303335, cristal: 0x9aa0a4, garaje: 0x7d868c, persiana: 0x948f86 }[st], roughness: 0.8 });
   const metal = new THREE.MeshStandardMaterial({ color: st === 'roble' || st === 'masia' ? 0x2b2723 : 0xb8a26a, metalness: 0.8, roughness: 0.35 });
   return (_dmat[st] = { face, edge, metal, glass: glass ? new THREE.MeshStandardMaterial({ color: 0xa8c4cc, transparent: true, opacity: 0.3, roughness: 0.05, metalness: 0.2, depthWrite: false }) : null }); }
+// relieve de las puertas: plafones, travesaños, clavos, barrotes, marcos y lamas salen hacia fuera (con la misma textura, cuadrada encima)
+const _drel = {};
+function doorRelief(st, w, h, T) { if (DOOR_IMG[st]) return null; const key = st + '|' + w.toFixed(2); if (_drel[key] !== undefined) return _drel[key];
+  const W = 256, H = 512, geos = [], X = px => (px / W - 0.5) * w, Y = py => (0.5 - py / H) * h;
+  const add = (g, cx, cy, d) => { g.computeBoundingBox(); for (const sd of [1, -1]) { const q = g.clone(); const p = q.attributes.position, uv = q.attributes.uv;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, y = p.getY(i) + cy; uv.setXY(i, x / w + 0.5, y / h + 0.5); p.setXYZ(i, sd > 0 ? x : -x, y, (p.getZ(i) + T / 2 + d / 2) * sd); }
+      if (sd < 0) q.index ? q.setIndex(Array.from(q.index.array).reverse()) : null; q.computeVertexNormals(); geos.push(q.index ? q.toNonIndexed() : q); } g.dispose(); };
+  const rect = (x, y, wp, hp, d) => add(new THREE.BoxGeometry(wp / W * w, hp / H * h, d), X(x + wp / 2), Y(y + hp / 2), d);
+  const frame = (x, y, wp, hp, b, d) => { rect(x, y, wp, b, d); rect(x, y + hp - b, wp, b, d); rect(x, y + b, b, hp - 2 * b, d); rect(x + wp - b, y + b, b, hp - 2 * b, d); };
+  if (st === 'roble' || st === 'masia') { for (const y of [70, 250, 440]) rect(0, y, W, 18, 0.025);
+    for (let y = 40; y < H; y += 46) for (let x = 18; x < W; x += 44) add(new THREE.SphereGeometry(0.012, 6, 4), X(x), Y(y), 0.006); }
+  else if (st === 'verde') { for (const x of [0, W / 2]) { frame(x + 8, 16, W / 2 - 16, 212, 10, 0.018); frame(x + 8, 244, W / 2 - 16, 252, 10, 0.018); rect(x + 26, 34, W / 2 - 52, 176, 0.01); rect(x + 26, 262, W / 2 - 52, 216, 0.01); } }
+  else if (st === 'blanca') { for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) { frame(26 + c * 106, 38 + r * 150, 98, 140, 7, 0.016); rect(40 + c * 106, 52 + r * 150, 70, 112, 0.009); } }
+  else if (st === 'reja') { frame(10, 10, W - 20, 312, 10, 0.03); for (let x = 33; x < W - 20; x += 22) add(new THREE.CylinderGeometry(0.011, 0.011, 300 / H * h, 6), X(x), Y(166), 0.035); rect(16, 150, W - 32, 9, 0.04); frame(16, 330, W - 32, 166, 10, 0.02); }
+  else if (st === 'cristal') { frame(0, 0, W, H - 40, 20, 0.035); rect(W / 2 - 5, 20, 10, H - 80, 0.035); rect(0, H - 40, W, 40, 0.035); }
+  else if (st === 'garaje' || st === 'persiana') { const step = st === 'garaje' ? 16 : 11; for (let y = 4; y < H - 4; y += step) rect(0, y, W, step * 0.45, st === 'garaje' ? 0.012 : 0.008); }
+  const g = geos.length ? mergeGeometries(geos, false) : null; geos.forEach(q => q.dispose()); _drel[key] = g; return g; }
 function doorLeafMesh(sprite, w, h) { const st = DOOR_ST[sprite] || 'roble', M = doorMats(st), T = st === 'cristal' ? 0.05 : st === 'persiana' || st === 'garaje' ? 0.04 : 0.06;
   const grp = new THREE.Group(); grp.userData.doorSt = st;
   const slab = new THREE.Mesh(new THREE.BoxGeometry(w, h, T), [M.edge, M.edge, M.edge, M.edge, M.face, M.face]); slab.castShadow = true; slab.receiveShadow = true; grp.add(slab);
+  { const rg = doorRelief(st, w, h, T); if (rg) { const rm = new THREE.Mesh(rg, M.face); rm.castShadow = true; rm.receiveShadow = true; grp.add(rm); } }
   if (M.glass) { const gl = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.84, h * 0.86), M.glass); gl.position.y = 0.04; grp.add(gl); }
   const knob = (x, y) => { for (const sz of [1, -1]) { let m; if (st === 'roble' || st === 'masia') { m = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.012, 6, 14), M.metal); }
       else if (st === 'cristal') { m = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 8), M.metal); }
       else { m = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.022, 0.022), M.metal); m.geometry.translate(-0.04, 0, 0); }
-      m.position.set(x, y, sz * (T / 2 + 0.03)); grp.add(m); } };
-  if (st !== 'garaje' && st !== 'persiana') { if (st === 'verde') knob(-0.06, 0.05); else if (st === 'cristal') { knob(-0.07, 0.05); knob(0.07, 0.05); } else knob(w / 2 - 0.12, (st === 'roble' || st === 'masia') ? 0.15 : 0.02); }
+      m.position.set(x, y, sz * (T / 2 + 0.045)); grp.add(m); } };
+  if (st === 'cristal') { if (st === 'verde') knob(-0.06, 0.05); else if (st === 'cristal') { knob(-0.07, 0.05); knob(0.07, 0.05); } else knob(w / 2 - 0.12, (st === 'roble' || st === 'masia') ? 0.15 : 0.02); }
   return grp; }
 function spriteMat(name) {
   if (!matCache[name]) {
@@ -2374,6 +2401,7 @@ function outfitApply() { /* aplica lo que llevas: arriba y abajo (o conjunto) */
 function ropaUse(k) { /* ponerse o quitarse ropa: un conjunto cambia el modelo; una prenda suelta va sobre el cuerpo base */
   const R = ROPA[k][2], slot = ROPA[k][1], cur = player.obj.userData.wear && player.obj.userData.wear[slot];
   if (slot === 'conjunto' || slot === 'arriba' || slot === 'abajo') { const w = player.obj.userData.wear = player.obj.userData.wear || {};
+    if ((slot === 'conjunto' && w.arriba && w.arriba.k === k) || (cur && cur.k === k)) return 'keep'; /* la ropa no se quita: solo se cambia por otra */
     for (const s2 of Object.keys(w)) if (w[s2].ropa && w[s2].ms && w[s2].ms.length) ropaOff(player.obj, s2);
     if (slot === 'conjunto') { const on = w.arriba && w.arriba.k === k; delete w.arriba; delete w.abajo; if (!on) { w.arriba = { k, ms: [], ropa: true }; w.abajo = { k, ms: [], ropa: true }; } return outfitApply() ? (on ? 'off' : 'on') : 'load'; }
     if (cur && cur.k === k) { delete w[slot]; outfitApply(); return 'off'; } w[slot] = { k, ms: [], ropa: true }; return outfitApply() ? 'on' : 'load'; }
@@ -2478,7 +2506,7 @@ function setWeapon(k) {
   // el arma cuelga casi recta hacia abajo en reposo; al subir el brazo apunta atrás y al golpear, adelante
   holder.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), GUNS[k] ? new THREE.Vector3(0, -Math.cos(0.66), Math.sin(0.66)).normalize() : new THREE.Vector3(0, -Math.sin(1.35), Math.cos(1.35)).normalize());
   w.position.y = GUNS[k] ? 0 : -0.1; holder.position.copy(off).multiplyScalar(0.55);
-  if (k === 'cuchillo') { w.rotation.x = Math.PI; w.position.y = 0.1; } /* cuchillo: mango dentro del puño y la hoja hacia fuera */
+  if (k === 'cuchillo') { w.rotation.x = Math.PI; w.position.y = 0.13; w.scale.multiplyScalar(1.7); } /* más grande: si no, no se ve en la mano */ /* cuchillo: mango dentro del puño y la hoja hacia fuera */
   hb.add(holder); player.wmesh = holder;
 }
 function progShow(t) { $('prog').firstElementChild.style.width = '0%'; $('prog').style.display = 'block'; $('progt').textContent = t; $('progt').style.display = 'block'; }
@@ -2563,7 +2591,7 @@ function useItem(k) {
   if (type === 'throw') { inv[k]--; if (!inv[k]) delete inv[k]; drawInv(); return throwFlare(); }
   if (type === 'mat' || type === 'tool') return info(type === 'mat' ? 'Tablas: para tapiar puertas (necesitas un martillo)' : 'Martillo: sirve para tapiar puertas');
   if (type === 'weapon') { setWeapon(player.weapon === k ? null : k); info(player.weapon ? 'Equipado: ' + name : 'Guardas el arma'); drawInv(); return; }
-  if (type === 'ropa') { const r = ropaUse(k); info(r === 'off' ? 'Te quitas: ' + name : r === 'on' ? 'Te pones: ' + name + (ROPA[k][3] ? ' · protege ' + Math.round(ROPA[k][3] * 100) + '%' : '') : name + ': aún se está cargando');
+  if (type === 'ropa') { const r = ropaUse(k); if (r === 'keep') return info('Ya la llevas puesta. Para cambiarla, ponte otra prenda'); info(r === 'off' ? 'Te quitas: ' + name : r === 'on' ? 'Te pones: ' + name + (ROPA[k][3] ? ' · protege ' + Math.round(ROPA[k][3] * 100) + '%' : '') : name + ': aún se está cargando');
     FLAGS.ropa = ropaWorn(); drawInv(); return; }
   if (type === 'wear') { const slot = ACC[k][0], cur = player.obj.userData.wear && player.obj.userData.wear[slot];
     if (cur && cur.k === k) { takeOff(player.obj, slot); info('Te quitas: ' + name); } else { wearOn(player.obj, k); FLAGS.ropa = ropaWorn(); info('Te pones: ' + name + (ACC[k][4] ? ' · protege ' + Math.round(ACC[k][4] * 100) + '%' : '') + (BAGCAP[k] ? ' · ' + BAGCAP[k] + ' huecos' : '')); }
@@ -2715,6 +2743,27 @@ function wallPoint(b, side, at) { const sd = { N: [b.x0, b.z0, b.x1, b.z0], S: [
 function onWall(b, side, at, y, k, h) { // pieza plana pegada a la fachada; baja con las paredes al entrar
   const w = h * SPR[k], m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), sprMat(k)); const [x, z] = wallPoint(b, side, at), n = NORM[side];
   m.position.set(x + n[0] * 0.17, y, z + n[1] * 0.17); m.rotation.y = Math.atan2(n[0], n[1]); m.castShadow = false; b.walls.add(m); return m; }
+// bajantes y aparatos de aire hechos por código (con volumen), en vez de pegatinas planas
+const W3M = {}; const w3m = (c, o = {}) => W3M[c + JSON.stringify(o)] || (W3M[c + JSON.stringify(o)] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, metalness: 0.2, ...o }));
+function onWall3D(b, side, at, y, k, h) { const [x, z] = wallPoint(b, side, at), n = NORM[side], g = new THREE.Group(), seed = Math.abs(Math.round(x * 13 + z * 7));
+  const mesh = (geo, mat, px, py, pz) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+  if (k === 'canalon') { const col = [0x7e3526, 0x8d9499, 0x6f4a33][seed % 3], mt = w3m(col, { roughness: 0.55, metalness: 0.45 }), br = w3m(0x3a3633, { metalness: 0.6, roughness: 0.5 }), r = 0.055, zc = 0.1, bot = -h / 2 + 0.38;
+    mesh(new THREE.CylinderGeometry(r, r, h - 0.38 - 0.05, 12), mt, 0, (bot + h / 2 - 0.05) / 2, zc);
+    const elb = mesh(new THREE.CylinderGeometry(r, r, 0.3, 12), mt, 0, bot - 0.1, zc + 0.1); elb.rotation.x = 0.8; /* codo abajo, echando el agua a la acera */
+    mesh(new THREE.CylinderGeometry(r * 1.15, r, 0.08, 12), mt, 0, bot - 0.2, zc + 0.21).rotation.x = 0.8;
+    for (let yy = bot + 0.5; yy < h / 2 - 0.2; yy += 1.1) { mesh(new THREE.TorusGeometry(r + 0.012, 0.012, 6, 14), br, 0, yy, zc).rotation.x = Math.PI / 2; mesh(new THREE.BoxGeometry(0.03, 0.03, zc), br, 0, yy, zc / 2); }
+    mesh(new THREE.BoxGeometry(0.5, 0.1, 0.16), mt, 0, h / 2 - 0.02, 0.1); /* trozo de canalón arriba */ }
+  else if (k === 'aire') { const s = h / 0.6, W = 0.82 * s, H = 0.56 * s, D = 0.3 * s, body = w3m(0xe6e2d8, { roughness: 0.5, metalness: 0.1 }), dark = w3m(0x2b2d2f, { roughness: 0.8 }), met = w3m(0x6d7175, { metalness: 0.6, roughness: 0.45 }), zc = 0.08 + D / 2;
+    mesh(new THREE.BoxGeometry(W, H, D), body, 0, 0, zc);
+    const fx = -W * 0.14, fr = H * 0.38; mesh(new THREE.CylinderGeometry(fr, fr, 0.02, 24), dark, fx, 0, zc + D / 2).rotation.x = Math.PI / 2; /* hueco del ventilador */
+    mesh(new THREE.TorusGeometry(fr, 0.012 * s, 6, 24), met, fx, 0, zc + D / 2 + 0.012);
+    for (let i = 1; i <= 3; i++) mesh(new THREE.TorusGeometry(fr * i / 4, 0.005 * s, 4, 20), met, fx, 0, zc + D / 2 + 0.014);
+    for (const a of [0, Math.PI / 2]) mesh(new THREE.BoxGeometry(fr * 2, 0.012 * s, 0.01), met, fx, 0, zc + D / 2 + 0.016).rotation.z = a + 0.4;
+    for (let i = 0; i < 9; i++) mesh(new THREE.BoxGeometry(W * 0.26, 0.012 * s, 0.012), dark, W * 0.3, -H * 0.36 + i * H * 0.09, zc + D / 2 + 0.004); /* rejilla lateral */
+    for (const sx of [-W * 0.38, W * 0.38]) { mesh(new THREE.BoxGeometry(0.04, 0.04, D + 0.12), met, sx, -H / 2 - 0.03, (D + 0.12) / 2); mesh(new THREE.BoxGeometry(0.04, 0.3 * s, 0.04), met, sx, -H / 2 - 0.15 * s, 0.03); } /* escuadras */
+    const tub = mesh(new THREE.CylinderGeometry(0.018 * s, 0.018 * s, 0.34 * s, 8), w3m(0xd9d4c6), W / 2 - 0.08, -H / 2 + 0.06, zc - D / 2 - 0.02); tub.rotation.x = Math.PI / 2; tub.position.z = 0.09; /* tubos que entran en la pared */
+    if (seed % 3 === 0) mesh(new THREE.BoxGeometry(0.02, 0.02, 0.02), dark, -W * 0.45, H * 0.4, zc + D / 2); }
+  g.position.set(x + n[0] * (WALL_T / 2), y, z + n[1] * (WALL_T / 2)); g.rotation.y = Math.atan2(n[0], n[1]); b.walls.add(g); return g; }
 function liftFloorDecals() { // marcas, pintadas y señales planas dentro de una casa: por encima del suelo (que está a 0.035), si no, no se ven
   for (const o of scene.children) { if (!o.isMesh || o.geometry.type !== 'PlaneGeometry' || o.position.y >= 0.036 || o.position.y < 0.004) continue; const p = o.geometry.parameters; if (p.width * p.height > 6) continue;
     if (buildings.some(b => o.position.x > b.x0 + 0.2 && o.position.x < b.x1 - 0.2 && o.position.z > b.z0 + 0.2 && o.position.z < b.z1 - 0.2)) o.position.y = 0.05; } }
@@ -2757,8 +2806,8 @@ function decorate() {
     if (b.name === 'Campanario') return;
     const d = b.doors[0]; if (!d) return; const side = d.side;
     onWall(b, side, Math.max(0.06, d.at - 0.13), 1.45, posters[i % posters.length], 0.75);
-    const [k, y, h] = bits[i % bits.length]; onWall(b, side, Math.min(0.94, d.at + 0.14 + (i % 3) * 0.05), y, k, h);
-    if (i % 2) onWall(b, side, 0.02, (b.h || 3.4) / 2, 'canalon', b.h || 3.4);
+    const [k, y, h] = bits[i % bits.length]; (k === 'aire' ? onWall3D : onWall)(b, side, Math.min(0.94, d.at + 0.14 + (i % 3) * 0.05), y, k, h);
+    if (i % 2) onWall3D(b, side, 0.02, (b.h || 3.4) / 2, 'canalon', b.h || 3.4);
   });
   // marcas de la calle
   for (const x of [-2.5, 2.5]) onGround(x, -3.2, 'cebra', 3.2);
@@ -2820,7 +2869,8 @@ function info(t) { const el = $('info'); el.textContent = t; el.style.opacity = 
 function attack() {
   if (!playing || player.atkCd > 0 || player.st < 5) return;
   const A = GUNS[player.weapon] ? { t: SWING, cd: 0.6, st: 8, hit: 0.55, s: 'gun' } : (ASTYLE[player.weapon] || ASTYLE._); if (player.st < A.st) return;
-  player.atkCd = A.cd; player.st -= Math.round(A.st * (PK.has('aguante') ? 0.65 : 1)); player.swing = player.swingT = A.t; player.hitAt = A.hit; player.aStyle = A.s; player.jabL = !player.jabL; player.hitDue = true;
+  const SL = IS_PC && !GUNS[player.weapon] ? 1.5 : 1; /* PC: golpes cuerpo a cuerpo más pausados, con peso */
+  player.atkCd = A.cd * SL; player.st -= Math.round(A.st * (PK.has('aguante') ? 0.65 : 1)); player.swing = player.swingT = A.t * SL; player.hitAt = A.hit; player.aStyle = A.s; player.jabL = !player.jabL; player.hitDue = true;
   { // ayuda al apuntar: te giras hacia el zombi más cercano (los que están pegados a ti, aunque estén de lado o detrás)
     const fx = Math.sin(player.dir), fz = Math.cos(player.dir); let best = null, bs = 1e9;
     for (const z of zombies) { if (z.dead) continue; const dx = z.pos.x - player.pos.x, dz = z.pos.z - player.pos.z, d = Math.hypot(dx, dz); if (d > 3) continue;
@@ -3184,7 +3234,14 @@ function update(dt) {
   if (player.hp <= 0) die();
 }
 let lastDraw = 0;
+// PC: silueta del personaje cuando una pared o un tejado lo tapa (se dibuja solo donde queda oculto)
+const SIL_MAT = new THREE.MeshBasicMaterial({ color: 0x8fb8d8, depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false });
+function silSync() { const o = player.obj; if (!IS_PC || !o || o.userData.sil) return; o.userData.sil = true;
+  const list = []; o.traverse(m => { if (m.isSkinnedMesh) list.push(m); });
+  for (const m of list) { const s = new THREE.SkinnedMesh(m.geometry, SIL_MAT); s.bind(m.skeleton, m.bindMatrix); s.position.copy(m.position); s.quaternion.copy(m.quaternion); s.scale.copy(m.scale);
+    s.frustumCulled = false; s.renderOrder = 1; s.userData.sil = 1; m.renderOrder = 2; m.parent.add(s); } }
 function loop(now) {
+  silSync();
   requestAnimationFrame(loop);
   if (document.hidden) { last = now; return; }                                   // en segundo plano no se dibuja ni se calcula nada
   const cap = CFG.eco || (!playing && !modalOpen) ? 30 : 60; if (now - lastDraw < 1000 / cap - 3) return; lastDraw = now; // tope de fps: ahorra batería
@@ -5681,11 +5738,12 @@ function doorsSync() { for (const D of PDOORS) { const f = FLAGS['dro_' + D.i] |
 function pcxWindows() { WINS.forEach((W, i) => { W.i = i; const hm = new THREE.Mesh(new THREE.BoxGeometry(W.w + 0.1, W.hh + 0.1, WALL_T + 0.14), pcWindow.hit); hm.position.set(W.x, W.y, W.z); hm.rotation.y = -Math.atan2(W.uz, W.ux); scene.add(hm);
     const ax = Math.abs(W.ux) > 0.5, sx = { x: W.x, z: W.z, w: ax ? W.w : 1.6, d: ax ? 1.6 : W.w, ry: 0, kind: 'Ventana', mesh: hm, win: W, done: false,
       secret: { n: 'Ventana', again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: () => winUse(W) } };
-    W.sx = sx; W.st = 0; PCX_S.push(sx); winSet(W, FLAGS['win_' + i] || 0); }); }
+    W.sx = sx; W.st = 0; PCX_S.push(sx); if (FLAGS['wsh_' + i]) shutSet(W, true); winSet(W, FLAGS['win_' + i] || 0); }); }
 function winSet(W, st) { W.st = st; const [a, b] = W.glass;
   for (const g of W.glass) { g.visible = st !== 2; g.scale.y = st === 1 ? 0.5 : 1; g.position.y = st === 1 ? W.y + W.hh * 0.25 : W.y; } } // abierta: la hoja subida a medias; rota: sin cristal
 function winCut() { if (inv.guantes || Math.random() > 0.35) return; player.bleed = true; player.hp -= 6; player.hurt = 0.3; info('¡Te has cortado con los cristales! Sangras: usa una venda'); }
 function winUse(W) { const out = (player.pos.x - W.x) * W.nx + (player.pos.z - W.z) * W.nz > 0;
+  if (W.shut && W.shm && !out) { shutSet(W, true); FLAGS['wsh_' + W.i] = 1; try { burst(0.25, 380, 1.2, 0.3); } catch (e) {} addLure(W.x, W.z, 1, 6); return info('Abres la persiana. Ahora puedes abrir la ventana'); }
   if (W.bars) return info(W.shut ? 'La persiana está cerrada por dentro' : 'Tiene reja: por aquí no se entra');
   if (W.st === 0 && out) { if (W.jam === undefined) { const r = Math.random(); W.jam = r < 0.4 ? 0 : r < 0.8 ? 1 : 2; } /* desde fuera: unas abren, otras se atascan y otras están cerradas por dentro */
     if (W.jam === 2) { try { burst(0.2, 520, 1.2, 0.2); } catch (e) {} addLure(W.x, W.z, 0.8, 5); return info('No cede: está cerrada por dentro. Tendrás que romper el cristal (X)'); }
@@ -5698,7 +5756,7 @@ function winUse(W) { const out = (player.pos.x - W.x) * W.nx + (player.pos.z - W
 function winBreak(W) { if (W.bars) return info(W.shut ? 'Primero tendrías que abrir la persiana' : 'Tiene reja: no puedes romperla');
   if (W.st === 2) return info('El cristal ya está roto'); winSet(W, 2); FLAGS['win_' + W.i] = 2;
   try { burst(0.5, 4200, 0.7, 0.7); burst(0.4, 2600, 1, 0.5, 0.05); burst(0.2, 900, 1, 0.4); } catch (e) {} addLure(W.x, W.z, 5, 22); info('¡Rompes el cristal! Se ha oído lejos'); winCut(); saveGame(); }
-function winSync() { for (const W of WINS) { const f = FLAGS['win_' + W.i] || 0; if (f !== W.st) winSet(W, f); } }
+function winSync() { for (const W of WINS) { shutSet(W, !!FLAGS['wsh_' + W.i]); const f = FLAGS['win_' + W.i] || 0; if (f !== W.st) winSet(W, f); } }
 function pcxLate() {
   snapToWalls(); pcxDoors(); pcxWindows();
   searchables.push(...FILL_S); FILL_S.length = 0;
