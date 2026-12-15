@@ -1245,12 +1245,48 @@ function lifeguard(x, z, ry = Math.PI) { // torre de socorrista: patas de madera
   g.rotation.y = ry; blockers.push({ x, z, r: 1.15 }); propSlots.push({ key: 'm_salvavidas', x: x - Math.sin(ry) * 1.08, z: z - Math.cos(ry) * 1.08, h: 0.62, ry, y: 2.6 }); return add(g, x, 0, z, ry);
 }
 function cypress(x, z, s = 1) { return tree3d('cipres', x, z, s); }
+// tumbas hechas por código: piedra con textura (granito, mármol o piedra vieja), bordillo, lápida redondeada con cruz grabada, jarrones con flores; algunas abiertas por los muertos
+const _gst = {};
+function graveStone(kind) { if (_gst[kind]) return _gst[kind]; const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d');
+  const base = { granito: [120, 118, 114], marmol: [222, 218, 208], vieja: [160, 150, 132], oscura: [70, 70, 72] }[kind]; let sd = kind.length * 31 + 7; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = `rgb(${base})`; g.fillRect(0, 0, 256, 256); const im = g.getImageData(0, 0, 256, 256), d = im.data;
+  for (let i = 0; i < d.length; i += 4) { const n = (R() - 0.5) * (kind === 'marmol' ? 14 : 40); d[i] += n; d[i + 1] += n; d[i + 2] += n; } g.putImageData(im, 0, 0);
+  if (kind === 'marmol') for (let i = 0; i < 9; i++) { g.strokeStyle = `rgba(110,105,100,${0.15 + R() * 0.2})`; g.lineWidth = 0.6 + R() * 1.4; g.beginPath(); let x = R() * 256, y = 0; g.moveTo(x, y); while (y < 256) { x += (R() - 0.5) * 30; y += 10 + R() * 20; g.lineTo(x, y); } g.stroke(); } /* vetas */
+  for (let i = 0; i < (kind === 'vieja' ? 60 : 22); i++) { g.fillStyle = R() < 0.5 ? `rgba(80,95,50,${0.12 + R() * 0.25})` : `rgba(60,50,40,${0.08 + R() * 0.15})`; g.beginPath(); g.ellipse(R() * 256, R() * 256, 3 + R() * 18, 2 + R() * 10, R() * 3, 0, 7); g.fill(); } /* líquenes y manchas */
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return (_gst[kind] = new THREE.MeshStandardMaterial({ map: t, roughness: kind === 'marmol' ? 0.45 : 0.9, bumpMap: t, bumpScale: 1.5 })); }
 function grave(x, z, ry) {
-  const g = new THREE.Group(), st = M(0xb8b1a3);
-  const sl = new THREE.Mesh(new THREE.BoxGeometry(1, 0.25, 2), st); sl.position.y = 0.12; g.add(sl);
-  const hs = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.0, 0.18), st); hs.position.set(0, 0.6, -0.95); g.add(hs);
+  const g = new THREE.Group(), r = Math.random(), kind = r < 0.3 ? 'marmol' : r < 0.55 ? 'granito' : r < 0.85 ? 'vieja' : 'oscura', st = graveStone(kind), dark = M(0x2f2c28), soil = M(0x5a4636);
+  const B = (w, h, d, px, py, pz, m = st, rx = 0, rz = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(px, py, pz); o.rotation.set(rx, 0, rz); g.add(o); return o; };
+  const open = Math.random() < 0.18, type = Math.random();
+  if (type < 0.6) { // bordillo de piedra con tierra o grava dentro
+    B(1.05, 0.18, 0.1, 0, 0.09, 1.0); B(1.05, 0.18, 0.1, 0, 0.09, -0.95); B(0.1, 0.18, 1.9, -0.48, 0.09, 0.02); B(0.1, 0.18, 1.9, 0.48, 0.09, 0.02);
+    if (!open) B(0.86, 0.1, 1.84, 0, 0.06, 0.02, Math.random() < 0.5 ? soil : M(0x9c9488)); }
+  else if (!open) { B(1.0, 0.22, 2.0, 0, 0.11, 0); B(0.92, 0.05, 1.9, 0, 0.245, 0); } // losa entera
+  // lápida: recta, con arco o en cruz; las viejas, algo torcidas
+  const tilt = kind === 'vieja' ? (Math.random() - 0.5) * 0.25 : 0, lean = kind === 'vieja' ? Math.random() * 0.15 : 0, ls = Math.random();
+  if (ls < 0.45) { const hs = B(0.8, 0.75, 0.14, 0, 0.55, -0.95, st, -lean, tilt); const arc = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.14, 18, 1, false, 0, Math.PI), st); arc.rotation.set(Math.PI / 2 - lean, 0, Math.PI / 2 + tilt); arc.rotation.order = 'ZXY'; arc.position.set(0, 0.92, -0.95 + lean * 0.4); g.add(arc);
+    B(0.05, 0.36, 0.02, 0, 0.78, -0.875, dark, -lean, tilt); B(0.22, 0.05, 0.02, 0, 0.86, -0.875, dark, -lean, tilt); B(0.44, 0.03, 0.02, 0, 0.5, -0.875, dark, -lean, tilt); B(0.34, 0.03, 0.02, 0, 0.42, -0.875, dark, -lean, tilt); } /* cruz y nombre grabados */
+  else if (ls < 0.75) { B(0.14, 1.3, 0.14, 0, 0.75, -0.92, st, -lean, tilt); B(0.62, 0.14, 0.14, 0, 1.1, -0.92, st, -lean, tilt); B(0.5, 0.25, 0.3, 0, 0.12, -0.92); } // cruz de piedra
+  else { B(0.95, 0.5, 0.16, 0, 0.42, -0.95, st, -lean, tilt); B(1.05, 0.08, 0.22, 0, 0.7, -0.95, st, -lean, tilt); B(0.5, 0.03, 0.02, 0, 0.46, -0.865, dark); B(0.3, 0.3, 0.015, 0.0, 0.4, -0.86, M(0xb8a06a)); } // lápida baja con placa de bronce
+  // jarrón con flores (secas o de plástico)
+  if (Math.random() < 0.7 && !open) { const vx = (Math.random() < 0.5 ? -1 : 1) * 0.3, vase = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.22, 10), M([0x8a8f94, 0x6f5a3a, 0xd8d3c8][Math.floor(Math.random() * 3)])); vase.position.set(vx, 0.3, -0.7); g.add(vase);
+    const fc = [0xc23b3b, 0xe8d24a, 0xd9d4e8, 0x8a5a7a, 0x7a5a3a]; for (let i = 0; i < 6; i++) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 4), M(fc[Math.floor(Math.random() * fc.length)])); f.position.set(vx + (Math.random() - 0.5) * 0.14, 0.47 + Math.random() * 0.1, -0.7 + (Math.random() - 0.5) * 0.14); g.add(f); } }
+  if (open) { // tumba abierta: hueco oscuro, tierra amontonada a un lado y la losa apartada
+    const hole = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.7), M(0x120e0b)); hole.rotation.x = -Math.PI / 2; hole.position.set(0, 0.025, 0.05); g.add(hole);
+    const pile = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 6), soil); pile.scale.set(1, 0.35, 1.5); pile.position.set(0.95, 0.05, 0.1); g.add(pile);
+    B(0.9, 0.08, 1.8, -0.95, 0.12, 0.1, st, 0, 0.18); }
   blockers.push({ x, z, r: 0.6 }); return add(g, x, 0, z, ry);
 }
+// nichos: pared de nichos con lápidas, típica de los cementerios de aquí
+function nichos(x0, z, n) { const g = new THREE.Group(), wall = graveStone('vieja'), cols = [graveStone('marmol'), graveStone('granito'), graveStone('oscura')];
+  const W = n * 0.9 + 0.2, body = new THREE.Mesh(new THREE.BoxGeometry(W, 2.5, 1.0), wall); body.position.set(W / 2, 1.25, 0); g.add(body);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(W + 0.2, 0.12, 1.15), M(0xa8603a)); roof.position.set(W / 2, 2.56, 0.05); g.add(roof);
+  for (let c = 0; c < n; c++) for (let rw = 0; rw < 3; rw++) { const px = 0.55 + c * 0.9, py = 0.45 + rw * 0.75; if (Math.random() < 0.12) { const h = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.6, 0.05), M(0x15110e)); h.position.set(px, py, 0.49); g.add(h); continue; } /* nicho roto */
+    const pl = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.62, 0.04), cols[Math.floor(Math.random() * 3)]); pl.position.set(px, py, 0.51); g.add(pl);
+    const cr = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.18, 0.01), M(0x2f2c28)); cr.position.set(px, py + 0.12, 0.535); g.add(cr); const cb = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 0.01), M(0x2f2c28)); cb.position.set(px, py + 0.16, 0.535); g.add(cb); const ln = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.025, 0.01), M(0x2f2c28)); ln.position.set(px, py - 0.12, 0.535); g.add(ln);
+    if (Math.random() < 0.5) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 4), M([0xc23b3b, 0xe8d24a, 0xd9d4e8][Math.floor(Math.random() * 3)])); f.position.set(px + 0.25, py - 0.22, 0.6); g.add(f); } }
+  for (let i = 0; i <= Math.round(W / 0.6); i++) blockers.push({ x: x0 + i * 0.6, z, r: 0.5 }); addWallSeg(x0, z - 0.5, x0 + W, z - 0.5); return add(g, x0 + W, 0, z, Math.PI); } /* mirando hacia dentro del cementerio (sur = -z) */
 function pump(x, z) { propSlots.push({ key: 'm_surtidor', x, z, h: 1.9, ry: 0, fb: () => pumpFB(x, z) }); blockers.push({ x, z, r: 0.55 }); }
 function pumpFB(x, z) {
   const g = new THREE.Group();
@@ -1333,6 +1369,7 @@ car(2.2, -68.4, 0.3, 0xe7e3d9); car(2.5, -78, Math.PI + 0.4, 0x9b2f2a);
 stoneWall(-46, -66, -26, -66); stoneWall(-46, -88, -26, -88); stoneWall(-46, -88, -46, -66); stoneWall(-26, -88, -26, -79); stoneWall(-26, -75, -26, -66);
 for (let gx = -42; gx <= -30; gx += 3) for (let gz = -84; gz <= -70; gz += 3.5) if (Math.random() > 0.2) grave(gx + rnd(-0.2, 0.2), gz, rnd(-0.08, 0.08));
 for (const z of [-68, -73, -78, -83]) { cypress(-44.5, z, rnd(0.9, 1.15)); }
+nichos(-43.5, -66.9, 12); // pared de nichos junto al muro norte
 for (const x of [-38, -33]) cypress(x, -86.5);
 // más naturaleza en los bordes
 for (const [x, z] of [[-75, 10], [88, 30], [60, 30], [38, -40], [30, -60]]) pine(x, z, rnd(0.85, 1.2));
