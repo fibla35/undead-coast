@@ -1453,7 +1453,7 @@ async function loadModel(key) {
 }
 // ---------- auto-rig: esqueleto automático para modelos de TRELLIS ----------
 const rigCache = {};
-function buildRig(src, height, cloth) { /* cloth: ropa de los conjuntos (torso casi quieto, brazo entero hasta la axila) */
+function buildRig(src, height, cloth, rx) { /* cloth: ropa de los conjuntos (torso casi quieto, brazo entero hasta la axila) */
   src.updateMatrixWorld(true);
   const meshes = []; src.traverse(o => { if (o.isMesh) meshes.push(o); });
   const mesh0 = meshes[0];
@@ -1568,6 +1568,9 @@ function buildRig(src, height, cloth) { /* cloth: ropa de los conjuntos (torso c
       J['shoulder' + sd] = shp; J['elbow' + sd] = R.elbow; J['wrist' + sd] = R.wrist; J['tip' + sd] = R.tip;
     }
   }
+  if (rx && rx.J) { /* articulaciones de Mixamo (en el espacio de la malla) llevadas al mismo tamaño y sitio que la malla */
+    const g0 = mesh0.geometry.clone(); g0.applyMatrix4(mesh0.matrixWorld); g0.computeBoundingBox(); const b0 = g0.boundingBox, s0 = height / (b0.max.y - b0.min.y);
+    for (const [k2, v] of Object.entries(rx.J)) if (v && J[k2] !== undefined || (v && /^(shoulder|elbow|wrist|tip|hip|knee|ankle|toe)[LR]$/.test(k2))) { const q = new THREE.Vector3(...v).applyMatrix4(mesh0.matrixWorld); J[k2] = V((q.x - (b0.min.x + b0.max.x) / 2) * s0, (q.y - b0.min.y) * s0, (q.z - (b0.min.z + b0.max.z) / 2) * s0); } }
   // huesos
   const defs = [
     ['hips', null, 'hips', 'spine'], ['spine', 'hips', 'spine', 'chest'], ['chest', 'spine', 'chest', 'neck'], ['neck', 'chest', 'neck', 'head'], ['head', 'neck', 'head', 'top'],
@@ -1672,6 +1675,11 @@ function buildRig(src, height, cloth) { /* cloth: ropa de los conjuntos (torso c
       if (ds < band && b1 === idx('upperArm' + sd)) { const tt = ds / band, s3 = tt * tt * (3 - 2 * tt); b2 = idx('chest'); w1 = 0.35 + 0.65 * s3; w2 = 1 - w1; } }
     si[i * 4] = b1; sw[i * 4] = w1; si[i * 4 + 1] = Math.max(0, b2); sw[i * 4 + 1] = w2;
   }
+  if (rx && rx.si) { /* pesos de la piel hechos por Mixamo */
+    const dec = b64 => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+    const RI = dec(rx.si), RW = dec(rx.sw), map = rx.order.map(n2 => idx(n2));
+    if (RI.length === N * 4) for (let v = 0; v < N; v++) { const t = RW[v * 4] + RW[v * 4 + 1] + RW[v * 4 + 2] + RW[v * 4 + 3]; if (t < 200) continue; /* sin pesos de Mixamo: se quedan los calculados */
+      for (let q = 0; q < 4; q++) { const i = v * 4 + q; si[i] = Math.max(0, map[RI[i]]); sw[i] = RW[i] / t; } } }
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
   // separa los triángulos que unen brazo y cuerpo (evita las "telas" estiradas al mover el brazo)
@@ -1708,7 +1716,7 @@ function buildRig(src, height, cloth) { /* cloth: ropa de los conjuntos (torso c
   return sm;
 }
 function prepare(key, height) {
-  if (!rigCache[key]) rigCache[key] = buildRig(models[key], 1.76, /^p_(sup|inv|cha)$|^c_/.test(key));
+  if (!rigCache[key]) rigCache[key] = buildRig(models[key], 1.76, /^p_(sup|inv|cha)$|^c_/.test(key), RIGX[key]);
   const sm = cloneSkinned(rigCache[key]);
   sm.material = sm.material.clone();
   const root = new THREE.Group(), pivot = new THREE.Group(); pivot.add(sm); root.add(pivot);
@@ -1776,6 +1784,7 @@ function attackPose(b, atk, st, jabL) {
   b.spine.rotation.y = 0.3 * up - 0.35 * dn; lean(-0.12 * up + 0.32 * dn); b.head.rotation.x = -0.1 * up + 0.12 * dn;
 }
 /* ---------- animaciones grabadas (Mixamo), adaptadas al esqueleto de cada modelo ---------- */
+const RIGX = {}; /* esqueletos y pesos hechos por Mixamo */
 let MXA = null; if (IS_PC) fetch('a/anims.json').then(r => r.json()).then(j => { MXA = j; for (const k in j) mxPrep(j[k]); }).catch(() => {});
 const MX_ORDER = ['hips', 'spine', 'chest', 'neck', 'head', 'upperArmL', 'foreArmL', 'handL', 'upperArmR', 'foreArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
 const MX_PAR = { hips: null, spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck', upperArmL: 'chest', foreArmL: 'upperArmL', handL: 'foreArmL', upperArmR: 'chest', foreArmR: 'upperArmR', handR: 'foreArmR', thighL: 'hips', shinL: 'thighL', footL: 'shinL', thighR: 'hips', shinR: 'thighR', footR: 'shinR' };
@@ -5727,7 +5736,7 @@ async function loadAtlas(name) {
       return new Promise(ok => c.toBlob(b => { ICONS[k] = URL.createObjectURL(b); ok(); }, 'image/webp', 0.9)); }));
   } catch (e) { console.warn('atlas', name, e); } }
 m5Build(); m4Build(); m4BaseBuild(); m6Build();
-Promise.all([...LOAD_KEYS.map(loadModel), ...(IS_PC ? ['p_base', 'r_chaqueta', 'r_gorro_lana', 'r_camisa_cuadros', 'p_sup', 'p_inv', 'p_cha'].map(k => loadModel(k).catch(e => console.warn('ropa', k, e))) : []), loadAtlas('atlas_it'), loadAtlas('atlas_ic'), loadAtlas('atlas_pt')]).then(() => {
+Promise.all([...LOAD_KEYS.map(loadModel), ...(IS_PC ? ['p_sup'].map(k => fetch('a/rig_' + k + '.json').then(r => r.json()).then(j => { RIGX[k] = j; }).catch(() => {})) : []), ...(IS_PC ? ['p_base', 'r_chaqueta', 'r_gorro_lana', 'r_camisa_cuadros', 'p_sup', 'p_inv', 'p_cha'].map(k => loadModel(k).catch(e => console.warn('ropa', k, e))) : []), loadAtlas('atlas_it'), loadAtlas('atlas_ic'), loadAtlas('atlas_pt')]).then(() => {
   window.__alleys = clearAlleys(0); placeTrees3D(); placeProps(); placed = true;
   player.obj = prepare(IS_PC && models.p_base ? 'p_base' : 's1', 1.76); scene.add(player.obj); if (IS_PC) for (const k in ROPA) ICONS['it_' + k] = ropaIcon(k);
   for (let i = 0; i < 30; i++) spawnZombie();
