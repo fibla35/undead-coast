@@ -1980,7 +1980,7 @@ function mxPose(o, m, ph, k, atk, push, chase, dead) { /* elige el clip según l
   if (!MXA || !o.userData.mesh.userData.rdir) return false; const isP = player.obj === o, z = !isP && (m === 'zombie' || o.userData.zomb);
   if (!isP && !MX_Z) return false; if (isP && !o.userData.mesh.userData.cloth) return false;
   const cyc = ph / (Math.PI * 2), fr = x => x - Math.floor(x);
-  if (dead > 0) { const c = MXA[z ? 'z_agony' : 'die']; if (z) { const c2 = MXA.die; mxApply(o, c2, (0.45 + 0.55 * dead) * c2.dur); } else mxApply(o, c, (0.45 + 0.55 * dead) * c.dur); return true; }
+  if (dead > 0) { const c = MXA[z ? 'z_agony' : 'die']; if (z) { const c2 = MXA.die; mxApply(o, c2, (o.userData.dieFull ? Math.min(0.985, 0.22 + 0.78 * dead) : 0.45 + 0.55 * dead) * c2.dur); } else mxApply(o, c, (0.45 + 0.55 * dead) * c.dur); return true; }
   let base;
   if (z && (o.userData.stun || 0) > 0 && MXA.z_hit) { const c = MXA.z_hit; mxApply(o, c, Math.min(1.1, (0.6 - Math.min(0.6, o.userData.stun)) / 0.6 * 1.1)); return true; } /* zombi golpeado: se tambalea */
   if (z) base = k > 0.05 ? (chase > 0.5 || k > 1.1 ? MXA.z_run : MXA.z_walk) : MXA.z_idle;
@@ -2103,6 +2103,39 @@ const ZTYPES = {
   grandullon: { p: 0.12, hp: 7, spd: [0.75, 0.9], chase: 1.25, dmg: 16, cd: 1.7, h: [1.95, 2.05], tint: [0, -0.08, -0.08] },
   chillon:    { p: 0.13, hp: 3, spd: [0.95, 1.2], chase: 1.45, dmg: 8,  cd: 1.2, h: [1.62, 1.76], tint: [0, -0.12, 0.08] },
 };
+// ---------- sangre: salpicaduras que vuelan, manchas en el suelo, charcos bajo los cuerpos y manchas en la ropa ----------
+const BLOOD = { dec: [], parts: [], tex: [] };
+function bloodTex(i) { if (BLOOD.tex[i]) return BLOOD.tex[i]; const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); let sd = i * 977 + 31; const Q = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const blob = (x, y, r, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(70,4,4,${a})`); gr.addColorStop(0.7, `rgba(95,8,6,${a * 0.9})`); gr.addColorStop(1, 'rgba(95,8,6,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+  if (i === 0) { const sb = (x, y, r) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(55,2,2,0.97)'); gr.addColorStop(0.82, 'rgba(75,4,4,0.95)'); gr.addColorStop(1, 'rgba(90,6,6,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+    for (let k = 0; k < 11; k++) { const a = Q() * 6.28, dd = Q() * 26; sb(64 + Math.cos(a) * dd, 64 + Math.sin(a) * dd * 0.7, 9 + Q() * 16); } for (let k = 0; k < 10; k++) { const a = Q() * 6.28, dd = 40 + Q() * 18; sb(64 + Math.cos(a) * dd, 64 + Math.sin(a) * dd * 0.8, 1.5 + Q() * 3); } } /* charco irregular con gotas alrededor */
+  else { blob(64, 64, 18 + Q() * 10, 0.95); for (let k = 0; k < 14; k++) { const a = Q() * 6.28, d = 20 + Q() * 40, r = 2 + Q() * 6; blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, r, 0.9); if (Q() < 0.4) { g.strokeStyle = 'rgba(80,6,6,0.8)'; g.lineWidth = r * 0.8; g.beginPath(); g.moveTo(64 + Math.cos(a) * 14, 64 + Math.sin(a) * 14); g.lineTo(64 + Math.cos(a) * d, 64 + Math.sin(a) * d); g.stroke(); } } } /* salpicadura con gotas y regueros */
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return BLOOD.tex[i] = t; }
+function bloodSplat(x, z, r, y = 0, pool = false) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: bloodTex(pool ? 0 : 1 + Math.floor(Math.random() * 5)), transparent: true, depthWrite: false, roughness: 0.25, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4 - BLOOD.dec.length % 4 }));
+  m.rotation.x = -Math.PI / 2; m.rotation.z = Math.random() * 6.28; if (pool) m.userData.sy = 0.75 + Math.random() * 0.25; m.position.set(x, y + 0.045 + Math.random() * 0.006, z); m.scale.setScalar(pool ? 0.45 : r * 2); m.userData.grow = pool ? r * 2 : 0; m.renderOrder = 1; scene.add(m); BLOOD.dec.push(m);
+  if (BLOOD.dec.length > 160) { const o = BLOOD.dec.shift(); scene.remove(o); o.material.dispose(); o.geometry.dispose(); } return m; }
+const _bpG = new THREE.SphereGeometry(0.025, 5, 4), _bpM = new THREE.MeshBasicMaterial({ color: 0x6a0606 });
+function bloodSpray(x, y, z, dx, dz, n, py = 0) { for (let i = 0; i < n; i++) { let p = BLOOD.parts.find(q => q.t <= 0); if (!p) { if (BLOOD.parts.length > 90) continue; p = { m: new THREE.Mesh(_bpG, _bpM), v: new THREE.Vector3(), t: 0 }; scene.add(p.m); BLOOD.parts.push(p); }
+  const sp = 1.2 + Math.random() * 2.6, a = (Math.random() - 0.5) * 1.3, c = Math.cos(a), s2 = Math.sin(a); p.v.set((dx * c - dz * s2) * sp, 0.8 + Math.random() * 2.2, (dx * s2 + dz * c) * sp); p.m.position.set(x, y, z); p.m.scale.setScalar(0.6 + Math.random() * 1.2); p.m.visible = true; p.t = 1.5; p.py = py; } }
+function bloodTick(dt) { for (const p of BLOOD.parts) { if (p.t <= 0) continue; p.t -= dt; p.v.y -= 9.8 * dt; p.m.position.addScaledVector(p.v, dt);
+    if (p.m.position.y <= p.py + 0.05 || p.t <= 0) { p.t = 0; p.m.visible = false; if (Math.random() < 0.55) bloodSplat(p.m.position.x, p.m.position.z, 0.09 + Math.random() * 0.14, p.py); } }
+  for (const m of BLOOD.dec) if (m.userData.grow && m.scale.x < m.userData.grow) { const v = Math.min(m.userData.grow, m.scale.x + dt * 0.9); m.scale.set(v, v * (m.userData.sy || 1), 1); } /* el charco bajo el cuerpo se va extendiendo */ }
+// manchas de sangre en la ropa del zombi: se pintan sobre una copia de su textura
+function bloodBody(z, n) { z.obj.traverse(m => { if (!m.isMesh || !m.material.map || !m.material.map.image) return; const U = m.userData; let cv = U.bcv;
+    if (!cv) { const im = m.material.map.image, w = Math.min(512, im.width || 512), h = Math.min(512, im.height || 512); cv = U.bcv = document.createElement('canvas'); cv.width = w; cv.height = h; try { cv.getContext('2d').drawImage(im, 0, 0, w, h); } catch (e) { U.bcv = null; return; }
+      U.bmap0 = m.material.map; const t = new THREE.CanvasTexture(cv); t.flipY = U.bmap0.flipY; t.colorSpace = U.bmap0.colorSpace; t.wrapS = U.bmap0.wrapS; t.wrapT = U.bmap0.wrapT; m.material.map = t; m.material.needsUpdate = true; }
+    const g = cv.getContext('2d'); for (let i = 0; i < n; i++) { const x = Math.random() * cv.width, y = Math.random() * cv.height, r = cv.width * (0.02 + Math.random() * 0.05); const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(70,4,4,0.9)'); gr.addColorStop(1, 'rgba(70,4,4,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+      g.fillStyle = 'rgba(60,3,3,0.8)'; for (let k = 0; k < 5; k++) { g.beginPath(); g.arc(x + (Math.random() - 0.5) * r * 3, y + (Math.random() - 0.5) * r * 3, r * 0.12, 0, 7); g.fill(); } }
+    m.material.map.needsUpdate = true; }); }
+function bloodClean(z) { z.obj.traverse(m => { if (m.isMesh && m.userData.bmap0) { m.material.map.dispose(); m.material.map = m.userData.bmap0; m.userData.bmap0 = null; m.userData.bcv = null; m.material.needsUpdate = true; } }); z.pool = 0; }
+// un golpe a un zombi: chorro de sangre que sale hacia atrás, gotas en el suelo y manchas en la ropa
+function bloodHit(z, ux, uz, heavy) { if (!IS_PC) return; const y0 = z.pos.y || 0; bloodSpray(z.pos.x + ux * 0.15, y0 + 1.3 + Math.random() * 0.25, z.pos.z + uz * 0.15, ux, uz, heavy ? 16 : 9, y0); bloodSplat(z.pos.x + ux * (0.4 + Math.random() * 0.5), z.pos.z + uz * (0.4 + Math.random() * 0.5), heavy ? 0.6 : 0.42, y0); bloodBody(z, heavy ? 3 : 2); }
+function isMxZ(z) { return IS_PC && MXA && MX_Z && !z.human && z.obj.userData.mesh && z.obj.userData.mesh.userData.rdir && z.obj.userData.mxOn !== false; }
+// tumbado con animación grabada: baja la cadera hasta que el hueso más bajo toque el suelo (las animaciones no traen la bajada)
+const _lv = new THREE.Vector3();
+function mxLie(o) { const b = o.userData.bones, h = b.hips; if (!h) return; const u = o.userData; if (u.hipY0 === undefined) mxGround(o, false); h.position.copy(u.hipY0); o.updateMatrixWorld(true);
+  let mn = 1e9; for (const x of Object.values(b)) { if (!x || !x.getWorldPosition) continue; const y = x.getWorldPosition(_lv).y; if (y < mn) mn = y; } const dy = mn - (o.position.y + 0.07); if (dy <= 0.005) return;
+  const a0 = h.parent.worldToLocal(o.localToWorld(new THREE.Vector3(0, 0, 0))), a1 = h.parent.worldToLocal(o.localToWorld(new THREE.Vector3(0, 0, 0)).add(new THREE.Vector3(0, -dy, 0))); h.position.add(a1.sub(a0)); }
 function rollZType() { let r = Math.random(); for (const k in ZTYPES) { r -= ZTYPES[k].p; if (r <= 0) return k; } return 'lento'; }
 function spawnZombie(want) {
   const pool = ZKEYS.filter(k => models[k]), type = rollZType(), T = ZTYPES[type];
@@ -2127,7 +2160,7 @@ function respawn(z) {
   if (z.horde || (z.tapon && z.dead)) { scene.remove(z.obj); zombies.splice(zombies.indexOf(z), 1); return; } // los de la horda no vuelven; los del tapón vuelven al amanecer
   if (!z.bag && z.type !== 'grandullon' && Math.random() < 0.1) giveBag(z);
   const [x, zz] = z.zone ? SHIPZ[z.zone][1]() : freeSpot(22); z.pos.set(x, 0, zz); if (z.anchor) z.pos.set(z.anchor[0], 0, z.anchor[1]); z.hp = z.T.hp + (z.armor ? 2 : 0); z.screamed = false; z.dead = 0; z.state = 'wander'; z.stun = 0; z.down = 0; z.lunge = 0; z.lungeCd = 0; z.last = null;
-  z.obj.userData.pivot.rotation.set(0, 0, 0); z.obj.userData.pivot.position.y = 0; z.obj.position.y = 0; z.obj.visible = true; z.atkT = 0; z.hitDue = false;
+  z.obj.userData.pivot.rotation.set(0, 0, 0); z.obj.userData.pivot.position.y = 0; z.obj.position.y = 0; z.obj.visible = true; z.atkT = 0; z.hitDue = false; z.obj.userData.dieFull = 0; if (IS_PC) bloodClean(z);
 }
 
 // ---------- input ----------
@@ -3035,7 +3068,7 @@ function flyBolt(fx, fz, d, hit) {
     if (f < 1) requestAnimationFrame(step); else if (hit) scene.remove(g); else { g.rotation.x = 0.5; g.position.y = 0.15; setTimeout(() => scene.remove(g), 20000); } };
   requestAnimationFrame(step);
 }
-function hitZ(z, dx, dz, d, dmg, push) { z.hp -= dmg; z.flash = 0.2; z.stun = 0.6; z.pos.x += dx / d * push; z.pos.z += dz / d * push; if (z.hp <= 0) { z.dead = 0.001; player.kills++; onKill(z); } }
+function hitZ(z, dx, dz, d, dmg, push) { bloodHit(z, dx / (d || 1), dz / (d || 1), true); z.hp -= dmg; z.flash = 0.2; z.stun = 0.6; z.pos.x += dx / d * push; z.pos.z += dz / d * push; if (z.hp <= 0) { z.dead = 0.001; player.kills++; onKill(z); } }
 // bengala: se lanza delante, da luz roja 30 s y atrae a los zombis de alrededor
 function throwFlare() {
   const fx = Math.sin(player.dir), fz = Math.cos(player.dir), x = player.pos.x + fx * 8, z = player.pos.z + fz * 8;
@@ -3059,9 +3092,9 @@ function doHit() {
   cand.sort((a, b) => a[0] - b[0]);
   for (const [, z, dx, dz, d] of cand.slice(0, ARC[1])) {
     const onFloor = z.down > 0, big = z.type === 'grandullon'; // rematar en el suelo hace el doble
-    z.hp -= dmg * (PK.has('golpe') ? 1.3 : 1) * (onFloor ? 2 : 1); wearHit = true; z.flash = 0.18; hit = true;
+    z.hp -= dmg * (PK.has('golpe') ? 1.3 : 1) * (onFloor ? 2 : 1); wearHit = true; z.flash = 0.18; hit = true; bloodHit(z, dx / (d || 1), dz / (d || 1), heavy || onFloor);
     if (!onFloor) { z.stun = big ? 0.2 : heavy ? 0.7 : 0.5; const kb = big ? 0.2 : heavy ? 0.9 : 0.6; z.pos.x += dx / d * kb; z.pos.z += dz / d * kb;
-      if (z.hp > 0 && !big && (heavy ? Math.random() < 0.45 : z.hp < 1.2 && Math.random() < 0.25)) { z.down = z.downT = heavy ? 2.2 : 1.6; if (!FLAGS.tipDown) { FLAGS.tipDown = 1; info('¡Lo has tirado al suelo! Golpéalo ahora: en el suelo recibe el doble'); } } }
+      if (z.hp > 0 && !big && (heavy ? Math.random() < 0.45 : z.hp < 1.2 && Math.random() < 0.25)) { z.down = z.downT = (heavy ? 2.2 : 1.6) + (IS_PC ? 1.0 : 0); if (!FLAGS.tipDown) { FLAGS.tipDown = 1; info('¡Lo has tirado al suelo! Golpéalo ahora: en el suelo recibe el doble'); } } }
     if (z.hp <= 0) { z.dead = 0.001; z.down = 0; player.kills++; killQuiet = true; onKill(z); info((onFloor ? 'Rematado en el suelo · ' : 'Zombi abatido · ') + player.kills); }
   }
   if (!hit) player.st += 2; if (wearHit) SFX.hit(heavy);
@@ -3183,10 +3216,13 @@ function update(dt) {
   for (const z of zombies) {
     const zp = z.obj.userData.pivot;
     if (z.dead) {
-      z.dead += dt; const fall = Math.min(1, z.dead / 0.5); zp.rotation.x = -fall * fall * Math.PI / 2; zp.rotation.z = 0; zp.position.y = 0.03 * fall;
-      pose(z.obj, 'zombie', z.walk, 0, 0, 0, 0, Math.min(1, z.dead / 0.45));
-      if (z.dead > 6) z.obj.position.y = -(z.dead - 6) * 0.3;
-      if (z.dead > 9) { z.obj.visible = false; } if (z.dead > 20) respawn(z);
+      z.dead += dt;
+      if (isMxZ(z)) { /* muerte con animación: se derrumba de verdad (rodillas, cae, rebota) y deja un charco de sangre */ zp.rotation.set(0, 0, 0); zp.position.y = 0; z.obj.userData.dieFull = 1; if (z.obj.visible) { pose(z.obj, 'zombie', z.walk, 0, 0, 0, 0, Math.max(0.001, Math.min(1, z.dead / (z.dieSp || 1.3)))); mxLie(z.obj); }
+        if (!z.pool && z.dead > 0.75) { z.pool = 1; bloodSplat(z.pos.x + Math.sin(z.dir) * -0.5, z.pos.z + Math.cos(z.dir) * -0.5, 1.0 + Math.random() * 0.4, z.pos.y || 0, true); SFX.hit && SFX.hit(true); } }
+      else { const fall = Math.min(1, z.dead / 0.5); zp.rotation.x = -fall * fall * Math.PI / 2; zp.rotation.z = 0; zp.position.y = 0.03 * fall;
+      pose(z.obj, 'zombie', z.walk, 0, 0, 0, 0, Math.min(1, z.dead / 0.45)); }
+      const SINK = IS_PC ? 40 : 6; /* en PC los cuerpos se quedan tirados un buen rato */ if (z.dead > SINK) z.obj.position.y = -(z.dead - SINK) * 0.3;
+      if (z.dead > SINK + 3) { z.obj.visible = false; } if (z.dead > SINK + 14) respawn(z);
       continue;
     }
     if ((z.preyT = (z.preyT || 0) - dt) <= 0) { z.preyT = 0.6; z.prey = null; // ¿hay un vecino más cerca que tú? va a por él
@@ -3195,13 +3231,21 @@ function update(dt) {
     const TX = z.prey ? z.prey.position.x : player.pos.x, TZ = z.prey ? z.prey.position.z : player.pos.z;
     const dx = TX - z.pos.x, dz = TZ - z.pos.z, dUp = ROOF.on && !z.prey ? 80 : 0, d = Math.hypot(dx, dz) + dUp; // en las azoteas no te alcanzan
     if (z.sleep) { // horda dormida (túnel): tumbados hasta que los despiertas con luz, carreras, golpes o si pasas pegado
-      if (d < 2.2 || (d < 10 && (running || flashOn)) || z.hp < z.T.hp || z.flash > 0) { for (const o of zombies) if (o.sleep && Math.hypot(o.pos.x - z.pos.x, o.pos.z - z.pos.z) < 16) { o.sleep = false; o.state = 'chase'; o.obj.userData.pivot.rotation.x = 0; o.obj.userData.pivot.position.y = 0; } info('¡La horda del túnel se despierta!'); }
+      if (z.sleep === 'fake') { /* cadáver que no lo es: se levanta cuando pasas al lado o le das */
+        if (d < 2.4 || (d < 4 && running) || z.hp < z.T.hp || z.flash > 0) { z.sleep = false; z.state = 'chase'; z.down = 1.15; z.downT = 2.1; SFX.groan(d, z); info('¡Ese cuerpo se mueve!'); }
+        else { z.obj.position.copy(z.pos); z.obj.visible = d < 34; if (isMxZ(z)) { zp.rotation.set(0, 0, 0); zp.position.y = 0; if (z.obj.visible) { z.obj.userData.dieFull = 1; pose(z.obj, 'zombie', z.walk, 0, 0, 0, 0, 1); mxLie(z.obj); } } else { zp.rotation.x = -Math.PI / 2 * 0.96; zp.position.y = 0.05; } continue; } }
+      else if (d < 2.2 || (d < 10 && (running || flashOn)) || z.hp < z.T.hp || z.flash > 0) { for (const o of zombies) if (o.sleep && Math.hypot(o.pos.x - z.pos.x, o.pos.z - z.pos.z) < 16) { o.sleep = false; o.state = 'chase'; o.obj.userData.pivot.rotation.x = 0; o.obj.userData.pivot.position.y = 0; } info('¡La horda del túnel se despierta!'); }
       else { zp.rotation.x = -Math.PI / 2 * 0.96; zp.position.y = 0.05; z.obj.position.copy(z.pos); z.obj.visible = d < 34; continue; } }
     z.stun -= dt; z.cd -= dt; z.flash -= dt;
     if (z.down > 0) { z.down -= dt; const T0 = z.downT || 1.8, el = T0 - z.down, f = el < 0.3 ? el / 0.3 : z.down < 0.55 ? z.down / 0.55 : 1; // en el suelo: cae, se queda tumbado y se levanta
-      zp.rotation.x = -f * f * Math.PI / 2 * 0.95; zp.position.y = 0.04 * f; z.obj.position.copy(z.pos); z.obj.visible = d - dUp < 34;
-      if (z.obj.visible) pose(z.obj, 'zombie', z.walk, 0, 0, 0, 0, f * 0.8); z.atkT = 0; z.hitDue = false;
-      if (z.down <= 0) { zp.rotation.x = 0; zp.position.y = 0; z.stun = 0.3; } continue; }
+      z.obj.position.copy(z.pos); z.obj.visible = d - dUp < 34;
+      if (isMxZ(z)) { zp.rotation.set(0, 0, 0); zp.position.y = 0; if (z.obj.visible) { const RISE = 1.15; /* cae con la animación de muerte, se queda tirado y se levanta con la de levantarse */
+          if (z.down > RISE || !MXA.z_stand) { z.obj.userData.dieFull = 1; pose(z.obj, 'zombie', z.walk, 0, 0, 0, 0, Math.max(0.001, Math.min(1, el / 0.9))); }
+          else { z.obj.userData.dieFull = 0; const c = MXA.z_stand, q = 1 - z.down / RISE; mxApply(z.obj, c, Math.min(c.dur * 0.98, q * c.dur)); }
+          mxLie(z.obj); } }
+      else { zp.rotation.x = -f * f * Math.PI / 2 * 0.95; zp.position.y = 0.04 * f;
+      if (z.obj.visible) pose(z.obj, 'zombie', z.walk, 0, 0, 0, 0, f * 0.8); } z.atkT = 0; z.hitDue = false;
+      if (z.down <= 0) { zp.rotation.x = 0; zp.position.y = 0; z.stun = 0.3; z.obj.userData.dieFull = 0; } continue; }
     const seen = d < sight * (z.see || 1) && (Math.sin(z.dir) * dx + Math.cos(z.dir) * dz) / (d || 1) > 0.35;
     const was = z.state, knows = d < noise * (z.ear || 1) || seen || d < 4 || (z.prey && d < 8);
     if (knows) { z.state = 'chase'; z.lost = 0; z.last = [TX, TZ]; }
@@ -3259,11 +3303,12 @@ function update(dt) {
     zp.rotation.z = Math.sin(z.walk) * 0.04 * z.k;
     z.atkT = Math.max(0, (z.atkT || 0) - dt);
     if (z.hitDue && z.atkT < Z_ATK * 0.47 && z.prey) { z.hitDue = false; if (d < 1.5 && z.stun <= 0) npcHurt(z.prey, z.T.dmg); }
-    if (z.hitDue && z.atkT < Z_ATK * 0.47) { z.hitDue = false; if (d < 1.5 && z.stun <= 0) { SFX.hurt(); SFX.bite(z); player.hp -= z.T.dmg * (1 - Math.min(0.6, wornDef() + (FLAGS.chaleco ? 0.2 : 0))); player.hurt = 0.3; if (!player.bleed && Math.random() < 0.3) { player.bleed = true; info('¡Arañazo! Sangras: usa una venda'); } } }
+    if (z.hitDue && z.atkT < Z_ATK * 0.47) { z.hitDue = false; if (d < 1.5 && z.stun <= 0) { SFX.hurt(); SFX.bite(z); player.hp -= z.T.dmg * (1 - Math.min(0.6, wornDef() + (FLAGS.chaleco ? 0.2 : 0))); player.hurt = 0.3; if (IS_PC) { bloodSpray(player.pos.x, (player.pos.y || 0) + 1.2, player.pos.z, dx / (d || 1), dz / (d || 1), 6, player.pos.y || 0); bloodSplat(player.pos.x + rnd(-0.3, 0.3), player.pos.z + rnd(-0.3, 0.3), 0.22, player.pos.y || 0); } if (!player.bleed && Math.random() < 0.3) { player.bleed = true; info('¡Arañazo! Sangras: usa una venda'); } } }
     const za = z.atkT > 0 ? 1 - z.atkT / Z_ATK : 0;
     z.ch = (z.ch || 0) + ((z.state === 'chase' ? 1 : 0) - (z.ch || 0)) * Math.min(1, dt * 3);
     const sprint = z.type === 'corredor' && z.state === 'chase' && spd > 2 && za === 0;
     if (vis) { z.obj.userData.zomb = !z.human; if (sprint) { pose(z.obj, 'walk', z.walk, 1.35); const B = z.obj.userData.bones; B.chest.rotation.x += 0.3; B.head.rotation.x -= 0.2; B.upperArmL.rotation.x -= 0.5; B.upperArmR.rotation.x -= 0.5; } else if (z.human) pose(z.obj, 'walk', z.walk, z.k, za, 0); else { z.obj.userData.stun = z.stun; if (IS_PC) { const dd = Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z), tg = dd < 4.5 && (z.ch || 0) > 0.2 ? Math.min(1, (4.5 - dd) / 2) : 0; z.rc = (z.rc || 0) + (tg - (z.rc || 0)) * Math.min(1, dt * 5); z.obj.userData.reach = z.rc; } pose(z.obj, 'zombie', z.walk, z.k, za, 0, z.ch); } plant(z.obj, z.walk, z.k); }
+    if (IS_PC && za > 0 && vis) { const l = Math.sin(Math.min(1, za * 1.5) * Math.PI) * 0.24; z.obj.position.x += Math.sin(z.dir) * l; z.obj.position.z += Math.cos(z.dir) * l; } /* al atacar se echa encima: el cuerpo entero va hacia ti */
     const hurtCol = z.flash > 0;
     if (hurtCol !== z.obj.userData.f) { z.obj.userData.f = hurtCol; z.obj.traverse(m => { if (m.isMesh) m.material.emissive.setHex(hurtCol ? 0x661111 : 0x000000); }); }
   }
@@ -6176,7 +6221,7 @@ Promise.all([...LOAD_KEYS.map(loadModel), ...(IS_PC ? ['p_sup', 'p_inv', 'p_cha'
   window.__alleys = clearAlleys(0); placeTrees3D(); placeProps(); placed = true;
   player.obj = prepare(IS_PC && models.p_base ? 'p_base' : 's1', 1.76); scene.add(player.obj); if (IS_PC) for (const k in ROPA) ICONS['it_' + k] = ropaIcon(k);
   for (let i = 0; i < 30; i++) spawnZombie();
-  if (IS_PC) taponesInit();
+  if (IS_PC) { taponesInit(); fakeDeadInit(); }
   buildNavGrid(); initSecrets(); initWater(); placeNotes(); tiedDog = dogMesh(); tiedDog.position.set(-74, 0, -60.8); tiedDog.rotation.y = 0.4; scene.add(tiedDog); initShip(); initProps2(); rideSetup(); liftFloorDecals(); if (PCX) pcxLate(); else { searchables.push(...FILL_S); FILL_S.length = 0; }
   { const rt = recordsText(); if (rt) $('msg').textContent += ' · ' + rt; }
   $('bar').style.display = 'none'; $('msg').textContent = 'Cala Morena · prototipo'; $('play').style.display = 'block'; if (loadSave()) { $('cont').style.display = 'block'; $('play').textContent = 'NUEVA PARTIDA'; }
@@ -6204,6 +6249,8 @@ const TAPON_LOOT = { farmacia: [['botiquin', 1], ['venda', 3], ['analgesicos', 2
 const TAPONES = [];
 function taponMake(T, i) { const zb = spawnZombie(); zb.tapon = T; zb.type = 'lento'; zb.T = { ...ZTYPES.lento, chase: 1.0 }; zb.hp = zb.T.hp + (Math.random() < 0.3 ? 1 : 0); zb.speed = rnd(0.6, 0.85);
   zb.anchor = [T.x + rnd(-T.r, T.r), T.z + rnd(-T.r, T.r), T.r]; zb.pos.set(zb.anchor[0], 0, zb.anchor[1]); zb.obj.position.copy(zb.pos); zb.ear = rnd(0.5, 0.9); return zb; }
+// muertos que no lo están: algunos zombis tirados en el suelo, en un charco de sangre, que se levantan al pasar cerca
+function fakeDeadInit() { const c = zombies.filter(z => !z.tapon && !z.zone && !z.horde && !z.sleep && !z.anchor); for (let i = 0; i < Math.min(9, c.length); i++) { const z = c[i]; z.sleep = 'fake'; z.dir = Math.random() * 6.28; z.pool = 1; bloodSplat(z.pos.x, z.pos.z, 0.9 + Math.random() * 0.4, 0, true).scale.setScalar(1.9); if (Math.random() < 0.5) bloodBody(z, 4); } }
 function taponesInit() { for (const [n, cnt, loot] of TAPON_SITES) { const b = buildings.find(q => q.name === n); if (!b || !b.doors || !b.doors[0]) continue; const d = b.doors[0], N = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] }[d.side];
     const L = d.side === 'N' || d.side === 'S' ? b.x1 - b.x0 : b.z1 - b.z0, wx = d.side === 'W' ? b.x0 : d.side === 'E' ? b.x1 : b.x0 + L * d.at, wz = d.side === 'N' ? b.z0 : d.side === 'S' ? b.z1 : b.z0 + L * d.at;
     const T = { n, x: wx + N[0] * 2.6, z: wz + N[1] * 2.6, r: 1.6, cnt }; TAPONES.push(T); for (let i = 0; i < cnt; i++) taponMake(T, i);
@@ -6303,7 +6350,7 @@ function pcAniso() { const a = CFG.q === 'ultra' ? renderer.capabilities.getMaxA
 function pcTick(dt) {
   if (CFG.q === 'ultra' && (_anisoT -= dt) <= 0) { _anisoT = 6; pcAniso(); }
   if (!PC.on) return;
-  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); lpTick(); winZombieTick(dt); if (PDOORS.length) { doorsTick(dt); if ((HOV.dsT = (HOV.dsT || 0) - dt) <= 0) { HOV.dsT = 2; doorsSync(); winSync(); } } if (PCX) { pcxEnsure(dt); grassTick(dt); } bushTick(dt); woundTick(dt);
+  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); lpTick(); winZombieTick(dt); if (IS_PC) bloodTick(dt); if (PDOORS.length) { doorsTick(dt); if ((HOV.dsT = (HOV.dsT || 0) - dt) <= 0) { HOV.dsT = 2; doorsSync(); winSync(); } } if (PCX) { pcxEnsure(dt); grassTick(dt); } bushTick(dt); woundTick(dt);
   if (PC.R && AIM.on && aimOK()) { const d = pcMouseDir(); if (d != null) AIM.dir = d; } // la mira sigue al cursor
   else if (PC.R && AIM.on && !aimOK()) { AIM.on = false; AIM.active = false; if (AIM.cone) AIM.cone.visible = false; }
   if (PC.R && !GUNS[player.weapon] && playing && !modalOpen && !(player.swing > 0)) pcFace(); /* en guardia: mira al cursor */
@@ -6427,7 +6474,7 @@ function pcSearch() { const pk = pcPick(); if (!pk) return false; nearS = pk; st
 if (PC.on) $('help').innerHTML = 'H · controles';
 
 window.__WINS = WINS; window.__PCXS = PCX_S; window.__PS = propSlots; window.__walls = walls; window.__PDOORS = PDOORS; window.__pcDoorToggle = i => doorSet(PDOORS[i], !PDOORS[i].closed, true); window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon, HOV, pcBreak, pcSearch, BUSHES, crowns }; window.__surf = (x, z) => surfaceAt(x, z, 0); window.__snd = SND.buf;
-window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
+window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__BLOOD = BLOOD; window.__g = { hitZ, useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
 <script>// los botones de la izquierda van justo debajo de los indicadores, midan lo que midan
