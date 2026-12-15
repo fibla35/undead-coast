@@ -1803,7 +1803,7 @@ function mxApply(o, c, t, mask, w = 1) { /* pone los huesos del modelo como en e
   const W = o.userData.mxW || (o.userData.mxW = {}), A = sm.userData.mxA || (sm.userData.mxA = {});
   for (const k of MX_ORDER) {
     const par = MX_PAR[k], bone = b[k]; if (!bone) continue;
-    if (!mask || mask.has(k)) { const D = mxSample(c, t, k, W[k] || (W[k] = new THREE.Quaternion())); if (!D) continue;
+    if ((!mask || mask.has(k)) && c.q[k]) { const D = mxSample(c, t, k, W[k] || (W[k] = new THREE.Quaternion()));
       if (!A[k] && c.d0[k]) A[k] = new THREE.Quaternion().setFromUnitVectors(_mv.fromArray(rd[k]), _mv2.fromArray(c.d0[k])); /* lleva la dirección de reposo del modelo a la del muñeco de Mixamo */
       if (A[k]) D.multiply(A[k]);
       let PW = par ? W[par] : null;
@@ -5736,7 +5736,7 @@ async function loadAtlas(name) {
       return new Promise(ok => c.toBlob(b => { ICONS[k] = URL.createObjectURL(b); ok(); }, 'image/webp', 0.9)); }));
   } catch (e) { console.warn('atlas', name, e); } }
 m5Build(); m4Build(); m4BaseBuild(); m6Build();
-Promise.all([...LOAD_KEYS.map(loadModel), ...(IS_PC ? ['p_sup'].map(k => fetch('a/rig_' + k + '.json').then(r => r.json()).then(j => { RIGX[k] = j; }).catch(() => {})) : []), ...(IS_PC ? ['p_base', 'r_chaqueta', 'r_gorro_lana', 'r_camisa_cuadros', 'p_sup', 'p_inv', 'p_cha'].map(k => loadModel(k).catch(e => console.warn('ropa', k, e))) : []), loadAtlas('atlas_it'), loadAtlas('atlas_ic'), loadAtlas('atlas_pt')]).then(() => {
+Promise.all([...LOAD_KEYS.map(loadModel), ...(IS_PC ? ['p_sup', 'p_inv', 'p_cha'].map(k => fetch('a/rig_' + k + '.json').then(r => r.json()).then(j => { RIGX[k] = j; }).catch(() => {})) : []), ...(IS_PC ? ['p_base', 'r_chaqueta', 'r_gorro_lana', 'r_camisa_cuadros', 'p_sup', 'p_inv', 'p_cha'].map(k => loadModel(k).catch(e => console.warn('ropa', k, e))) : []), loadAtlas('atlas_it'), loadAtlas('atlas_ic'), loadAtlas('atlas_pt')]).then(() => {
   window.__alleys = clearAlleys(0); placeTrees3D(); placeProps(); placed = true;
   player.obj = prepare(IS_PC && models.p_base ? 'p_base' : 's1', 1.76); scene.add(player.obj); if (IS_PC) for (const k in ROPA) ICONS['it_' + k] = ropaIcon(k);
   for (let i = 0; i < 30; i++) spawnZombie();
