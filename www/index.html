@@ -33,7 +33,7 @@ canvas{display:block}
 #dead h1{font:700 clamp(34px,7vw,60px) Oswald,sans-serif;margin:0;color:#e9d8b8}
 #dead p{margin:0;font:500 18px Oswald,sans-serif}
 </style>
-<div id="title"><img src="a/logo.webp" alt="Undead Coast"><div id="bar"><i></i></div><div id="msg">Cargando el pueblo…</div><button class="big" id="cont" style="display:none">CONTINUAR</button><button class="big" id="play" style="display:none">JUGAR</button></div>
+<div id="title"><img src="a/logo.webp" alt="Undead Coast"><div id="bar"><i></i></div><div id="msg">Cargando el pueblo…</div><button class="big" id="cont" style="display:none">CONTINUAR</button><button class="big" id="play" style="display:none">JUGAR</button><button class="big" id="testB" style="display:none;background:#3b4a3a;font-size:17px">🧪 MODO PRUEBA</button></div>
 <div id="dead"><h1>HAS MUERTO</h1><p id="deadinfo"></p><button class="big" id="again">VOLVER A EMPEZAR</button></div>
 
 <style>
@@ -58,6 +58,8 @@ canvas{display:block}
 .zb{position:fixed;z-index:6;right:max(30px,env(safe-area-inset-right));width:44px;height:44px;border-radius:50%;border:2px solid #c9a46a;background:#2a221b;color:#efe6d6;font:700 22px Oswald,sans-serif;cursor:pointer}
 #zIn,#zOut{width:36px;height:36px;font-size:18px;right:max(39px,env(safe-area-inset-right))}#zIn{top:76px}#zOut{top:118px}
 #bQuit{top:max(21px,env(safe-area-inset-top));right:162px;width:36px;height:36px;font-size:16px;opacity:.85}
+#bTest{top:max(21px,env(safe-area-inset-top));right:206px;width:36px;height:36px;font-size:16px;background:#2f3d2e}
+#testCasa{position:fixed;z-index:6;left:50%;transform:translateX(-50%);top:max(64px,env(safe-area-inset-top));background:#000a;color:#e8f0d8;font:600 14px Oswald,sans-serif;padding:4px 12px;border-radius:12px;pointer-events:none;display:none}
 #bSearch{right:150px;bottom:126px;width:70px;height:70px;background-image:url(a/ui_buscar.webp);display:none}
 #bBar{right:150px;bottom:206px;width:70px;height:70px;background-image:url(a/ui_tapiar.webp);display:none}
 #bCrouch{right:226px;bottom:40px;width:62px;height:62px;background-image:url(a/ui_agachar.webp)}
@@ -133,7 +135,7 @@ body.lbl #bMap,body.lbl #bSleep{top:calc(var(--hb,150px) + 72px)}body.lbl #bBag{
 <button class="btn" id="bR" aria-label="Girar cámara a la derecha"></button>
 <button class="zb" id="zIn" aria-label="Acercar">+</button>
 <button class="zb" id="zOut" aria-label="Alejar">−</button>
-<button class="zb" id="bQuit" aria-label="Opciones" title="Opciones">⚙</button>
+<button class="zb" id="bQuit" aria-label="Opciones" title="Opciones">⚙</button><div id="testCasa"></div><button class="zb" id="bTest" aria-label="Modo prueba" title="Modo prueba" style="display:none">🧪</button>
 <button class="btn" id="bSearch" aria-label="Registrar"></button>
 <button class="btn" id="bLight" aria-label="Linterna"></button>
 <button class="btn" id="bMap" aria-label="Mapa"></button><button class="btn" id="bBag" aria-label="Mochila"><span></span></button><button class="btn" id="bCraft" aria-label="Cocinar y fabricar"><i></i></button>
@@ -2267,7 +2269,7 @@ $('bSleep').addEventListener('pointerdown', e => { e.stopPropagation(); sleep();
 // ---------- guardado automático ----------
 const SAVE_KEY = 'undeadcoast_save_v1';
 function saveGame() {
-  if (!playing) return;
+  if (!playing || TEST.on) return; /* el modo prueba no toca la partida guardada */
   const data = { v: 1, pos: [player.pos.x, player.pos.z], dir: player.dir, hp: player.hp, st: player.st, food: player.food, water: player.water, bleed: !!player.bleed,
     kills: player.kills, played: (performance.now() - player.t0) / 1000, inv: { ...inv }, wdur: { ...wdur }, weapon: player.weapon, world: { ...world },
     searched: searchables.map((sx, i) => sx.done ? i : -1).filter(i => i >= 0), bars: doors.map((d, i) => d.hp > 0 ? [i, Math.round(d.hp)] : null).filter(Boolean), said: [...said], mis: MIS, horde: HORDE, drop: DROP, notes: [...NOTES_GOT], coll: [...COLL_GOT], secrets: [...SECRETS_DONE], pk: [...PK], lv: { ...LV }, flags: { ...FLAGS }, dog: DOG.on, other: OTHER.map(o => !!o.done), wx: { ...WX } };
@@ -2580,6 +2582,7 @@ function pushProp() { const fx = Math.sin(player.dir), fz = Math.cos(player.dir)
 let playing = false, last = performance.now(), tSea = 0, whereName = '';
 const tmpV = new THREE.Vector3(), ray = new THREE.Raycaster();
 function update(dt) {
+  if (TEST.on) { player.hp = 100; player.food = Math.max(player.food, 90); player.water = Math.max(player.water, 90); player.st = Math.max(player.st, 60); player.bleed = false; }
   missionsTick(dt); systemsTick(dt); musicTick(dt); zombieSoundTick(dt);
   if (JUMP.on) { JUMP.t += dt; const f = Math.min(1, JUMP.t / JUMP.dur); player.pos.x = JUMP.a[0] + (JUMP.b[0] - JUMP.a[0]) * f; player.pos.z = JUMP.a[1] + (JUMP.b[1] - JUMP.a[1]) * f; if (f >= 1) { JUMP.on = false; } }
   // player move
@@ -2652,6 +2655,7 @@ function update(dt) {
     if (l.t <= 0) { if (l.obj) scene.remove(l.obj); freeLight(l.light); lures.splice(i, 1); } }
   for (const z of zombies) {
     const zp = z.obj.userData.pivot;
+    if (TEST.on && !TEST.z) { z.obj.visible = false; z.pos.set(4000, 0, 4000); z.obj.position.copy(z.pos); z.state = 'wander'; continue; } /* modo prueba sin zombis: aparcados lejos */
     if (z.dead) {
       z.dead += dt; const fall = Math.min(1, z.dead / 0.5); zp.rotation.x = -fall * fall * Math.PI / 2; zp.rotation.z = 0; zp.position.y = 0.03 * fall;
       pose(z.obj, 'zombie', z.walk, 0, 0, 0, 0, Math.min(1, z.dead / 0.45));
@@ -2794,16 +2798,16 @@ function start(resume) {
   for (const k in inv) delete inv[k]; setWeapon(null); drawInv(); searching = null; progHide();
   for (const sx of searchables) if (sx.done) { sx.done = false; if (sx.mesh && sx.mesh.material) sx.mesh.material.color.multiplyScalar(1 / 0.75); } player.dir = Math.PI; player.t0 = performance.now();
   for (const z of zombies) respawn(z);
-  const sv = resume === true ? loadSave() : null; if (resume !== true) clearSave();
+  const sv = resume === true ? loadSave() : null; if (resume !== true && !TEST.on) clearSave();
   MIS.day = 0; MIS.list = []; MIS.done = 0; NOTES_GOT.clear(); COLL_GOT.clear(); SECRETS_DONE.clear(); PK.clear(); LV.lvl = 1; LV.xp = 0; for (const k in FLAGS) delete FLAGS[k]; for (let i = zombies.length - 1; i >= 0; i--) if (zombies[i].zone) { scene.remove(zombies[i].obj); zombies.splice(i, 1); } OTHER.forEach(o => o.done = false);
   DOG.on = false; if (DOG.obj) { scene.remove(DOG.obj); DOG.obj = null; } if (!tiedDog) { tiedDog = dogMesh(); tiedDog.position.set(-74, 0, -60.8); scene.add(tiedDog); } WX.day = 0; for (const sx of searchables) if (sx.secret) sx.done = false; Object.assign(HORDE, { next: 7, active: false, warned: 0 }); DROP.next = 3;
   if (sv) applySave(sv);
   hoseTo(FLAGS.lluviaTo || null, true); WX.day = -1; // la manguera conectada y el tiempo del día
   placeLegacy(); assignKeyZombie(); if (MIS.day !== world.day) newDay(true); drawMissions();
-  if (resume !== true) setTimeout(intro, 300);
+  if (resume !== true && !TEST.on) setTimeout(intro, 300);
   $('title').style.display = 'none'; $('dead').style.display = 'none'; playing = true; last = performance.now();
   info('Busca comida y agua: acércate a los muebles y regístralos.');
-  if (resume !== true) say('prota', 'neutral', 'Silencio en todo el pueblo... Primero agua y comida. Luego, un sitio seguro antes de que anochezca.', 7);
+  if (TEST.on) testBegin(); else if (resume !== true) say('prota', 'neutral', 'Silencio en todo el pueblo... Primero agua y comida. Luego, un sitio seguro antes de que anochezca.', 7);
 }
 function askQuit() { if (!playing || modalOpen) return; // menú de opciones (botón ⚙ o tecla Esc)
   showModal({ title: 'Opciones', text: 'Día ' + world.day + ' · ' + String(Math.floor(world.hour)).padStart(2, '0') + ':00. La partida también se guarda sola al dormir y en los momentos importantes.', btns: [
@@ -2832,6 +2836,39 @@ const TRAVEL = [['1 · Cala Morena', () => { if (RIDE.on) dismountBike(); telepo
   ['4 · Puerto Alto', () => goPuerto()], ['4 · Sótano del hospital', () => { goPuerto(); goBase(-17, 1904); }], ['6 · El Faro y el Islote', () => { FLAGS.faroVisto = 1; goFaro(); }]];
 function travelMenu() { setTimeout(() => showModal({ title: 'Viajar a un mapa', text: 'Modo prueba: te lleva a cualquier mapa aunque no lo hayas desbloqueado.', btns: [...TRAVEL.map(([t, f]) => ({ t, fn: () => { FLAGS.mapAll = true; if (RIDE.on) dismountBike(); f(); saveGame(); } })), { t: 'Cancelar', alt: true }] }), 50); }
 window.__go = TRAVEL;
+
+/* ===== MODO PRUEBA: todos los mapas, sin morir, con o sin zombis, para revisar casas y zonas ===== */
+const TEST = { on: false, z: false, i: -1, list: [] };
+function testStart(withZ) { TEST.on = true; TEST.z = !!withZ; TEST.i = -1; start(false); }
+function testBegin() { FLAGS.mapAll = true; FLAGS.faroVisto = 1; world.hour = 11; $('bTest').style.display = 'block';
+  info(TEST.z ? 'MODO PRUEBA con zombis: no puedes morir y no se guarda nada. Pulsa 🧪 para viajar y revisar casas.' : 'MODO PRUEBA sin zombis: no puedes morir y no se guarda nada. Pulsa 🧪 para viajar y revisar casas.'); }
+const testBand = z => [150, 700, 1200, 1500, 1850, 1960].findIndex(v => z < v); /* cada mapa vive en su franja de z */
+function testHouses() { const band = testBand(player.pos.z);
+  return buildings.map((b, k) => ({ b, k, cx: (b.x0 + b.x1) / 2, cz: (b.z0 + b.z1) / 2 })).filter(o => testBand(o.cz) === band)
+    .sort((a, c) => (a.cz - c.cz) || (a.cx - c.cx)); }
+function testGoHouse(o) { const b = o.b, d = (b.doors || [])[0]; let x = o.cx, z = o.cz, dir = player.dir;
+  if (d) { const S = { N: [b.x0, b.z0, b.x1, b.z0, 0, -1], S: [b.x0, b.z1, b.x1, b.z1, 0, 1], W: [b.x0, b.z0, b.x0, b.z1, -1, 0], E: [b.x1, b.z0, b.x1, b.z1, 1, 0] }[d.side];
+    if (S) { x = S[0] + (S[2] - S[0]) * d.at + S[4] * 1.6; z = S[1] + (S[3] - S[1]) * d.at + S[5] * 1.6; dir = Math.atan2(-S[4], -S[5]); } }
+  if (RIDE.on) dismountBike(); teleport(x, z); player.dir = dir; if (player.obj) player.obj.rotation.y = dir;
+  const n = TEST.list.length, t = (b.name || 'Edificio sin nombre') + '  ·  ' + (TEST.i + 1) + '/' + n + (d ? '' : '  (sin puerta)'); const el = $('testCasa'); el.textContent = '🏠 ' + t; el.style.display = 'block'; }
+function testStep(k) { const band = testBand(player.pos.z); if (TEST.band !== band) { TEST.band = band; TEST.i = k > 0 ? -1 : 0; } TEST.list = testHouses(); if (!TEST.list.length) return info('No hay casas en este mapa'); TEST.i = (TEST.i + k + TEST.list.length) % TEST.list.length; testGoHouse(TEST.list[TEST.i]); }
+window.__tcasa = i => { closeModal(); TEST.band = testBand(player.pos.z); TEST.list = testHouses(); TEST.i = i; testGoHouse(TEST.list[i]); };
+function testZombies(on) { TEST.z = on;
+  if (on) { for (let i = zombies.length - 1; i >= 0; i--) { const z = zombies[i]; if (z.zone || z.horde) { scene.remove(z.obj); zombies.splice(i, 1); } else { respawn(z); z.obj.visible = true; z.obj.position.copy(z.pos); } } info('Zombis activados: vuelven a salir en todos los mapas'); }
+  else info('Zombis quitados'); }
+function testCall() { let n = 0; for (const z of zombies) if (!z.dead && Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z) < 70) { z.state = 'chase'; z.last = [player.pos.x, player.pos.z]; n++; } info(n ? n + ' zombis vienen hacia ti' : 'No hay zombis cerca'); }
+function testMenu() { if (!TEST.on) return; const L = testHouses();
+  const casas = '<div style="max-height:34vh;overflow:auto;text-align:left;margin-top:8px;border-top:1px solid #5a4a38">' + L.map((o, i) => `<div onclick="__tcasa(${i})" style="padding:6px 4px;border-bottom:1px solid #3a3028;cursor:pointer">${i + 1}. ${o.b.name || 'Edificio sin nombre'}</div>`).join('') + '</div>';
+  showModal({ title: '🧪 Modo prueba', text: 'No puedes morir y no se guarda nada. Zombis: <b>' + (TEST.z ? 'SÍ' : 'NO') + '</b> · ' + String(Math.floor(world.hour)).padStart(2, '0') + ':00<br>Casas de este mapa (' + L.length + '), toca una para ir a su puerta:' + casas, btns: [
+    { t: 'Siguiente casa ▶', fn: () => testStep(1) }, { t: '◀ Casa anterior', alt: true, fn: () => testStep(-1) },
+    { t: 'Viajar a otro mapa', fn: () => { TEST.i = -1; $('testCasa').style.display = 'none'; travelMenu(); } },
+    { t: TEST.z ? 'Quitar zombis' : 'Poner zombis', alt: true, fn: () => testZombies(!TEST.z) },
+    ...(TEST.z ? [{ t: 'Llamar a los zombis cercanos', alt: true, fn: testCall }] : []),
+    { t: world.hour > 7 && world.hour < 20 ? 'Ver de noche' : 'Ver de día', alt: true, fn: () => { world.hour = world.hour > 7 && world.hour < 20 ? 22 : 11; } },
+    { t: 'Salir del modo prueba', alt: true, fn: () => { TEST.on = false; $('bTest').style.display = 'none'; $('testCasa').style.display = 'none'; playing = false; $('title').style.display = 'flex'; $('msg').textContent = 'Modo prueba terminado'; if (loadSave()) { $('cont').style.display = 'block'; $('play').textContent = 'NUEVA PARTIDA'; } } }] }); }
+$('bTest').addEventListener('click', testMenu);
+$('testB').addEventListener('click', () => showModal({ title: '🧪 Modo prueba', text: 'Recorre todos los mapas sin morir. No toca tu partida guardada.', btns: [
+  { t: 'Sin zombis (revisar casas)', fn: () => testStart(false) }, { t: 'Con zombis (ver cómo van)', fn: () => testStart(true) }, { t: 'Cancelar', alt: true }] }));
 function quitToTitle() { if (RIDE.on) dismountBike(); saveGame(); playing = false; $('cont').style.display = 'block'; $('play').textContent = 'NUEVA PARTIDA'; $('msg').textContent = 'Partida guardada'; $('title').style.display = 'flex'; }
 $('bQuit').addEventListener('click', askQuit);
 { const pad = $('mgPad'), ln = pad.querySelector('line'), ci = pad.querySelector('circle');
@@ -2842,7 +2879,7 @@ $('bQuit').addEventListener('click', askQuit);
   pad.addEventListener('pointermove', upd);
   const end = () => { MG.drag = null; ln.setAttribute('x2', ln.getAttribute('x1')); ln.setAttribute('y2', ln.getAttribute('y1')); ci.setAttribute('cx', -50); };
   pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end); } addEventListener('keydown', e => { if (e.key === 'Escape') { if (modalOpen) return; askQuit(); } });
-$('play').addEventListener('click', () => start(false)); $('again').addEventListener('click', () => start(false)); $('cont').addEventListener('click', () => start(true));
+$('play').addEventListener('click', () => { TEST.on = false; $('bTest').style.display = 'none'; $('testCasa').style.display = 'none'; start(false); }); $('again').addEventListener('click', () => start(false)); $('cont').addEventListener('click', () => { TEST.on = false; $('bTest').style.display = 'none'; $('testCasa').style.display = 'none'; start(true); });
 
 // =====================================================================
 // SECRETOS, NOTAS, NIVELES, PERRO, MOTO, CLIMA, COMERCIANTE, HISTORIA Y RÉCORDS
@@ -5072,7 +5109,7 @@ Promise.all([...LOAD_KEYS.map(loadModel), loadAtlas('atlas_it'), loadAtlas('atla
   for (let i = 0; i < 30; i++) spawnZombie();
   buildNavGrid(); initSecrets(); initWater(); placeNotes(); tiedDog = dogMesh(); tiedDog.position.set(-74, 0, -60.8); tiedDog.rotation.y = 0.4; scene.add(tiedDog); initShip(); initProps2(); rideSetup(); liftFloorDecals(); addBackWindows(); addBranches();
   { const rt = recordsText(); if (rt) $('msg').textContent += ' · ' + rt; }
-  $('bar').style.display = 'none'; $('msg').textContent = 'Cala Morena · prototipo'; $('play').style.display = 'block'; if (loadSave()) { $('cont').style.display = 'block'; $('play').textContent = 'NUEVA PARTIDA'; }
+  $('bar').style.display = 'none'; $('msg').textContent = 'Cala Morena · prototipo'; $('play').style.display = 'block'; $('testB').style.display = 'block'; if (loadSave()) { $('cont').style.display = 'block'; $('play').textContent = 'NUEVA PARTIDA'; }
   // first frame so the scene is visible behind the title
   player.obj.position.copy(player.pos); camera.position.set(40, 45, 30); camera.lookAt(0, 0, -10);
 });
