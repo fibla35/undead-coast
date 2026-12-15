@@ -1806,20 +1806,22 @@ function mxApply(o, c, t, mask, w = 1) { /* pone los huesos del modelo como en e
   }
   return true; }
 function mxPose(o, m, ph, k, atk, push, chase, dead) { /* elige el clip según lo que hace el personaje */
-  if (!MXA || !o.userData.mesh.userData.rdir) return false; const isP = player.obj === o, z = !isP;
-  if (z && !o.userData.mesh.userData.cloth && !MX_Z) return false; if (isP && !o.userData.mesh.userData.cloth) return false;
+  if (!MXA || !o.userData.mesh.userData.rdir) return false; const isP = player.obj === o, z = !isP && (m === 'zombie' || o.userData.zomb);
+  if (!isP && !MX_Z) return false; if (isP && !o.userData.mesh.userData.cloth) return false;
   const cyc = ph / (Math.PI * 2), fr = x => x - Math.floor(x);
   if (dead > 0) { const c = MXA[z ? 'z_agony' : 'die']; if (z) { const c2 = MXA.die; mxApply(o, c2, (0.45 + 0.55 * dead) * c2.dur); } else mxApply(o, c, (0.45 + 0.55 * dead) * c.dur); return true; }
   let base;
-  if (z) base = k > 0.05 ? (chase > 0.5 ? MXA.z_run : MXA.z_walk) : MXA.z_idle;
-  else base = player.cr ? (k > 0.05 ? MXA.crouchwalk : MXA.crouch) : k > 1.15 ? MXA.run : k > 0.05 ? MXA.walk : null;
-  if (base) { const t = base === MXA.z_idle || base === MXA.crouch ? fr(performance.now() / 1000 / base.dur) * base.dur : fr(cyc) * base.dur; mxApply(o, base, t); }
+  if (z && (o.userData.stun || 0) > 0 && MXA.z_hit) { const c = MXA.z_hit; mxApply(o, c, Math.min(1.1, (0.6 - Math.min(0.6, o.userData.stun)) / 0.6 * 1.1)); return true; } /* zombi golpeado: se tambalea */
+  if (z) base = k > 0.05 ? (chase > 0.5 || k > 1.1 ? MXA.z_run : MXA.z_walk) : MXA.z_idle;
+  else base = isP && player.cr ? (k > 0.05 ? MXA.crouchwalk : MXA.crouch) : k > 1.15 ? MXA.run : k > 0.05 ? MXA.walk : MXA.idle || null;
+  if (base) { const loop = base === MXA.z_idle || base === MXA.crouch || base === MXA.idle; const t = loop ? fr(performance.now() / 1000 / base.dur + (o.id % 7) * 0.13) * base.dur : fr(cyc) * base.dur; mxApply(o, base, t); }
   else { const c = MXA.walk, bb = o.userData.bones; for (const k2 of ['hips', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR']) if (bb[k2]) bb[k2].quaternion.identity();
     const ad = o.userData.legIn ?? 0.085; bb.thighL.rotation.z = -ad; bb.thighR.rotation.z = ad; bb.footL.rotation.z = ad; bb.footR.rotation.z = -ad;
     mxApply(o, c, c.still / c.fps, MX_UP); const br = Math.sin(performance.now() / 900) * 0.02; bb.chest.rotation.x += br; } /* quieto: de pie, piernas rectas, brazos relajados, respirando */
   if (atk > 0) { const st = o.userData.aStyle || 'chop1', c = z ? (MXA.z_punch || MXA.zpunch) : MXA[{ stab: 'stab', jab: 'punch', slash: 'chop', chop1: 'chop', side2: 'great', over2: 'great', thrust2: 'stab' }[st] || 'chop'];
     const pk = c.peak / c.fps, t = Math.max(0, Math.min(c.dur, pk + (atk - 0.5) * 0.9)); const ws = Math.min(1, atk * 6, (1 - atk) * 6);
     mxApply(o, c, t, k > 0.05 ? MX_UP : null, ws); }
+  if (isP && player.hurt > 0 && MXA.hit && !(atk > 0)) { const c = MXA.hit; mxApply(o, c, (0.5 - Math.min(0.5, player.hurt)) / 0.5 * c.dur, MX_UP, Math.min(1, player.hurt * 6)); } /* le han dado: encoge el cuerpo */
   return true; }
 let MX_Z = true; /* zombis con animaciones grabadas (se activa tras probarlo) */
 function pose(o, m, ph, k, atk = 0, push = 0, chase = 0, dead = 0) {
@@ -2942,7 +2944,8 @@ function update(dt) {
     B.spine.rotation.x = 0.25 * c; B.upperArmL.rotation.x = -0.75 * c; B.upperArmR.rotation.x = -0.75 * c; B.foreArmL.rotation.x = -0.9 * c; B.foreArmR.rotation.x = -0.9 * c; B.head.rotation.x = 0.1 * c; }
   if (flashOn && !(player.swing > 0)) { const B = po.userData.bones; B.upperArmL.rotation.x = -0.55; B.foreArmL.rotation.x = -0.6; }
   { const G = GUNS[player.weapon]; if (G) { const B = po.userData.bones, r = player.swing > 0 ? Math.sin((1 - player.swing / (player.swingT || SWING)) * Math.PI) : 0; // apuntar: brazo estirado al frente, retroceso al disparar
-    B.upperArmR.rotation.x = -1.15 + r * 0.2; B.upperArmR.rotation.z = 0.04; B.foreArmR.rotation.x = -0.12 - r * 0.15; B.chest.rotation.y = 0.12;
+    if (false) { const c = G.two ? MXA.rifle : MXA.pistol; mxApply(po, c, (performance.now() / 1000 % c.dur), MX_UP); B.upperArmR.rotation.x -= r * 0.2; B.foreArmR.rotation.x -= r * 0.15; }
+    else { B.upperArmR.rotation.x = -1.15 + r * 0.2; B.upperArmR.rotation.z = 0.04; B.foreArmR.rotation.x = -0.12 - r * 0.15; B.chest.rotation.y = 0.12; }
     if (G.two) { B.upperArmL.rotation.x = -1.0 + r * 0.15; B.upperArmL.rotation.z = -0.3; B.foreArmL.rotation.x = -0.45; } } }
   if (!RIDE.on) plant(po, player.walk, player.k); else rideTick();
 
@@ -3035,7 +3038,7 @@ function update(dt) {
     const za = z.atkT > 0 ? 1 - z.atkT / Z_ATK : 0;
     z.ch = (z.ch || 0) + ((z.state === 'chase' ? 1 : 0) - (z.ch || 0)) * Math.min(1, dt * 3);
     const sprint = z.type === 'corredor' && z.state === 'chase' && spd > 2 && za === 0;
-    if (vis) { if (sprint) { pose(z.obj, 'walk', z.walk, 1.35); const B = z.obj.userData.bones; B.chest.rotation.x += 0.3; B.head.rotation.x -= 0.2; B.upperArmL.rotation.x -= 0.5; B.upperArmR.rotation.x -= 0.5; } else if (z.human) pose(z.obj, 'walk', z.walk, z.k, za, 0); else { if (IS_PC) { const dd = Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z), tg = dd < 4.5 && (z.ch || 0) > 0.2 ? Math.min(1, (4.5 - dd) / 2) : 0; z.rc = (z.rc || 0) + (tg - (z.rc || 0)) * Math.min(1, dt * 5); z.obj.userData.reach = z.rc; } pose(z.obj, 'zombie', z.walk, z.k, za, 0, z.ch); } plant(z.obj, z.walk, z.k); }
+    if (vis) { z.obj.userData.zomb = !z.human; if (sprint) { pose(z.obj, 'walk', z.walk, 1.35); const B = z.obj.userData.bones; B.chest.rotation.x += 0.3; B.head.rotation.x -= 0.2; B.upperArmL.rotation.x -= 0.5; B.upperArmR.rotation.x -= 0.5; } else if (z.human) pose(z.obj, 'walk', z.walk, z.k, za, 0); else { z.obj.userData.stun = z.stun; if (IS_PC) { const dd = Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z), tg = dd < 4.5 && (z.ch || 0) > 0.2 ? Math.min(1, (4.5 - dd) / 2) : 0; z.rc = (z.rc || 0) + (tg - (z.rc || 0)) * Math.min(1, dt * 5); z.obj.userData.reach = z.rc; } pose(z.obj, 'zombie', z.walk, z.k, za, 0, z.ch); } plant(z.obj, z.walk, z.k); }
     const hurtCol = z.flash > 0;
     if (hurtCol !== z.obj.userData.f) { z.obj.userData.f = hurtCol; z.obj.traverse(m => { if (m.isMesh) m.material.emissive.setHex(hurtCol ? 0x661111 : 0x000000); }); }
   }
