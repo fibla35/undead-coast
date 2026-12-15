@@ -345,9 +345,10 @@ function cutSides(b, on) { const W = b.walls, S = W.scale.y;
   W.scale.y = 1; // el grupo entero ya no baja: cada pieza por su lado
   const ccx = (b.x0 + b.x1) / 2, ccz = (b.z0 + b.z1) / 2, ppx = player.pos.x - ccx, ppz = player.pos.z - ccz; /* lo que queda entre la cámara y el prota (también los tabiques) */
   GPLANE.constant = -(W.position.y + b.h * S - 0.02); // lo transparente empieza justo donde acaba el trozo sólido
-  // asomarse: junto a una ventana de una pared del fondo, esa pared también baja (se ve un poco lo que hay detrás de la casa)
+  // asomarse: pegado a una ventana de una pared del fondo, esa pared también baja (se ve un poco lo que hay detrás de la casa)
   let pw = null; for (const Wn of WINS) { if (Wn.x < b.x0 - 1 || Wn.x > b.x1 + 1 || Wn.z < b.z0 - 1 || Wn.z > b.z1 + 1) continue; if (Wn.nx * cdx + Wn.nz * cdz >= 0) continue;
-    const d = Math.hypot(player.pos.x - Wn.x, player.pos.z - Wn.z); if (d < 2.4 && (!pw || d < pw.d)) pw = { W: Wn, d }; }
+    const rx = player.pos.x - Wn.x, rz = player.pos.z - Wn.z, d = Math.abs(rx * Wn.nx + rz * Wn.nz), lat = Math.abs(rx * Wn.ux + rz * Wn.uz); /* solo pegado a la ventana: a menos de 1 m de ella y delante del hueco */
+    if (d < 1.0 && lat < Wn.w / 2 + 0.35 && (!pw || d < pw.d)) pw = { W: Wn, d }; }
   const pwx = pw ? pw.W.x - ccx : 0, pwz = pw ? pw.W.z - ccz : 0;
   for (const c of b._cs) { const front = ((c.dx - ppx) * cdx + (c.dz - ppz) * cdz) / cl > -0.5 || (pw && Math.abs((c.dx - pwx) * pw.W.nx + (c.dz - pwz) * pw.W.nz) < 0.5); const s = front ? S : 1; c.o.scale.y = c.sy * s; c.o.position.y = c.py * s;
     if (b.lintels && b.lintels.includes(c.o)) c.o.visible = !front || b.cut < 0.2;
