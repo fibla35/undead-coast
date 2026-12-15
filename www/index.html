@@ -5930,7 +5930,18 @@ function pcxFill() {
           else if (homeB) { const [x, z] = at(sh, 0.6); propSlots.push({ key: 'm_ducha2', x, z, h: 1.3, sy: 1.5, ry, box: null }); } /* ducha con mampara: 0,9 m de lado y 1,95 de alto */
           const tile = new THREE.Mesh(new THREE.PlaneGeometry(len + 0.2, 1.3), bathFloorMat()); tile.rotation.x = -Math.PI / 2; tile.rotation.z = ry; tile.position.set(ox + 0.62 * sn, 0.047, oz + 0.62 * c); tile.receiveShadow = true; scene.add(tile);
           blockLine(ox - c * (len / 2 - 0.2) + sn * 0.35, oz + sn * (len / 2 - 0.2) + c * 0.35, ox + c * (len / 2 - 0.2) + sn * 0.35, oz - sn * (len / 2 - 0.2) + c * 0.35, 0.33);
-          FILL_S.push({ x: ox + 0.4 * sn + lv * c, z: oz + 0.4 * c - lv * sn, w: 0.9, d: 0.9, ry: 0, kind: 'Armarito del baño', mesh: null, done: false }); done = true; break; } } if (done) break; } ignWin = false; } }
+          FILL_S.push({ x: ox + 0.4 * sn + lv * c, z: oz + 0.4 * c - lv * sn, w: 0.9, d: 0.9, ry: 0, kind: 'Armarito del baño', mesh: null, done: false }); done = true;
+          { /* tabiques del baño: pared delante (con puerta frente al lavabo) y pared de lado hasta el rincón; pintados por los dos lados */
+            const L2 = L, cornerD = (dir < 0 ? uu : 1 - uu) * L2 - 0.02, D = 1.55, inner = -dir * (len / 2 + 0.08), far = dir * cornerD, dA = lv - 0.45, dB = lv + 0.45;
+            const ik = interiorKind(n) || 'liso|#efe2c4|', wp = b.walls.getWorldPosition(new THREE.Vector3());
+            const part = (ax, az, bx, bz) => { const [x1, z1] = at(ax, az), [x2, z2] = at(bx, bz), l = Math.hypot(x2 - x1, z2 - z1); if (l < 0.1) return; const hh = b.h || 3.4;
+              const t = interiorWallTex(ik).clone(); t.needsUpdate = true; t.repeat.set(l / 2.2, 1); const im = new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }), em = new THREE.MeshStandardMaterial({ color: 0xe8e2d4, roughness: 0.9 });
+              const geo = new THREE.BoxGeometry(l, hh, 0.12); geo.translate(0, hh / 2, 0); const m = new THREE.Mesh(geo, [em, em, em, em, im, im]); m.position.set((x1 + x2) / 2 - wp.x, -wp.y, (z1 + z2) / 2 - wp.z); m.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+              m.castShadow = m.receiveShadow = true; b.walls.add(m); (b.meshes || []).push(m); const sg = { ax: x1, az: z1, bx: x2, bz: z2 }; walls.push(sg); W.push(sg); };
+            const lo = Math.min(inner, far), hi = Math.max(inner, far), dlo = Math.min(dA, dB), dhi = Math.max(dA, dB);
+            part(lo, D, dlo, D); part(dhi, D, hi, D); part(inner, -0.14, inner, D); /* el hueco de la puerta queda entre dlo y dhi */
+            const lt = interiorWallTex(ik).clone(); lt.needsUpdate = true; const [lx1, lz1] = at(dlo, D), [lx2, lz2] = at(dhi, D), hh = b.h || 3.4, lg = new THREE.BoxGeometry(dhi - dlo, hh - 2.15, 0.12); lg.translate(0, (hh - 2.15) / 2, 0);
+            const lin = new THREE.Mesh(lg, new THREE.MeshStandardMaterial({ color: 0xe8e2d4, roughness: 0.9 })); lin.position.set((lx1 + lx2) / 2 - wp.x, 2.15 - wp.y, (lz1 + lz2) / 2 - wp.z); lin.rotation.y = -Math.atan2(lz2 - lz1, lx2 - lx1); b.walls.add(lin); (b.lintels || (b.lintels = [])).push(lin); } break; } } if (done) break; } ignWin = false; } }
     // cuadros y reloj en las paredes de dentro (van con las paredes: bajan y se transparentan con ellas)
     if (INK_OK(b) && interiorKind(n) && b.walls) { const wp = b.walls.getWorldPosition(new THREE.Vector3()), nPic = /Casa|Chalet|Villa|Apartament|Hostal|Hotel/.test(n) ? 2 + Math.floor(R() * 2) : 1;
       for (let i = 0, t = 0; i <= nPic && t < 40; t++) { const sd = 'NSEW'[Math.floor(R() * 4)], u = 0.15 + R() * 0.7, [x, z] = wallAt(sd, u, 0), ry = SIDE_RY[sd];
