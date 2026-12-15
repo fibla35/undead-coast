@@ -184,6 +184,7 @@ const CFG = (() => { let c = {}; try { c = JSON.parse(localStorage.getItem('uc_c
 function saveCfg() { try { localStorage.setItem('uc_cfg', JSON.stringify(CFG)); } catch (e) {} }
 const QPR = { bajo: 1, medio: 1.5, alto: 2, ultra: 3 }, QSH = { bajo: 1024, medio: 1024, alto: 2048, ultra: 4096 }; // nitidez y tamaño de sombra por calidad
 const renderer = new THREE.WebGLRenderer({ antialias: CFG.q !== 'bajo', powerPreference: CFG.q === 'alto' || CFG.q === 'ultra' ? 'high-performance' : 'default' }); renderer.domElement.addEventListener('webglcontextlost', () => window.__diag && window.__diag('Se ha perdido el contexto 3D (memoria de gráficos llena)'));
+renderer.localClippingEnabled = true; // paredes fantasma: se recorta lo de debajo de la cintura
 renderer.setPixelRatio(Math.min(devicePixelRatio, QPR[CFG.q]));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = CFG.q !== 'bajo';
@@ -329,13 +330,12 @@ function tex(name, rx = 1, ry = 1) {
 const matCache = {};
 // ---------- PC: ventanas de verdad hechas por código (marco, cristal, alféizar, persianas o reja) ----------
 // Las de planta baja se pueden abrir y colarse por ellas, o romper el cristal (mucho ruido y te puedes cortar). Con reja, no.
-// PC: las paredes que tapan dentro de casa no bajan: se quedan enteras pero transparentes al 70 % (se ve dentro y se sigue viendo la forma de la casa)
-const GHOST = new Map(), GHOST_A = 0.3;
-function ghostMat(m) { if (Array.isArray(m)) return m.map(ghostMat); let g = GHOST.get(m); if (!g) { g = m.clone(); g.transparent = true; g.depthWrite = false; g.userData.ghost = true; GHOST.set(m, g); } return g; }
-function ghostSet(o, k) { o.traverse(n => { if (!n.material) return; if (k < 1) { if (!n.userData.solid) n.userData.solid = n.material; n.material = ghostMat(n.userData.solid); const sm = [].concat(n.userData.solid); [].concat(n.material).forEach((g, i) => { g.opacity = (sm[i].transparent ? sm[i].opacity : 1) * k; }); }
-  else if (n.userData.solid) { n.material = n.userData.solid; n.userData.solid = null; } }); }
+// PC: dentro de casa, las paredes que tapan bajan hasta la cintura (sólidas) y por encima se ven enteras pero transparentes al 80 %
+const GHOST = new Map(), GHOST_A = 0.2, GPLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+function ghostMat(m) { if (Array.isArray(m)) return m.map(ghostMat); let g = GHOST.get(m); if (!g) { g = m.clone(); g.transparent = true; g.depthWrite = false; g.opacity = (m.transparent ? m.opacity : 1) * GHOST_A; g.clippingPlanes = [GPLANE]; g.userData.ghost = true; GHOST.set(m, g); } return g; }
+function ghostOf(o) { const g = o.clone(); g.traverse(n => { if (n.material) { n.material = ghostMat(n.material); n.castShadow = false; n.receiveShadow = false; } }); g.scale.y = o.scale.y; g.position.y = o.position.y; g.userData.ghostOf = o; return g; }
 function cutSides(b, on) { const W = b.walls, S = W.scale.y;
-  if (!on) { if (b._cs) { for (const c of b._cs) { c.o.scale.y = c.sy; c.o.position.y = c.py; ghostSet(c.o, 1); } for (const l of b.lintels || []) ghostSet(l, 1); b._cs = null; } return; }
+  if (!on) { if (b._cs) { for (const c of b._cs) { c.o.scale.y = c.sy; c.o.position.y = c.py; if (c.g) { c.g.parent && c.g.parent.remove(c.g); c.g = null; } } b._cs = null; } return; }
   if (!b._cs) { b._cs = []; const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, wp = W.position, v = new THREE.Vector3();
     const addC = (o, par) => { if (o.isGroup && o.children.length > 1 && o !== W) { for (const ch of o.children) addC(ch, o); return; }
       if (o.geometry) { o.geometry.computeBoundingSphere && !o.geometry.boundingSphere && o.geometry.computeBoundingSphere(); v.copy(o.geometry.boundingSphere ? o.geometry.boundingSphere.center : v.set(0, 0, 0)).applyMatrix4(o.matrix); } else v.copy(o.position);
@@ -344,8 +344,11 @@ function cutSides(b, on) { const W = b.walls, S = W.scale.y;
   const cdx = camera.position.x - (b.x0 + b.x1) / 2, cdz = camera.position.z - (b.z0 + b.z1) / 2, cl = Math.hypot(cdx, cdz) || 1;
   W.scale.y = 1; // el grupo entero ya no baja: cada pieza por su lado
   const ccx = (b.x0 + b.x1) / 2, ccz = (b.z0 + b.z1) / 2, ppx = player.pos.x - ccx, ppz = player.pos.z - ccz; /* lo que queda entre la cámara y el prota (también los tabiques) */
-  const k = 1 - (1 - GHOST_A) * Math.min(1, b.cut);
-  for (const c of b._cs) { const front = ((c.dx - ppx) * cdx + (c.dz - ppz) * cdz) / cl > -0.5; c.o.scale.y = c.sy; c.o.position.y = c.py; ghostSet(c.o, front ? k : 1); if (b.lintels && b.lintels.includes(c.o)) c.o.visible = true; } }
+  GPLANE.constant = -(W.position.y + b.h * S - 0.02); // lo transparente empieza justo donde acaba el trozo sólido
+  for (const c of b._cs) { const front = ((c.dx - ppx) * cdx + (c.dz - ppz) * cdz) / cl > -0.5; const s = front ? S : 1; c.o.scale.y = c.sy * s; c.o.position.y = c.py * s;
+    if (b.lintels && b.lintels.includes(c.o)) c.o.visible = !front || b.cut < 0.2;
+    if (front && b.cut > 0.05) { if (!c.g) { c.g = ghostOf(c.o); c.g.scale.y = c.sy; c.g.position.y = c.py; c.g.visible = true; (c.o.parent || W).add(c.g); } }
+    else if (c.g) { c.g.parent && c.g.parent.remove(c.g); c.g = null; } } }
 function pcWinStyle(name) { return /escaparate/.test(name) ? { fr: 0x8e959b, sh: 0, bars: 0, big: 1 } : /reja/.test(name) ? { fr: 0xe8e4dc, sh: 0, bars: 1 } : /alu/.test(name) ? { fr: 0x9aa0a6, sh: 0, bars: 0 }
   : /bano/.test(name) ? { fr: 0xe8e4dc, sh: 0, bars: 0, frost: 1 } : /verde_ab/.test(name) ? { fr: 0xe8e4dc, sh: 0x3f6b3a, open: 1 } : /verde/.test(name) ? { fr: 0xe8e4dc, sh: 0x3f6b3a, open: 0 }
   : /contraventana_abierta/.test(name) ? { fr: 0xe0dccf, sh: 0x7a5232, open: 1 } : /contraventana/.test(name) ? { fr: 0xe0dccf, sh: 0x7a5232, open: 0 } : /masia/.test(name) ? { fr: 0x8a7a62, sh: 0x6b4a2e, open: 1 } : { fr: 0x6b4a2e, sh: 0, bars: 0 }; }
