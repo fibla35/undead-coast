@@ -332,10 +332,14 @@ const matCache = {};
 // Las de planta baja se pueden abrir y colarse por ellas, o romper el cristal (mucho ruido y te puedes cortar). Con reja, no.
 // PC: dentro de casa, las paredes que tapan bajan hasta la cintura (sólidas) y por encima se ven enteras pero transparentes al 80 %
 const GHOST = new Map(), GHOST_A = 0.2, GPLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+// asomarse: en la pared del fondo solo se abre un hueco a la altura de la ventana (desde el alféizar hasta arriba); el resto de la pared sigue tapando
+const HOLE = new Map(), HPL = [new THREE.Plane(), new THREE.Plane(), new THREE.Plane()];
+function holeMat(m) { if (Array.isArray(m)) return m.map(holeMat); let g = HOLE.get(m); if (!g) { g = m.clone(); g.clippingPlanes = HPL; g.clipIntersection = true; HOLE.set(m, g); } return g; }
+function holeSet(o, on) { if (on) { if (!o.userData.solidH) { o.userData.solidH = o.material; o.material = holeMat(o.material); } } else if (o.userData.solidH) { o.material = o.userData.solidH; o.userData.solidH = null; } }
 function ghostMat(m) { if (Array.isArray(m)) return m.map(ghostMat); let g = GHOST.get(m); if (!g) { g = m.clone(); g.transparent = true; g.depthWrite = false; g.opacity = (m.transparent ? m.opacity : 1) * GHOST_A; g.clippingPlanes = [GPLANE]; g.userData.ghost = true; GHOST.set(m, g); } return g; }
 function ghostOf(o) { const g = o.clone(); g.traverse(n => { if (n.material) { n.material = ghostMat(n.material); n.castShadow = false; n.receiveShadow = false; } }); g.scale.y = o.scale.y; g.position.y = o.position.y; g.userData.ghostOf = o; return g; }
 function cutSides(b, on) { const W = b.walls, S = W.scale.y;
-  if (!on) { if (b._cs) { for (const c of b._cs) { c.o.scale.y = c.sy; c.o.position.y = c.py; if (c.g) { c.g.parent && c.g.parent.remove(c.g); c.g = null; } } b._cs = null; } return; }
+  if (!on) { if (b._cs) { for (const c of b._cs) { c.o.scale.y = c.sy; c.o.position.y = c.py; if (c.o.isMesh) holeSet(c.o, false); if (c.g) { c.g.parent && c.g.parent.remove(c.g); c.g = null; } } b._cs = null; } return; }
   if (!b._cs) { b._cs = []; const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, wp = W.position, v = new THREE.Vector3();
     const addC = (o, par) => { if (o.isGroup && o.children.length > 1 && o !== W) { for (const ch of o.children) addC(ch, o); return; }
       if (o.geometry) { o.geometry.computeBoundingSphere && !o.geometry.boundingSphere && o.geometry.computeBoundingSphere(); v.copy(o.geometry.boundingSphere ? o.geometry.boundingSphere.center : v.set(0, 0, 0)).applyMatrix4(o.matrix); } else v.copy(o.position);
@@ -350,7 +354,9 @@ function cutSides(b, on) { const W = b.walls, S = W.scale.y;
     const rx = player.pos.x - Wn.x, rz = player.pos.z - Wn.z, d = Math.abs(rx * Wn.nx + rz * Wn.nz), lat = Math.abs(rx * Wn.ux + rz * Wn.uz); /* solo pegado a la ventana: a menos de 1 m de ella y delante del hueco */
     if (d < 1.0 && lat < Wn.w / 2 + 0.35 && (!pw || d < pw.d)) pw = { W: Wn, d }; }
   const pwx = pw ? pw.W.x - ccx : 0, pwz = pw ? pw.W.z - ccz : 0;
-  for (const c of b._cs) { const front = ((c.dx - ppx) * cdx + (c.dz - ppz) * cdz) / cl > -0.5 || (pw && Math.abs((c.dx - pwx) * pw.W.nx + (c.dz - pwz) * pw.W.nz) < 0.5); const s = front ? S : 1; c.o.scale.y = c.sy * s; c.o.position.y = c.py * s;
+  if (pw) { const Wn = pw.W, uc = Wn.x * Wn.ux + Wn.z * Wn.uz, hw = Wn.w / 2 + 0.12; HPL[0].normal.set(-Wn.ux, 0, -Wn.uz); HPL[0].constant = uc - hw; HPL[1].normal.set(Wn.ux, 0, Wn.uz); HPL[1].constant = -(uc + hw); HPL[2].normal.set(0, -1, 0); HPL[2].constant = Wn.y - Wn.hh / 2; }
+  for (const c of b._cs) { const front = ((c.dx - ppx) * cdx + (c.dz - ppz) * cdz) / cl > -0.5 && !((Math.abs(c.dx) > (b.x1 - b.x0) / 2 - 0.6 || Math.abs(c.dz) > (b.z1 - b.z0) / 2 - 0.6) && (c.dx * cdx + c.dz * cdz) / cl < -1.5); /* las de fachada del fondo nunca bajan, aunque estés pegado a ellas */ const s = front ? S : 1;
+    holeSet(c.o, !front && !!pw && c.o.isMesh && c.o.geometry && c.o.geometry.attributes.position.count <= 24 && Math.abs((c.dx - pwx) * pw.W.nx + (c.dz - pwz) * pw.W.nz) < 0.5); c.o.scale.y = c.sy * s; c.o.position.y = c.py * s;
     if (b.lintels && b.lintels.includes(c.o)) c.o.visible = !front || b.cut < 0.2;
     if (front && b.cut > 0.05) { if (!c.g) { c.g = ghostOf(c.o); c.g.scale.y = c.sy; c.g.position.y = c.py; c.g.visible = true; (c.o.parent || W).add(c.g); } }
     else if (c.g) { c.g.parent && c.g.parent.remove(c.g); c.g = null; } } }
