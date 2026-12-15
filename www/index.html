@@ -3238,6 +3238,8 @@ function update(dt) {
 let lastDraw = 0;
 // PC: silueta del personaje cuando una pared o un tejado lo tapa (se dibuja solo donde queda oculto)
 const SIL_MAT = new THREE.MeshBasicMaterial({ color: 0x8fb8d8, depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false });
+// la silueta se adelanta 35 cm hacia la cámara: los pies que se hunden un poco en el suelo no cuentan como tapados (salía una mancha blanca bajo los pies)
+SIL_MAT.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  mvPosition.z += 0.35; gl_Position = projectionMatrix * mvPosition;'); };
 function silSync() { const o = player.obj; if (!IS_PC || !o || o.userData.sil) return; o.userData.sil = true;
   const list = []; o.traverse(m => { if (m.isSkinnedMesh) list.push(m); });
   for (const m of list) { const s = new THREE.SkinnedMesh(m.geometry, SIL_MAT); s.bind(m.skeleton, m.bindMatrix); s.position.copy(m.position); s.quaternion.copy(m.quaternion); s.scale.copy(m.scale);
@@ -5937,6 +5939,7 @@ function pcGround() { // punto del suelo bajo el cursor
   _pcPlane.constant = -(player.pos.y || 0); return _pcRay.ray.intersectPlane(_pcPlane, PC.ground); }
 function pcMouseDir() { const g = pcGround(); if (!g) return null; const dx = g.x - player.pos.x, dz = g.z - player.pos.z; return Math.hypot(dx, dz) < 0.2 ? null : Math.atan2(dx, dz); }
 function pcFace() { const d = pcMouseDir(); if (d != null) player.dir = d; return d; }
+let pcAtkHint = 0;
 { const cv = renderer.domElement;
   addEventListener('mousemove', e => { PC.mx = e.clientX; PC.my = e.clientY;
     if (PC.mid) { camYawTarget -= (e.clientX - PC.mid) * 0.006; PC.mid = e.clientX; } });
@@ -5947,6 +5950,7 @@ function pcFace() { const d = pcMouseDir(); if (d != null) player.dir = d; retur
     if (e.button === 0) { PC.L = true;
       if (AIM.on && AIM.active && aimOK()) { aimFire(); return; } // con la mira puesta: disparo apuntado (se mantiene la mira)
       if (!pcZombieAtCursor() && pcSearch()) return; // clic sobre un mueble marcado: registrar (un zombi cerca del cursor tiene prioridad)
+      if (!PC.R) { if (!pcAtkHint) { pcAtkHint = 1; info('Para golpear: mantén el botón derecho (en guardia) y haz clic con el izquierdo'); } return; } /* sin el derecho pulsado, el clic no golpea */
       pcFace(); attack(); } });
   addEventListener('mouseup', e => { if (e.button === 1) PC.mid = null;
     if (e.button === 0) PC.L = false;
@@ -5962,8 +5966,8 @@ function pcFace() { const d = pcMouseDir(); if (d != null) player.dir = d; retur
     if (e.code === 'KeyJ') showMissions(99);
     if (e.code === 'KeyT' && !e.repeat) whistle();
     if (e.code === 'ControlLeft') crouch(); }); }
-const PC_KEYS = [['WASD', 'moverse'], ['Shift', 'correr'], ['Ratón', 'el personaje mira al cursor al atacar'], ['Clic izquierdo', 'atacar o disparar (mantener: golpes seguidos)'],
-  ['Clic derecho', 'mantener: mira fina con arma de fuego (quieto se cierra; roja = a la cabeza)'], ['Espacio', 'atacar'], ['E', 'empujar'], ['F', 'registrar / hablar / usar (o el mueble marcado con el ratón)'], ['X', 'romper el mueble de madera marcado'], ['V', 'sentarse a descansar'], ['T', 'silbar (atrae a los zombis hacia ese sitio)'],
+const PC_KEYS = [['WASD', 'moverse'], ['Shift', 'correr'], ['Ratón', 'el personaje mira al cursor al atacar'], ['Clic derecho', 'mantener: en guardia mirando al cursor (con arma de fuego: mira fina; quieto se cierra; roja = a la cabeza)'],
+  ['Derecho + clic izquierdo', 'golpear o disparar (mantener el izquierdo: golpes seguidos)'], ['Clic izquierdo solo', 'registrar el mueble marcado'], ['Espacio', 'atacar'], ['E', 'empujar'], ['F', 'registrar / hablar / usar (o el mueble marcado con el ratón)'], ['X', 'romper el mueble de madera marcado'], ['V', 'sentarse a descansar'], ['T', 'silbar (atrae a los zombis hacia ese sitio)'],
   ['C o Ctrl', 'agacharse'], ['B', 'tapiar'], ['L', 'linterna'], ['Tab', 'mochila'], ['G', 'cocinar y fabricar'], ['M', 'mapa'], ['N', 'libreta'], ['J', 'encargos'], ['Z', 'dormir'],
   ['1-9', 'usar objeto'], ['Q / R', 'girar la cámara'], ['Rueda pulsada', 'girar la cámara libre'], ['Rueda', 'zoom'], ['H o F1', 'esta ayuda'], ['Esc', 'opciones']];
 const PAD_KEYS = [['Stick izquierdo', 'moverse (a fondo con L3: correr)'], ['Stick derecho', 'mirar / apuntar'], ['RT', 'atacar o disparar'], ['LT', 'mantener: mira fina'],
@@ -6020,7 +6024,8 @@ function pcTick(dt) {
   pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); lpTick(); if (PDOORS.length) { doorsTick(dt); if ((HOV.dsT = (HOV.dsT || 0) - dt) <= 0) { HOV.dsT = 2; doorsSync(); winSync(); } } if (PCX) { pcxEnsure(dt); grassTick(dt); } bushTick(dt); woundTick(dt);
   if (PC.R && AIM.on && aimOK()) { const d = pcMouseDir(); if (d != null) AIM.dir = d; } // la mira sigue al cursor
   else if (PC.R && AIM.on && !aimOK()) { AIM.on = false; AIM.active = false; if (AIM.cone) AIM.cone.visible = false; }
-  if (PC.L && !GUNS[player.weapon] && playing && !modalOpen && player.atkCd <= 0) { pcFace(); attack(); } // mantener el clic: golpes seguidos
+  if (PC.R && !GUNS[player.weapon] && playing && !modalOpen && !(player.swing > 0)) pcFace(); /* en guardia: mira al cursor */
+  if (PC.L && PC.R && !GUNS[player.weapon] && playing && !modalOpen && player.atkCd <= 0) { pcFace(); attack(); } // mantener el clic: golpes seguidos
   if (PC.R && !aimOK() && !(player.swing > 0) && !keys.KeyW && !keys.KeyA && !keys.KeyS && !keys.KeyD) pcFace(); // sin arma de fuego: el clic derecho te gira hacia el cursor
 }
 // ---------- PC: al registrar, ventana con lo encontrado para elegir qué coger ----------
