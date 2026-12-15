@@ -5612,6 +5612,11 @@ function pcxStair(x, zBack, s, w = 1.1, up = 3.2) { // tramo recto de 10 peldañ
   const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, Math.hypot(run, up)), new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.6 }));
   rail.position.set(x + w / 2 - 0.05, up / 2 + 0.9, zBack + s * run / 2); rail.rotation.x = s * Math.atan2(up, run); g.add(rail);
   scene.add(g); return g; }
+// barandilla de madera alrededor del hueco de la escalera (arriba), dejando libre la llegada de la escalera
+const railMat = new THREE.MeshStandardMaterial({ color: 0x4a3322, roughness: 0.7 });
+function railRun(G, ax, az, bx, bz, y) { const L = Math.hypot(bx - ax, bz - az); if (L < 0.1) return; const ry = -Math.atan2(bz - az, bx - ax), n = Math.max(1, Math.round(L / 0.6));
+  for (const [h, t] of [[0.95, 0.07], [0.5, 0.04]]) { const r = new THREE.Mesh(new THREE.BoxGeometry(L, t, t), railMat); r.position.set((ax + bx) / 2, y + h, (az + bz) / 2); r.rotation.y = ry; r.castShadow = true; G.add(r); }
+  for (let i = 0; i <= n; i++) { const k = i / n, p = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.95, 0.06), railMat); p.position.set(ax + (bx - ax) * k, y + 0.475, az + (bz - az) * k); p.castShadow = true; G.add(p); } }
 function pcxHouse(lot, i) {
   let [x0, z0, x1, z1, door, shop] = lot; const R = pcxRng(9001 + i * 131), pk = a => a[Math.floor(R() * a.length)];
   x0 += 0.13; x1 -= 0.13; const W = x1 - x0, D = z1 - z0, dS = door === 'S', fz = dS ? z1 : z0, iz = dS ? -1 : 1, H = 6.4, UP = 3.2;
@@ -5632,7 +5637,7 @@ function pcxHouse(lot, i) {
   const hole = 3.5, sl1 = new THREE.Mesh(new THREE.BoxGeometry(W, 0.2, D - hole), slabM), sl2 = new THREE.Mesh(new THREE.BoxGeometry(W - 1.35, 0.2, hole), slabM);
   sl1.position.set((x0 + x1) / 2, UP - 0.1, zb + s * (hole + (D - hole) / 2)); sl2.position.set(x0 + 1.35 + (W - 1.35) / 2, UP - 0.1, zb + s * hole / 2);
   for (const m of [sl1, sl2]) { m.receiveShadow = true; o.group.add(m); } o.slab = [sl1, sl2];
-  pcxStair(x0 + 0.68, zb, s);
+  pcxStair(x0 + 0.68, zb, s); railRun(upG, x0 + 1.38, zb + s * 1.5, x0 + 1.38, zb + s * hole, UP); railRun(upG, x0 + 0.05, zb + s * hole, x0 + 1.38, zb + s * hole, UP);
   blockers.push({ x: x0 + 0.62, z: zb + s * 0.9, r: 0.55 }, { x: x0 + 0.62, z: zb + s * 2.1, r: 0.55 });
   const zm = (z0 + z1) / 2, xm = (x0 + x1) / 2, fr = dS ? [zm + 0.3, z1 - 0.3] : [z0 + 0.3, zm - 0.3], bk = dS ? [z0 + 0.3, zm - 0.3] : [zm + 0.3, z1 - 0.3]; // arriba el tabique del medio también separa: se pasa por el hueco
   UPRSET[o.rset] = { h: UP, rects: [[x0 + 0.3, fr[0], x1 - 0.3, fr[1]], [x0 + 1.4, bk[0], x1 - 0.3, bk[1]], [xm - 0.7, zm - 0.5, xm + 0.7, zm + 0.5]], planks: [] };
@@ -5858,7 +5863,7 @@ function pcxUpper(name, rset) { const o = buildings.find(b => b.name === name); 
   const slabM = new THREE.MeshStandardMaterial({ map: tex('t_tarima_pintada', W / 2.2, D / 2.2), roughness: 0.9 }), hole = 3.5;
   const sl1 = new THREE.Mesh(new THREE.BoxGeometry(W, 0.2, D - hole), slabM), sl2 = new THREE.Mesh(new THREE.BoxGeometry(W - 1.35, 0.2, hole), slabM);
   sl1.position.set(xm, UP - 0.1, z0 + hole + (D - hole) / 2); sl2.position.set(x0 + (W - 1.35) / 2, UP - 0.1, z0 + hole / 2); for (const m of [sl1, sl2]) { m.receiveShadow = true; o.group.add(m); } o.slab = [sl1, sl2];
-  pcxStair(x1 - 0.68, z0, 1); blockers.push({ x: x1 - 0.62, z: z0 + 0.9, r: 0.55 }, { x: x1 - 0.62, z: z0 + 2.1, r: 0.55 });
+  pcxStair(x1 - 0.68, z0, 1); blockers.push({ x: x1 - 0.62, z: z0 + 0.9, r: 0.55 }, { x: x1 - 0.62, z: z0 + 2.1, r: 0.55 }); railRun(upG, x1 - 1.38, z0 + 1.5, x1 - 1.38, z0 + hole, UP); railRun(upG, x1 - 1.38, z0 + hole, x1 - 0.05, z0 + hole, UP);
   UPRSET[rset] = { h: UP, rects: [[x0 + 0.3, z0 + 0.3, xm - 0.2, z1 - 0.3], [xm + 0.2, z0 + hole, x1 - 0.3, z1 - 0.3], [xm + 0.2, z0 + 0.3, x1 - 1.45, z0 + hole], [xm - 0.6, zs - 0.7, xm + 0.6, zs + 0.7], [xm - 0.6, z1 - 2.5, xm + 0.6, z1 - 0.3]], planks: [] }; RSETS[rset] = UPRSET[rset];
   const work = (x, z, n, fn, roof = null) => PCX_S.push({ x, z, w: 1.0, d: 1.0, ry: 0, kind: n, mesh: null, done: false, roof, secret: { n, again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: fn } });
   work(x1 - 0.7, z0 + 3.75, 'Subir la escalera', () => { roofGo(rset, x1 - 1.9, z0 + 0.9); player.pos.y = UP; });
@@ -5875,7 +5880,7 @@ function pcxUpperZ(name, rset) { const o = buildings.find(b => b.name === name);
   const slabM = new THREE.MeshStandardMaterial({ map: tex('t_parquet_espiga', W / 2.2, D / 2.2), roughness: 0.9 });
   const sl1 = new THREE.Mesh(new THREE.BoxGeometry(W, 0.2, D - hole), slabM), sl2 = new THREE.Mesh(new THREE.BoxGeometry(W - 1.35, 0.2, hole), slabM);
   sl1.position.set(xm, UP - 0.1, z0 + hole + (D - hole) / 2); sl2.position.set(x0 + 1.35 + (W - 1.35) / 2, UP - 0.1, z0 + hole / 2); for (const m of [sl1, sl2]) { m.receiveShadow = true; o.group.add(m); } o.slab = [sl1, sl2];
-  pcxStair(x0 + 0.68, z0, 1); blockers.push({ x: x0 + 0.62, z: z0 + 0.9, r: 0.55 }, { x: x0 + 0.62, z: z0 + 2.1, r: 0.55 });
+  pcxStair(x0 + 0.68, z0, 1); blockers.push({ x: x0 + 0.62, z: z0 + 0.9, r: 0.55 }, { x: x0 + 0.62, z: z0 + 2.1, r: 0.55 }); railRun(upG, x0 + 1.38, z0 + 1.5, x0 + 1.38, z0 + hole, UP); railRun(upG, x0 + 0.05, z0 + hole, x0 + 1.38, z0 + hole, UP);
   UPRSET[rset] = { h: UP, rects: [[x0 + 1.45, z0 + 0.3, x1 - 0.3, z0 + hole], [x0 + 0.3, z0 + hole, x1 - 0.3, zs - 0.2], [x0 + 0.3, zs + 0.2, x1 - 0.3, z1 - 0.3], [xm - 0.7, zs - 0.6, xm + 0.7, zs + 0.6], [x1 - 2.5, zs - 0.6, x1 - 0.3, zs + 0.6]], planks: [] }; RSETS[rset] = UPRSET[rset];
   const work = (x, z, n, fn, roof = null) => PCX_S.push({ x, z, w: 1.0, d: 1.0, ry: 0, kind: n, mesh: null, done: false, roof, secret: { n, again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: fn } });
   work(x0 + 0.7, z0 + 3.75, 'Subir la escalera', () => { roofGo(rset, x0 + 1.9, z0 + 0.9); player.pos.y = UP; });
