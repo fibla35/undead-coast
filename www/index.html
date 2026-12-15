@@ -738,6 +738,27 @@ function aptMove(sl, dx, dz, anim) { const bl = blockers.find(b => Math.abs(b.x 
   const h = sl.holder || sl.mesh; if (!h) return; if (!anim) { h.position.x = sl.x; h.position.z = sl.z; return; } const t0 = performance.now(); (function go() { const k = Math.min(1, (performance.now() - t0) / 700), e = k * k * (3 - 2 * k); h.position.x = ox + dx * e; h.position.z = oz + dz * e; if (k < 1) requestAnimationFrame(go); })(); }
 function aptOpen(id) { const A = APT[id]; if (!A || A.done) return; A.done = 1; FLAGS['apt_' + id] = 1; for (const sl of A.slots) aptMove(sl, A.dx, A.dz, true); try { burst(0.7, 220, 1, 0.45); blip(70, 50, 0.6, 'square', 0.03); } catch (e) {} }
 function aptSync() { for (const id in APT) { const A = APT[id]; if (!A.done && FLAGS['apt_' + id]) { A.done = 1; for (const sl of A.slots) aptMove(sl, A.dx, A.dz, false); const kd = { armario: 'Armario arrastrado', zarza: 'Zarzas y piedras sueltas' }[id]; if (kd) for (const q of searchables) if (q.kind === kd) q.done = true; } } } // partida cargada: ya estaban apartados
+// PC: por dentro las paredes van pintadas o empapeladas (con zócalo de madera, o de azulejos hasta media altura), distinto de la fachada
+const _iwt = {};
+function interiorWallTex(kind) { if (_iwt[kind]) return _iwt[kind]; const W = 256, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); let sd = [...kind].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const [style, col, col2] = kind.split('|'); g.fillStyle = col; g.fillRect(0, 0, W, H);
+  if (style === 'rayas') { for (let x = 0; x < W; x += 32) { g.fillStyle = col2; g.fillRect(x, 0, 11, H); g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(x + 16, 0, 3, H); } }
+  else if (style === 'flores') { for (let y = 10; y < H; y += 40) for (let x = (y / 40 % 2) * 20 + 10; x < W; x += 40) { g.fillStyle = col2; for (let k = 0; k < 5; k++) { g.beginPath(); g.arc(x + Math.cos(k * 1.26) * 5, y + Math.sin(k * 1.26) * 5, 3.2, 0, 7); g.fill(); } g.fillStyle = 'rgba(90,120,70,0.55)'; g.fillRect(x - 1, y + 7, 2, 9); } }
+  for (let i = 0; i < 3500; i++) { g.fillStyle = `rgba(${R() < 0.5 ? '0,0,0' : '255,255,255'},${R() * 0.05})`; g.fillRect(R() * W, R() * H, 2, 2); } /* grano del yeso */
+  for (let i = 0; i < 7; i++) { const x = R() * W, y = H * (0.2 + R() * 0.6), gr = g.createRadialGradient(x, y, 2, x, y, 20 + R() * 50); gr.addColorStop(0, 'rgba(110,90,60,0.16)'); gr.addColorStop(1, 'rgba(110,90,60,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); } /* manchas de humedad */
+  const az = style === 'azulejo'; if (az) { const top = H * (1 - 1.15 / 3.4); g.fillStyle = '#e9e4d6'; g.fillRect(0, top, W, H - top); for (let y = top; y < H; y += 21) for (let x = 0; x < W; x += 21) { g.fillStyle = (Math.floor(x / 21) + Math.floor((y - top) / 21)) % 2 ? col2 : '#efeadf'; g.fillRect(x + 1, y + 1, 19, 19); if (R() < 0.04) { g.strokeStyle = 'rgba(60,50,40,0.5)'; g.beginPath(); g.moveTo(x + R() * 20, y); g.lineTo(x + R() * 20, y + 20); g.stroke(); } }
+    g.fillStyle = '#7a5a3a'; g.fillRect(0, top - 5, W, 6); }
+  else { g.fillStyle = '#5a3f2a'; g.fillRect(0, H - 16, W, 16); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(0, H - 16, W, 2); } /* rodapié de madera */
+  g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(0, 0, W, 4); /* moldura de arriba */
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return (_iwt[kind] = t); }
+const IN_DIM = { k: 0, b: null, light: new THREE.PointLight(0xffd8a8, 0, 10, 1.3) }; scene.add(IN_DIM.light);
+const INK_OK = b => !/Nave|Taller|Cobertizo|Granero|Bodega|Sótano|faro|Camarote|Puente de mando/i.test(b.name || '');
+function interiorKind(name) { const R = ((n => { let s = [...n].reduce((a, c) => a * 31 + c.charCodeAt(0), 11) >>> 0; return () => (s = (s * 16807) % 2147483647) / 2147483647; })(name));
+  if (/Nave|Taller|Cobertizo|Granero|Caseta|Almac|Lonja|Bodega|Sótano|faro|Camarote|Puente de mando/i.test(name)) return null;
+  if (/Farmacia|Centro de salud|Hospital/.test(name)) return 'azulejo|#eef0ea|#9cc4b8';
+  if (/Bar|Chiringuito|Cafe|Panader|Colmado|Tienda|Super|Mercer|Ferreter/.test(name)) return ['azulejo|#efe6cf|#3f7a9a', 'liso|#efe4c8|', 'azulejo|#f2ead6|#b8542f'][Math.floor(R() * 3)];
+  if (/Ayuntamiento|Correos|Oficina|Cuartel|Comisar|Iglesia|Ermita/.test(name)) return 'liso|#e8e2d2|';
+  return ['liso|#efe2c4|', 'liso|#d9e4e0|', 'liso|#e6d6c2|', 'rayas|#efe6d2|#c9b9a0', 'rayas|#e2e8dc|#b8c8b0', 'flores|#f1ead8|#c88a8a', 'flores|#e9eadf|#8aa0c0', 'azulejo|#efe2c4|#3f7a9a'][Math.floor(R() * 8)]; }
 function building(o) {
   const g = new THREE.Group(); g.userData.b = o; scene.add(g);
   const wallsG = new THREE.Group(); g.add(wallsG);
@@ -746,12 +767,16 @@ function building(o) {
   const sides = {
     N: [x0, z0, x1, z0], S: [x0, z1, x1, z1], W: [x0, z0, x0, z1], E: [x1, z0, x1, z1]
   };
-  const meshes = [], lintels = [];
+  const meshes = [], lintels = [], INK = IS_PC ? interiorKind(o.name || '') : null;
   function seg(ax, az, bx, bz) {
     const len = Math.hypot(bx - ax, bz - az); if (len < 0.05) return;
     const t = tex(o.wall, len / 3, h / 3);
     const geo = new THREE.BoxGeometry(len, h, WALL_T); geo.translate(0, h / 2, 0);
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }));
+    let mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 });
+    if (IS_PC && o.roof !== false && INK) { /* cara de dentro pintada; los tabiques, por los dos lados */ const it = interiorWallTex(INK).clone(); it.needsUpdate = true; it.repeat.set(len / 2.2, 1); const im = new THREE.MeshStandardMaterial({ map: it, roughness: 0.9 });
+      const th = -Math.atan2(bz - az, bx - ax), nz = [Math.sin(th), Math.cos(th)], cx = (x0 + x1) / 2 - (ax + bx) / 2, cz = (z0 + z1) / 2 - (az + bz) / 2, perim = [ax, bx].every(v => Math.abs(v - x0) < 0.01) || [ax, bx].every(v => Math.abs(v - x1) < 0.01) || [az, bz].every(v => Math.abs(v - z0) < 0.01) || [az, bz].every(v => Math.abs(v - z1) < 0.01);
+      const plusIn = nz[0] * cx + nz[1] * cz > 0; mat = [mat, mat, mat, mat, !perim || plusIn ? im : mat, !perim || !plusIn ? im : mat]; }
+    const m = new THREE.Mesh(geo, mat);
     m.position.set((ax + bx) / 2, 0, (az + bz) / 2); m.rotation.y = -Math.atan2(bz - az, bx - ax);
     m.castShadow = m.receiveShadow = true; wallsG.add(m); meshes.push(m); addWallSeg(ax, az, bx, bz);
   }
@@ -3265,6 +3290,11 @@ function update(dt) {
     if (tall && b.cut < 0.01 && b.top) { for (const o of b.top) o.visible = true; b.top = null; }
     if (tall && b.cut >= 0.01) { if (!b.top) b.top = scene.children.filter(o => o !== b.roof && o.position.y > b.h * 0.75 && o.position.x > b.x0 - 2.5 && o.position.x < b.x1 + 2.5 && o.position.z > b.z0 - 2.5 && o.position.z < b.z1 + 2.5); for (const o of b.top) o.visible = b.cut < 0.2; } // lo de la azotea (helipuerto, aires, helicóptero) se esconde con el tejado en el hueco
   }
+  if (IS_PC) { /* dentro de casa: fuera se queda en penumbra y una luz cálida ilumina la casa (como en Zomboid) */
+    const want = inB && inB.cut > 0.3 && INK_OK(inB) ? 1 : 0; IN_DIM.k += (want - IN_DIM.k) * Math.min(1, dt * 3); const k = IN_DIM.k;
+    if (k > 0.01) { sun.intensity *= 1 - 0.55 * k; hemi.intensity *= 1 - 0.5 * k; const b = inB || IN_DIM.b; if (inB) IN_DIM.b = inB;
+      if (b) { const L = IN_DIM.light, d = Math.hypot(b.x1 - b.x0, b.z1 - b.z0); L.position.set((b.x0 + b.x1) / 2, Math.min(2.6, (b.h || 3.4) - 0.5), (b.z0 + b.z1) / 2); L.distance = d * 0.62 + 1.5; L.intensity = k * (6 + d * 0.9) * (0.6 + nightAmount() * 0.6); } }
+    else IN_DIM.light.intensity = 0; }
   const nm = inB ? inB.name : '';
   if (nm !== whereName) { whereName = nm; const w = $('where'); w.textContent = nm; w.style.opacity = nm ? 1 : 0; }
 
@@ -5848,6 +5878,16 @@ const rugTex = [0x8e2b2b, 0x2b4f8e, 0x6b5a2b, 0x3a6b4a, 0x7a4a6a].map(c => { con
   g.fillStyle = '#' + col.getHexString(); g.fillRect(0, 0, 64, 64); g.strokeStyle = 'rgba(240,225,190,.7)'; g.lineWidth = 3; g.strokeRect(5, 5, 54, 54); g.strokeRect(12, 12, 40, 40);
   g.fillStyle = 'rgba(240,225,190,.5)'; for (let i = 0; i < 4; i++) g.fillRect(20 + i * 7, 28, 4, 8); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshStandardMaterial({ map: t, roughness: 1 }); });
 function segD(px, pz, w) { const dx = w.bx - w.ax, dz = w.bz - w.az, l2 = dx * dx + dz * dz || 1; let t = ((px - w.ax) * dx + (pz - w.az) * dz) / l2; t = Math.max(0, Math.min(1, t)); return Math.hypot(px - w.ax - t * dx, pz - w.az - t * dz); }
+const _pics = []; function wallPicture(R) { const k = Math.floor(R() * 5); if (!_pics[k]) { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 96; const g = cv.getContext('2d');
+    const sky = [['#9cc4e0', '#f0d8b0'], ['#e8a070', '#f4d8a8'], ['#8aa8c8', '#d8e4ec'], ['#c8b090', '#e8dcc0'], ['#6a88a8', '#c8d4dc']][k], gr = g.createLinearGradient(0, 0, 0, 60); gr.addColorStop(0, sky[0]); gr.addColorStop(1, sky[1]); g.fillStyle = gr; g.fillRect(0, 0, 128, 96);
+    if (k === 3) { g.fillStyle = '#7a5a3a'; g.fillRect(40, 40, 48, 40); g.fillStyle = '#c84a3a'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(46 + (i % 3) * 18, 30 + Math.floor(i / 3) * 8, 7, 0, 7); g.fill(); } } /* bodegón */
+    else { g.fillStyle = '#3f6a8a'; g.fillRect(0, 60, 128, 36); g.fillStyle = k === 1 ? '#8a6a4a' : '#5a7a4a'; g.beginPath(); g.moveTo(0, 62); g.quadraticCurveTo(40, 30, 80, 60); g.lineTo(0, 64); g.fill(); g.fillStyle = '#f4f0e8'; g.fillRect(86, 52, 10, 8); g.fillStyle = '#b84a2a'; g.fillRect(85, 49, 12, 4); } /* marina con casita */
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; _pics[k] = new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 }); }
+  const g = new THREE.Group(), w = 0.55 + R() * 0.25, h = w * 0.75, fr = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, h + 0.08, 0.04), M([0x6b4a2e, 0xb08a4a, 0x2f2a26][Math.floor(R() * 3)])); fr.position.z = 0.15; g.add(fr);
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), _pics[k]); p.position.z = 0.175; g.add(p); g.rotation.z = (R() - 0.5) * 0.06; return g; }
+function wallClock() { const g = new THREE.Group(), r = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 20), M(0x2b2826)); r.rotation.x = Math.PI / 2; r.position.z = 0.15; g.add(r);
+  const f = new THREE.Mesh(new THREE.CircleGeometry(0.145, 20), M(0xf2efe6)); f.position.z = 0.177; g.add(f);
+  for (const [l, a] of [[0.1, 0.6], [0.07, 2.3]]) { const hnd = new THREE.Mesh(new THREE.BoxGeometry(0.012, l, 0.005), M(0x111111)); hnd.geometry.translate(0, l / 2, 0); hnd.rotation.z = a; hnd.position.z = 0.18; g.add(hnd); } return g; }
 let _bathM; function bathFloorMat() { if (!_bathM) { const t = tl.load('a/t_suelo_bano.webp'); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 1); _bathM = new THREE.MeshStandardMaterial({ map: t, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -3 }); } return _bathM; }
 function pcxFill() {
   const ship = /Camarote|Puente de mando|Bodega del Mistral|Sótano|Campanario|Iglesia|Ermita|Capilla|Bloque|faro/i;
@@ -5889,6 +5929,11 @@ function pcxFill() {
           const tile = new THREE.Mesh(new THREE.PlaneGeometry(len + 0.2, 1.3), bathFloorMat()); tile.rotation.x = -Math.PI / 2; tile.rotation.z = ry; tile.position.set(ox + 0.62 * sn, 0.047, oz + 0.62 * c); tile.receiveShadow = true; scene.add(tile);
           blockLine(ox - c * (len / 2 - 0.2) + sn * 0.35, oz + sn * (len / 2 - 0.2) + c * 0.35, ox + c * (len / 2 - 0.2) + sn * 0.35, oz - sn * (len / 2 - 0.2) + c * 0.35, 0.33);
           FILL_S.push({ x: ox + 0.4 * sn + lv * c, z: oz + 0.4 * c - lv * sn, w: 0.9, d: 0.9, ry: 0, kind: 'Armarito del baño', mesh: null, done: false }); done = true; break; } } if (done) break; } ignWin = false; } }
+    // cuadros y reloj en las paredes de dentro (van con las paredes: bajan y se transparentan con ellas)
+    if (INK_OK(b) && interiorKind(n) && b.walls) { const wp = b.walls.getWorldPosition(new THREE.Vector3()), nPic = /Casa|Chalet|Villa|Apartament|Hostal|Hotel/.test(n) ? 2 + Math.floor(R() * 2) : 1;
+      for (let i = 0, t = 0; i <= nPic && t < 40; t++) { const sd = 'NSEW'[Math.floor(R() * 4)], u = 0.15 + R() * 0.7, [x, z] = wallAt(sd, u, 0), ry = SIDE_RY[sd];
+        if (ds.some(d => Math.hypot(d[0] - x, d[1] - z) < 1.6) || WINS.some(Wn => Math.hypot(Wn.x - x, Wn.z - z) < Wn.w / 2 + 0.7) || W.some(w => !(Math.abs(w.ax - w.bx) < 0.01 ? Math.abs(w.ax - x) < 0.2 : Math.abs(w.az - z) < 0.2) && segD(x, z, w) < 0.5)) continue;
+        const o = i < nPic ? wallPicture(R) : wallClock(); o.position.set(x - wp.x, i < nPic ? 1.6 + R() * 0.15 : 2.05, z - wp.z); o.rotation.y = ry; b.walls.add(o); i++; } }
     // 1) tiendas: pasillos de góndolas perpendiculares a la puerta principal (con pasillos anchos para pasar bien)
     if (shopT && !/Hospital/.test(n)) { const dside = (b.doors && b.doors[0] && b.doors[0].side) || 'S', alongX = dside === 'N' || dside === 'S' ? false : true; // góndolas a lo largo del eje que va hacia dentro
       const front = 2.3, back = 1.1, side = 0.9;
