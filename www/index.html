@@ -2810,6 +2810,12 @@ function takeLight(x, y, z, col, dist) { const L = LPOOL.find(l => !l.busy); if 
 function freeLight(L) { if (L) { L.busy = false; L.intensity = 0; } }
 let sdur = null; const lures = []; // sitios con ruido o luz que atraen a los zombis que no te persiguen
 function addLure(x, z, t, r) { lures.push({ x, z, t, r }); }
+// silbar (T / R3): atrae a los zombis que no te persiguen hacia donde estás; luego te apartas y van a ese sitio
+let whistleT = 0;
+function whistle() { if (!playing || modalOpen || player.dead) return; const now = performance.now(); if (now - whistleT < 4000) return; whistleT = now;
+  audio(); sndPlay('silbido', { vol: 0.9, rate: 0.96 + Math.random() * 0.08 }); addLure(player.pos.x, player.pos.z, 12, 24);
+  for (const z of zombies) if (!z.dead && z.state !== 'chase' && Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z) < 24) z.state = 'wander';
+  info('Silbas: los zombis cercanos vendrán hacia aquí. Apártate antes de que lleguen'); }
 function fireGun(k, aim = null) {
   const G = GUNS[k]; if (G.ammo) { inv[G.ammo]--; if (!inv[G.ammo]) delete inv[G.ammo]; drawInv(); }
   const sil = k === 'pistola' && inv.silenciador > 0, noiseR = sil ? 7 : G.noise; killQuiet = !G.fire || sil; // con silenciador la pistola casi no se oye
@@ -4867,8 +4873,8 @@ const SFX = { // efectos hechos al vuelo (sin archivos): disparos, golpes, gruñ
 // pasos: 7 suelos (tierra, gravilla, madera, asfalto, arena, agua, hierba); andando se alternan las parejas 1-2 o 3-4; corriendo, los 6 pasos del bucle de correr
 const SURF = ['tierra', 'gravilla', 'madera', 'asfalto', 'arena', 'agua', 'hierba'];
 const SND_LIST = [...SURF.flatMap(s => [1, 2, 3, 4].map(i => `paso_${s}_${i}`).concat('correr_' + s)),
-  'zombi_gemido', 'zombi_gemido_grave', 'zombi_grunido', 'zombi_grito', 'zombi_ataque', 'zombi_muerte', 'zombi_hinchado', 'zombi_reptante', 'zombi_arrastre', 'zombi_horda',
-  'pistola_1', 'pistola_2', 'pistola_3', 'rifle_1', 'rifle_2', 'rifle_3', 'arma_sin_balas', 'palo_aire', 'palo_carne_1', 'palo_carne_2', 'palo_carne_3', 'palo_carne_fuerte'];
+  'zombi_gemido', 'zombi_gemido_grave', 'zombi_grunido', 'zombi_grito', 'zombi_ataque', 'zombi_muerte', 'zombi_hinchado', 'zombi_reptante', 'zombi_arrastre', 'zombi_horda', 'zombi_gemido_2', 'zombi_gemido_3', 'zombi_grunido_2', 'zombi_grito_2',
+  'pistola_1', 'pistola_2', 'pistola_3', 'rifle_1', 'rifle_2', 'rifle_3', 'arma_sin_balas', 'palo_aire', 'palo_carne_1', 'palo_carne_2', 'palo_carne_3', 'palo_carne_fuerte', 'silbido'];
 const SND = { buf: {}, loading: false };
 function sndLoad() { if (SND.loading || !actx) return; SND.loading = true;
   for (const n of SND_LIST) fetch('a/snd/' + n + '.mp3').then(r => r.arrayBuffer()).then(b => new Promise((ok, ko) => actx.decodeAudioData(b, ok, ko))).then(d => { SND.buf[n] = d; }).catch(() => {}); }
@@ -4904,7 +4910,7 @@ function stepTick(dt, moving, running) {
   const i = STEP.pair * 2 + 1 + (STEP.alt ^= 1); sndPlay(`paso_${s}_${i}`, { vol: player.cr ? 0.14 : 0.4, rate }); }
 // zombis: gemidos de los cercanos (se oyen antes de verlos y se sabe de qué lado vienen), gruñido o grito al verte, mordisco, muerte y horda
 const ZS = { t: 2, horda: null, arr: 0 };
-function zVoice(z) { return z.type === 'grandullon' ? 'zombi_gemido_grave' : /z9|z14/.test(z.obj?.userData?.key || '') ? 'zombi_hinchado' : 'zombi_gemido'; }
+function zVoice(z) { return z.type === 'grandullon' ? 'zombi_gemido_grave' : /z9|z14/.test(z.obj?.userData?.key || '') ? 'zombi_hinchado' : pick(['zombi_gemido', 'zombi_gemido', 'zombi_gemido_2', 'zombi_gemido_3']); }
 function zombieSoundTick(dt) { if (!actx) return;
   if ((ZS.t -= dt) <= 0) { ZS.t = rnd(2.5, 6); const near = zombies.filter(z => !z.dead && Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z) < 22);
     if (near.length) { const z = pick(near); sndAt(z.down > 0 ? 'zombi_reptante' : zVoice(z), z.pos.x, z.pos.z, 0.55, 24, { rate: rnd(0.9, 1.1) }); } }
@@ -4915,7 +4921,7 @@ function zombieSoundTick(dt) { if (!actx) return;
     if (!n || !sndPlay(n + (1 + Math.floor(Math.random() * 3)), { vol: 0.9 * v, rate: (k === 'revolver' || k === 'escopeta' ? 0.88 : 1) * rnd(0.97, 1.03) })) o.shot(k, far); };
   SFX.swing = () => { if (!sndPlay('palo_aire', { vol: 0.5, rate: rnd(0.92, 1.08) })) o.swing(); };
   SFX.hit = heavy => { if (!sndPlay(heavy ? 'palo_carne_fuerte' : 'palo_carne_' + (1 + Math.floor(Math.random() * 3)), { vol: 0.8, rate: rnd(0.94, 1.06) })) o.hit(); };
-  SFX.groan = (far = 0, z) => { if (!(z && sndAt(z.type === 'corredor' ? 'zombi_grito' : 'zombi_grunido', z.pos.x, z.pos.z, 0.8, 28, { rate: rnd(0.92, 1.08) }))) o.groan(far); };
+  SFX.groan = (far = 0, z) => { if (!(z && sndAt(z.type === 'corredor' ? pick(['zombi_grito', 'zombi_grito_2']) : pick(['zombi_grunido', 'zombi_grunido_2']), z.pos.x, z.pos.z, 0.8, 28, { rate: rnd(0.92, 1.08) }))) o.groan(far); };
   SFX.bite = z => sndAt('zombi_ataque', z.pos.x, z.pos.z, 0.9, 10, { rate: rnd(0.92, 1.08) });
   SFX.die = z => sndAt('zombi_muerte', z.pos.x, z.pos.z, 0.75, 22, { rate: rnd(0.92, 1.08) });
   SFX.empty = () => sndPlay('arma_sin_balas', { vol: 0.7 }); }
@@ -5782,13 +5788,14 @@ function pcFace() { const d = pcMouseDir(); if (d != null) player.dir = d; retur
     if (e.code === 'KeyG') openCraft();
     if (e.code === 'KeyN') openLibreta();
     if (e.code === 'KeyJ') showMissions(99);
+    if (e.code === 'KeyT' && !e.repeat) whistle();
     if (e.code === 'ControlLeft') crouch(); }); }
 const PC_KEYS = [['WASD', 'moverse'], ['Shift', 'correr'], ['Ratón', 'el personaje mira al cursor al atacar'], ['Clic izquierdo', 'atacar o disparar (mantener: golpes seguidos)'],
-  ['Clic derecho', 'mantener: mira fina con arma de fuego (quieto se cierra; roja = a la cabeza)'], ['Espacio', 'atacar'], ['E', 'empujar'], ['F', 'registrar / hablar / usar (o el mueble marcado con el ratón)'], ['X', 'romper el mueble de madera marcado'], ['V', 'sentarse a descansar'],
+  ['Clic derecho', 'mantener: mira fina con arma de fuego (quieto se cierra; roja = a la cabeza)'], ['Espacio', 'atacar'], ['E', 'empujar'], ['F', 'registrar / hablar / usar (o el mueble marcado con el ratón)'], ['X', 'romper el mueble de madera marcado'], ['V', 'sentarse a descansar'], ['T', 'silbar (atrae a los zombis hacia ese sitio)'],
   ['C o Ctrl', 'agacharse'], ['B', 'tapiar'], ['L', 'linterna'], ['Tab', 'mochila'], ['G', 'cocinar y fabricar'], ['M', 'mapa'], ['N', 'libreta'], ['J', 'encargos'], ['Z', 'dormir'],
   ['1-9', 'usar objeto'], ['Q / R', 'girar la cámara'], ['Rueda pulsada', 'girar la cámara libre'], ['Rueda', 'zoom'], ['H o F1', 'esta ayuda'], ['Esc', 'opciones']];
 const PAD_KEYS = [['Stick izquierdo', 'moverse (a fondo con L3: correr)'], ['Stick derecho', 'mirar / apuntar'], ['RT', 'atacar o disparar'], ['LT', 'mantener: mira fina'],
-  ['A', 'registrar / usar · aceptar en menús'], ['B', 'empujar'], ['X', 'agacharse'], ['Y', 'linterna'], ['LB / RB', 'girar la cámara'], ['Cruceta', '← → cambiar de arma · ↑ mochila · ↓ tapiar'], ['View', 'mapa'], ['Menú', 'opciones']];
+  ['A', 'registrar / usar · aceptar en menús'], ['B', 'empujar'], ['X', 'agacharse'], ['Y', 'linterna'], ['R3', 'silbar'], ['LB / RB', 'girar la cámara'], ['Cruceta', '← → cambiar de arma · ↑ mochila · ↓ tapiar'], ['View', 'mapa'], ['Menú', 'opciones']];
 function pcHelp() { const row = ([k, t]) => `<tr><td style="padding:2px 12px 2px 0;color:#e0b33a;white-space:nowrap">${k}</td><td>${t}</td></tr>`;
   showModal({ title: 'Controles', text: `<div style="display:flex;gap:26px;flex-wrap:wrap;text-align:left;font-size:14px"><div><b>Teclado y ratón</b><table>${PC_KEYS.map(row).join('')}</table></div><div><b>Mando</b><table>${PAD_KEYS.map(row).join('')}</table></div></div>` }); }
 // mando (Xbox / PlayStation, API Gamepad del navegador)
@@ -5824,7 +5831,7 @@ function pcPadTick(dt) {
   if (hit(PADB.RT)) { if (AIM.on && AIM.active && aimOK()) aimFire(); else { if (rdir != null) player.dir = rdir; attack(); } }
   else if (b(PADB.RT) && !GUNS[player.weapon]) attack(); // mantener: golpes seguidos
   if (hit(PADB.A)) startSearch(); if (hit(PADB.B)) push(); if (hit(PADB.X)) crouch(); if (hit(PADB.Y)) toggleFlash();
-  if (hit(PADB.LB)) rot(-1); if (hit(PADB.RB)) rot(1); if (hit(PADB.VIEW)) toggleMap(true); if (hit(PADB.MENU)) askQuit();
+  if (hit(PADB.LB)) rot(-1); if (hit(PADB.RB)) rot(1); if (hit(PADB.VIEW)) toggleMap(true); if (hit(PADB.MENU)) askQuit(); if (hit(PADB.R3)) whistle();
   if (hit(PADB.UP)) $('bBag').dispatchEvent(new Event('pointerdown')); if (hit(PADB.DOWN)) startBar();
   if (hit(PADB.LEFT) || hit(PADB.RIGHT)) pcCycleWeapon(hit(PADB.RIGHT) ? 1 : -1);
   PC.padPrev = gp.buttons.map(x => x && x.pressed); }
