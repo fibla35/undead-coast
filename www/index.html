@@ -5847,6 +5847,24 @@ let _ladT = 0;
 function pcxEnsure(dt) { if ((_ladT -= dt) > 0 || !models.z1 || !SHIPZ.ladera) return; _ladT = 3; if (player.pos.z > -70) return; // los zombis de la Ladera aparecen cuando te acercas
   const have = zombies.filter(z => z.zone === 'ladera').length; for (let i = have; i < SHIPZ.ladera[0]; i++) { const zb = spawnZombie(); zb.zone = 'ladera'; const [x, z] = laderaSpot(); zb.pos.set(x, 0, z); if (zb.obj) zb.obj.position.copy(zb.pos); } }
 if (PCX) pcxLadera();
+// casas del pueblo con planta de arriba: escalera pegada a la pared de la derecha (x1), subiendo hacia el fondo (z0); arriba dos dormitorios y salita
+function pcxUpper(name, rset) { const o = buildings.find(b => b.name === name); if (!o || o.up) return; const UP = 3.2, { x0, z0, x1, z1 } = o, W = x1 - x0, D = z1 - z0, xm = (x0 + x1) / 2, zs = (z0 + z1) / 2;
+  o.up = UP; o.rset = rset; PCX_B.push(o); const upG = new THREE.Group(); upG.visible = false; scene.add(upG); o.upG = upG;
+  const slabM = new THREE.MeshStandardMaterial({ map: tex('t_tarima_pintada', W / 2.2, D / 2.2), roughness: 0.9 }), hole = 3.5;
+  const sl1 = new THREE.Mesh(new THREE.BoxGeometry(W, 0.2, D - hole), slabM), sl2 = new THREE.Mesh(new THREE.BoxGeometry(W - 1.35, 0.2, hole), slabM);
+  sl1.position.set(xm, UP - 0.1, z0 + hole + (D - hole) / 2); sl2.position.set(x0 + (W - 1.35) / 2, UP - 0.1, z0 + hole / 2); for (const m of [sl1, sl2]) { m.receiveShadow = true; o.group.add(m); } o.slab = [sl1, sl2];
+  pcxStair(x1 - 0.68, z0, 1); blockers.push({ x: x1 - 0.62, z: z0 + 0.9, r: 0.55 }, { x: x1 - 0.62, z: z0 + 2.1, r: 0.55 });
+  UPRSET[rset] = { h: UP, rects: [[x0 + 0.3, z0 + 0.3, xm - 0.2, z1 - 0.3], [xm + 0.2, z0 + hole, x1 - 0.3, z1 - 0.3], [xm + 0.2, z0 + 0.3, x1 - 1.45, z0 + hole], [xm - 0.6, zs - 0.7, xm + 0.6, zs + 0.7], [xm - 0.6, z1 - 2.5, xm + 0.6, z1 - 0.3]], planks: [] }; RSETS[rset] = UPRSET[rset];
+  const work = (x, z, n, fn, roof = null) => PCX_S.push({ x, z, w: 1.0, d: 1.0, ry: 0, kind: n, mesh: null, done: false, roof, secret: { n, again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: fn } });
+  work(x1 - 0.7, z0 + 3.75, 'Subir la escalera', () => { roofGo(rset, x1 - 1.9, z0 + 0.9); player.pos.y = UP; });
+  work(x1 - 1.75, z0 + 0.75, 'Bajar la escalera', () => roofDown(x1 - 0.7, z0 + 4.0), rset);
+  const U = (key, x, z, h, ry, kind, r = 0.4) => { const box = new THREE.Object3D(); upG.add(box); propSlots.push({ key, x, z, h, ry, y: UP, box, parent: upG }); if (kind) PCX_S.push({ x, z, w: r * 2 + 0.2, d: r * 2 + 0.2, ry: 0, kind, mesh: null, done: false, roof: rset }); };
+  // izquierda: dormitorio grande; derecha: dormitorio pequeño y salita
+  U('m_cama_doble', x0 + 1.3, z0 + 2.2, 0.9, Math.PI / 2, 'Dormitorio', 0.9); U('m_mesita_noche', x0 + 0.35, z0 + 0.6, 0.55, Math.PI / 2, 'Mesilla', 0.25);
+  U('m_armario', xm - 0.5, z0 + 1.6, 1.95, -Math.PI / 2, 'Armario del dormitorio', 0.45); U('m_comoda', x0 + 0.5, z1 - 1.6, 1.0, Math.PI / 2, 'Cómoda', 0.45);
+  U('m_cama', x1 - 1.0, z1 - 1.4, 0.75, -Math.PI / 2, 'Dormitorio pequeño', 0.6); U('m_sillon', xm + 1.0, z0 + 4.6, 1.0, Math.PI * 0.75, null, 0); U('m_estanteria', xm + 0.45, z1 - 3.4, 1.9, Math.PI / 2, 'Estantería', 0.4);
+  return o; }
+if (IS_PC) { pcxUpper('Casa encalada', 'pu1'); pcxUpper('Casa de piedra', 'pu2'); }
 // ---------- Interiores más llenos: estanterías hechas por código, pasillos en tiendas, objetos en casas y en la lonja ----------
 const FILL_S = [];
 function vcBox(w, h, d, x, y, z, col, ry = 0) { const g = new THREE.BoxGeometry(w, h, d); g.deleteAttribute('uv'); if (ry) g.rotateY(ry); g.translate(x, y, z);
@@ -6256,7 +6274,7 @@ function pcSearch() { const pk = pcPick(); if (!pk) return false; nearS = pk; st
 { const K = { bLight: 'L', bMap: 'M', bBag: 'Tab', bCraft: 'G', bSleep: 'Z', bSearch: 'F', bBar: 'B', bQuit: 'Esc' }; for (const id in K) { const e = $(id); if (e) e.dataset.key = K[id]; } }
 if (PC.on) $('help').innerHTML = 'H · controles';
 
-window.__WINS = WINS; window.__PS = propSlots; window.__walls = walls; window.__PDOORS = PDOORS; window.__pcDoorToggle = i => doorSet(PDOORS[i], !PDOORS[i].closed, true); window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon, HOV, pcBreak, pcSearch, BUSHES, crowns }; window.__surf = (x, z) => surfaceAt(x, z, 0); window.__snd = SND.buf;
+window.__WINS = WINS; window.__PCXS = PCX_S; window.__PS = propSlots; window.__walls = walls; window.__PDOORS = PDOORS; window.__pcDoorToggle = i => doorSet(PDOORS[i], !PDOORS[i].closed, true); window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon, HOV, pcBreak, pcSearch, BUSHES, crowns }; window.__surf = (x, z) => surfaceAt(x, z, 0); window.__snd = SND.buf;
 window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
