@@ -337,7 +337,7 @@ const HOLE = new Map(), HPL = [new THREE.Plane(), new THREE.Plane(), new THREE.P
 function holeMat(m) { if (Array.isArray(m)) return m.map(holeMat); let g = HOLE.get(m); if (!g) { g = m.clone(); g.clippingPlanes = HPL; g.clipIntersection = true; HOLE.set(m, g); } return g; }
 function holeSet(o, on) { if (on) { if (!o.userData.solidH) { o.userData.solidH = o.material; o.material = holeMat(o.material); } } else if (o.userData.solidH) { o.material = o.userData.solidH; o.userData.solidH = null; } }
 function ghostMat(m) { if (Array.isArray(m)) return m.map(ghostMat); let g = GHOST.get(m); if (!g) { g = m.clone(); g.transparent = true; g.depthWrite = false; g.opacity = (m.transparent ? m.opacity : 1) * GHOST_A; g.clippingPlanes = [GPLANE]; g.userData.ghost = true; GHOST.set(m, g); } return g; }
-function ghostOf(o) { const g = o.clone(); g.traverse(n => { if (n.material) { n.material = ghostMat(n.material); n.castShadow = false; n.receiveShadow = false; } }); g.scale.y = o.scale.y; g.position.y = o.position.y; g.userData.ghostOf = o; return g; }
+function ghostOf(o) { const ud = []; o.traverse(n => { ud.push([n, n.userData]); n.userData = {}; }); let g; try { g = o.clone(); } finally { for (const [n, u] of ud) n.userData = u; } /* sin userData: puede tener referencias circulares (hsx) y three lo copia con JSON */ g.traverse(n => { if (n.material) { n.material = ghostMat(n.material); n.castShadow = false; n.receiveShadow = false; } }); g.scale.y = o.scale.y; g.position.y = o.position.y; g.userData.ghostOf = o; return g; }
 function cutSides(b, on) { const W = b.walls, S = W.scale.y;
   if (!on) { if (b._cs) { for (const c of b._cs) { c.o.scale.y = c.sy; c.o.position.y = c.py; if (c.o.isMesh) holeSet(c.o, false); if (c.g) { c.g.parent && c.g.parent.remove(c.g); c.g = null; } } b._cs = null; } return; }
   if (!b._cs) { b._cs = []; const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, wp = W.position, v = new THREE.Vector3();
@@ -388,6 +388,47 @@ function pcWindowsFinish(o, wallsG) { const p = wallsG.position;
   for (const m of o._glass || []) { m.position.sub(p); wallsG.add(m); } o._glass = null;
   for (const W of o._wins || []) WINS.push(W); o._wins = null; }
 const WINS = [];
+// ---------- puertas hechas por código (madera con vetas, pintada, maciza, de hierro con reja, cristal, garaje y persiana) ----------
+// la hoja es una caja con grosor: al abrirse ya no es una imagen plana con el marco de piedra girando con ella
+const DOOR_ST = { p_marron: 'roble', p_verde: 'verde', p_masia: 'masia', p_chalet: 'blanca', p_hierro: 'reja', p_cristal: 'cristal', p_garaje: 'garaje', p_persiana: 'persiana' };
+const _dtex = {};
+function doorTex(st) { if (_dtex[st]) return _dtex[st];
+  const W = 256, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'); let s = st.length * 977;
+  const R = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const grain = (x0, y0, w, h, base, dark, n) => { g.fillStyle = base; g.fillRect(x0, y0, w, h); for (let i = 0; i < n; i++) { const x = x0 + R() * w; g.strokeStyle = `rgba(${dark},${0.08 + R() * 0.22})`; g.lineWidth = 0.6 + R() * 1.6; g.beginPath(); g.moveTo(x, y0); for (let y = y0; y <= y0 + h; y += 24) g.lineTo(x + Math.sin(y * 0.02 + i) * (2 + R() * 3), y); g.stroke(); } };
+  const panel = (x, y, w, h, hi, lo) => { g.fillStyle = lo; g.fillRect(x, y, w, h); g.fillStyle = hi; g.fillRect(x + 6, y + 6, w - 12, h - 12); g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 2; g.strokeRect(x + 6, y + 6, w - 12, h - 12); g.strokeStyle = 'rgba(255,255,255,0.18)'; g.strokeRect(x + 1, y + 1, w - 2, h - 2); };
+  const wear = (n, col) => { for (let i = 0; i < n; i++) { g.fillStyle = col.replace('A', (0.05 + R() * 0.15).toFixed(2)); g.beginPath(); g.ellipse(R() * W, H * (0.55 + R() * 0.45), 4 + R() * 26, 2 + R() * 10, R() * 3, 0, 7); g.fill(); } };
+  if (st === 'roble' || st === 'masia') { const base = st === 'roble' ? '#6e4527' : '#5a3a22'; const n = st === 'roble' ? 5 : 6;
+    for (let i = 0; i < n; i++) { grain(i * W / n, 0, W / n, H, i % 2 ? base : (st === 'roble' ? '#74492a' : '#603e25'), '30,15,5', 22); g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(i * W / n, 0, 2, H); }
+    g.fillStyle = 'rgba(25,15,8,0.55)'; for (const y of [70, 250, 440]) g.fillRect(0, y, W, 18); /* travesaños */
+    g.fillStyle = '#2a2622'; for (let y = 40; y < H; y += 46) for (let x = 18; x < W; x += 44) { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); } /* clavos */
+    wear(30, 'rgba(15,10,5,A)'); }
+  else if (st === 'verde') { g.fillStyle = '#2f5a35'; g.fillRect(0, 0, W, H); for (const x of [0, W / 2]) { panel(x + 14, 22, W / 2 - 28, 200, '#36663c', '#26492b'); panel(x + 14, 250, W / 2 - 28, 240, '#36663c', '#26492b'); }
+    g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(W / 2 - 1, 0, 3, H); for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(${150 + R() * 40},${120 + R() * 30},${80 + R() * 30},${0.3 + R() * 0.5})`; g.fillRect(R() * W, R() * H, 2 + R() * 14, 1 + R() * 5); } /* pintura desconchada */ }
+  else if (st === 'blanca') { g.fillStyle = '#eceae4'; g.fillRect(0, 0, W, H); for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) panel(28 + c * 106, 40 + r * 150, 94, 136, '#f4f2ee', '#d8d5ce'); wear(14, 'rgba(90,80,60,A)'); }
+  else if (st === 'reja') { g.fillStyle = '#3b3e40'; g.fillRect(0, 0, W, H); g.fillStyle = '#151718'; g.fillRect(16, 16, W - 32, 300); g.fillStyle = '#4a4d50'; for (let x = 30; x < W - 20; x += 22) g.fillRect(x, 16, 7, 300);
+    g.fillRect(16, 150, W - 32, 8); panel(16, 330, W - 32, 166, '#45484a', '#2f3234'); wear(40, 'rgba(120,60,25,A)'); }
+  else if (st === 'cristal') { g.fillStyle = '#9aa0a4'; g.fillRect(0, 0, W, H); g.clearRect(20, 20, W - 40, H - 60); g.fillStyle = '#b9bec1'; g.fillRect(W / 2 - 4, 20, 8, H - 60); }
+  else if (st === 'garaje' || st === 'persiana') { const c1 = st === 'garaje' ? '#8d969c' : '#a39f96'; g.fillStyle = c1; g.fillRect(0, 0, W, H);
+    for (let y = 0; y < H; y += st === 'garaje' ? 16 : 11) { g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(0, y, W, 2); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(0, y + 3, W, 2); }
+    wear(45, 'rgba(130,65,25,A)'); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; _dtex[st] = t; return t; }
+const _dmat = {};
+function doorMats(st) { if (_dmat[st]) return _dmat[st]; const t = doorTex(st), glass = st === 'cristal';
+  const face = new THREE.MeshStandardMaterial({ map: t, roughness: st === 'reja' || st === 'garaje' || st === 'persiana' || glass ? 0.55 : 0.8, metalness: st === 'reja' || st === 'garaje' || glass ? 0.45 : 0, transparent: glass, alphaTest: glass ? 0.5 : 0 });
+  const edge = new THREE.MeshStandardMaterial({ color: { roble: 0x5a3820, masia: 0x4a301c, verde: 0x2a5030, blanca: 0xe0ddd6, reja: 0x303335, cristal: 0x9aa0a4, garaje: 0x7d868c, persiana: 0x948f86 }[st], roughness: 0.8 });
+  const metal = new THREE.MeshStandardMaterial({ color: st === 'roble' || st === 'masia' ? 0x2b2723 : 0xb8a26a, metalness: 0.8, roughness: 0.35 });
+  return (_dmat[st] = { face, edge, metal, glass: glass ? new THREE.MeshStandardMaterial({ color: 0xa8c4cc, transparent: true, opacity: 0.3, roughness: 0.05, metalness: 0.2, depthWrite: false }) : null }); }
+function doorLeafMesh(sprite, w, h) { const st = DOOR_ST[sprite] || 'roble', M = doorMats(st), T = st === 'cristal' ? 0.05 : st === 'persiana' || st === 'garaje' ? 0.04 : 0.06;
+  const grp = new THREE.Group(); grp.userData.doorSt = st;
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(w, h, T), [M.edge, M.edge, M.edge, M.edge, M.face, M.face]); slab.castShadow = true; slab.receiveShadow = true; grp.add(slab);
+  if (M.glass) { const gl = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.84, h * 0.86), M.glass); gl.position.y = 0.04; grp.add(gl); }
+  const knob = (x, y) => { for (const sz of [1, -1]) { let m; if (st === 'roble' || st === 'masia') { m = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.012, 6, 14), M.metal); }
+      else if (st === 'cristal') { m = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 8), M.metal); }
+      else { m = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.022, 0.022), M.metal); m.geometry.translate(-0.04, 0, 0); }
+      m.position.set(x, y, sz * (T / 2 + 0.03)); grp.add(m); } };
+  if (st !== 'garaje' && st !== 'persiana') { if (st === 'verde') knob(-0.06, 0.05); else if (st === 'cristal') { knob(-0.07, 0.05); knob(0.07, 0.05); } else knob(w / 2 - 0.12, (st === 'roble' || st === 'masia') ? 0.15 : 0.02); }
+  return grp; }
 function spriteMat(name) {
   if (!matCache[name]) {
     const t = tl.load('a/' + name + '.webp'); t.colorSpace = THREE.SRGBColorSpace;
@@ -701,7 +742,7 @@ function building(o) {
       lin.position.set(ax + ux * c, 2.3, az + uz * c); lin.rotation.y = -Math.atan2(uz, ux); lin.castShadow = true; wallsG.add(lin); lintels.push(lin);
       // open door leaf
       if (d.sprite) {
-        const leaf = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.95, 2.3), spriteMat(d.sprite));
+        const leaf = doorLeafMesh(d.sprite, w * 0.95, 2.3);
         const nx = -uz, nz = ux; // normal (one side)
         const inward = (o.inside ? 1 : 1);
         leaf.position.set(ax + ux * (c - w / 2) + nx * 0.0 + ux * 0.02, 1.15, az + uz * (c - w / 2) + nz * 0.0);
@@ -1861,8 +1902,15 @@ function mxPose(o, m, ph, k, atk, push, chase, dead) { /* elige el clip según l
   if (atk > 0) { const st = o.userData.aStyle || 'chop1', c = z ? (MXA.z_punch || MXA.zpunch) : MXA[{ stab: 'stab', jab: 'punch', slash: 'chop', chop1: 'chop', side2: 'great', over2: 'great', thrust2: 'stab' }[st] || 'chop'];
     const pk = c.peak / c.fps, t = Math.max(0, Math.min(c.dur, pk + (atk - 0.5) * 0.9)); const ws = Math.min(1, atk * 6, (1 - atk) * 6);
     mxApply(o, c, t, k > 0.05 ? MX_UP : null, ws); }
+  mxGround(o, base === MXA.crouch || base === MXA.crouchwalk); /* agachado: baja la cadera para que los pies sigan en el suelo (las animaciones solo traen giros, no la bajada) */
   if (isP && player.hurt > 0 && MXA.hit && !(atk > 0)) { const c = MXA.hit; mxApply(o, c, (0.5 - Math.min(0.5, player.hurt)) / 0.5 * c.dur, MX_UP, Math.min(1, player.hurt * 6)); } /* le han dado: encoge el cuerpo */
   return true; }
+function mxGround(o, on) { const b = o.userData.bones, h = b.hips; if (!h || !b.footL) return; const u = o.userData;
+  if (u.hipY0 === undefined) { u.hipY0 = h.position.clone(); const save = Object.values(b).map(x => [x, x.quaternion.clone()]); for (const [x] of save) x.quaternion.identity(); o.updateMatrixWorld(true);
+    u.footY0 = Math.min(o.worldToLocal(b.footL.getWorldPosition(new THREE.Vector3())).y, o.worldToLocal(b.footR.getWorldPosition(new THREE.Vector3())).y); for (const [x, q] of save) x.quaternion.copy(q); }
+  h.position.copy(u.hipY0); if (!on) return; o.updateMatrixWorld(true);
+  const fy = Math.min(o.worldToLocal(b.footL.getWorldPosition(new THREE.Vector3())).y, o.worldToLocal(b.footR.getWorldPosition(new THREE.Vector3())).y), dy = fy - u.footY0; if (Math.abs(dy) < 0.005) return;
+  const a0 = h.parent.worldToLocal(o.localToWorld(new THREE.Vector3(0, 0, 0))), a1 = h.parent.worldToLocal(o.localToWorld(new THREE.Vector3(0, -dy, 0))); h.position.copy(u.hipY0).add(a1.sub(a0)); }
 let MX_Z = true; /* zombis con animaciones grabadas (se activa tras probarlo) */
 function pose(o, m, ph, k, atk = 0, push = 0, chase = 0, dead = 0) {
   if (o.userData.mxOn !== false && mxPose(o, m, ph, k, atk, push, chase, dead)) return;
@@ -2989,7 +3037,12 @@ function update(dt) {
   if (player.sitk > 0.01) { const c = player.sitk, B = po.userData.bones; po.position.y -= 0.74 * c; // sentado en el suelo, piernas delante y brazos sobre las rodillas
     B.thighL.rotation.x = -1.45 * c; B.thighR.rotation.x = -1.4 * c; B.shinL.rotation.x = 1.3 * c; B.shinR.rotation.x = 1.25 * c; B.thighL.rotation.z -= 0.12 * c; B.thighR.rotation.z += 0.12 * c;
     B.spine.rotation.x = 0.25 * c; B.upperArmL.rotation.x = -0.75 * c; B.upperArmR.rotation.x = -0.75 * c; B.foreArmL.rotation.x = -0.9 * c; B.foreArmR.rotation.x = -0.9 * c; B.head.rotation.x = 0.1 * c; }
-  if (flashOn && !(player.swing > 0)) { const B = po.userData.bones; B.upperArmL.rotation.x = -0.55; B.foreArmL.rotation.x = -0.6; }
+  if (flashOn && !(player.swing > 0)) { const B = po.userData.bones;
+    if (po.userData.mesh.userData.cloth && po.userData.mesh.userData.rdir) { /* linterna (modelos Mixamo): mano izquierda delante del pecho y la luz apuntando al frente, un poco hacia el suelo */
+      po.updateMatrixWorld(true); const fw = new THREE.Vector3(Math.sin(player.dir), 0, Math.cos(player.dir)), sh = B.upperArmL.getWorldPosition(new THREE.Vector3()), ch = B.chest.getWorldPosition(new THREE.Vector3());
+      const T = sh.clone().addScaledVector(fw, 0.42).add(new THREE.Vector3(0, -0.2, 0)).add(ch.sub(sh).setY(0).multiplyScalar(0.35)); ikArm(po, 'L', T);
+      if (player.lmesh) { const d = fw.clone().add(new THREE.Vector3(0, -0.22, 0)).normalize(), Q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); player.lmesh.quaternion.copy(B.handL.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(Q)); } }
+    else { B.upperArmL.rotation.x = -0.55; B.foreArmL.rotation.x = -0.6; } }
   { const G = GUNS[player.weapon]; if (G) { const B = po.userData.bones, r = player.swing > 0 ? Math.sin((1 - player.swing / (player.swingT || SWING)) * Math.PI) : 0; // apuntar: brazo estirado al frente, retroceso al disparar
     if (false) { const c = G.two ? MXA.rifle : MXA.pistol; mxApply(po, c, (performance.now() / 1000 % c.dur), MX_UP); B.upperArmR.rotation.x -= r * 0.2; B.foreArmR.rotation.x -= r * 0.15; }
     else { B.upperArmR.rotation.x = -1.15 + r * 0.2; B.upperArmR.rotation.z = 0.04; B.foreArmR.rotation.x = -0.12 - r * 0.15; B.chest.rotation.y = 0.12; }
@@ -5610,8 +5663,9 @@ function pcxDoors() {
       secret: { n: 'Puerta', instant: 1, again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: () => doorToggle(D) } };
     D.sx = sx; PCX_S.push(sx); PDOORS.push(D); doorSet(D, !FLAGS['dro_' + i], true); }); }
 function doorSet(D, closed, quiet) { if (D.broken) closed = false; if (D.closed === closed) return; D.closed = closed;
-  const L = D.leaf, dr = D.dr; if (closed) { L.position.set(dr.x - D.dr.b.walls.position.x, 1.15, dr.z - D.dr.b.walls.position.z); L.rotation.y = -Math.atan2(dr.uz, dr.ux); walls.push(D.seg); }
-  else { L.position.copy(D.lp); L.rotation.y = D.lr; const k = walls.indexOf(D.seg); if (k >= 0) walls.splice(k, 1); }
+  const L = D.leaf, dr = D.dr; L.scale.y = 1; if (closed) { L.position.set(dr.x - D.dr.b.walls.position.x, 1.15, dr.z - D.dr.b.walls.position.z); L.rotation.y = -Math.atan2(dr.uz, dr.ux); walls.push(D.seg); }
+  else { const st = L.userData.doorSt; if (st === 'garaje' || st === 'persiana') { /* se enrolla hacia arriba, no gira */ L.position.set(dr.x - D.dr.b.walls.position.x, 2.22, dr.z - D.dr.b.walls.position.z); L.rotation.y = -Math.atan2(dr.uz, dr.ux); L.scale.y = 0.07; }
+    else { L.position.copy(D.lp); L.rotation.y = D.lr; } const k = walls.indexOf(D.seg); if (k >= 0) walls.splice(k, 1); }
   zwCache = null; if (!quiet) { try { burst(0.12, closed ? 260 : 420, 1.5, 0.35); } catch (e) {} addLure(dr.x, dr.z, 0.8, 5); } }
 function doorToggle(D) { if (D.broken) return info('La puerta está reventada: ya no cierra'); doorSet(D, !D.closed); FLAGS['dro_' + D.i] = D.closed ? 0 : 1; info(D.closed ? 'Cierras la puerta' : 'Abres la puerta'); }
 let _drT = 0;
@@ -5992,7 +6046,7 @@ function pcSearch() { const pk = pcPick(); if (!pk) return false; nearS = pk; st
 { const K = { bLight: 'L', bMap: 'M', bBag: 'Tab', bCraft: 'G', bSleep: 'Z', bSearch: 'F', bBar: 'B', bQuit: 'Esc' }; for (const id in K) { const e = $(id); if (e) e.dataset.key = K[id]; } }
 if (PC.on) $('help').innerHTML = 'H · controles';
 
-window.__WINS = WINS; window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon, HOV, pcBreak, pcSearch, BUSHES, crowns }; window.__surf = (x, z) => surfaceAt(x, z, 0); window.__snd = SND.buf;
+window.__WINS = WINS; window.__PDOORS = PDOORS; window.__pcDoorToggle = i => doorSet(PDOORS[i], !PDOORS[i].closed, true); window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon, HOV, pcBreak, pcSearch, BUSHES, crowns }; window.__surf = (x, z) => surfaceAt(x, z, 0); window.__snd = SND.buf;
 window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
