@@ -1805,6 +1805,17 @@ function mxApply(o, c, t, mask, w = 1) { /* pone los huesos del modelo como en e
       const pw = par ? W[par] : null; W[k] = (W[k] || new THREE.Quaternion()).copy(pw || new THREE.Quaternion()).multiply(bone.quaternion); }
   }
   return true; }
+function ikArm(o, sd, T) { /* lleva la mano a un punto (en el mundo) doblando el codo: brazo de dos huesos */
+  const b = o.userData.bones, ua = b['upperArm' + sd], fa = b['foreArm' + sd], hd = b['hand' + sd], rd = o.userData.mesh.userData.rdir; if (!ua || !fa || !hd || !rd) return;
+  o.updateMatrixWorld(true); const S = ua.getWorldPosition(new THREE.Vector3()), sc = S.distanceTo(fa.getWorldPosition(new THREE.Vector3())) / Math.max(1e-4, fa.position.length());
+  const L1 = fa.position.length() * sc, L2 = hd.position.length() * sc, D = T.clone().sub(S), d = Math.min(L1 + L2 - 0.002, Math.max(0.05, D.length())); D.normalize();
+  const ca = Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d))), a = Math.acos(ca);
+  const pole = new THREE.Vector3(sd === 'L' ? 0.4 : -0.4, -1, -0.2).applyQuaternion(o.quaternion), perp = pole.sub(D.clone().multiplyScalar(pole.dot(D))).normalize();
+  const E = S.clone().add(D.clone().multiplyScalar(Math.cos(a) * L1)).add(perp.multiplyScalar(Math.sin(a) * L1)), H = S.clone().add(D.multiplyScalar(d));
+  const Mq = b.hips.parent.getWorldQuaternion(new THREE.Quaternion());
+  const setDir = (bone, rest, from, to) => { const want = to.clone().sub(from).normalize(), r0 = new THREE.Vector3().fromArray(rest).applyQuaternion(Mq);
+    const Q = new THREE.Quaternion().setFromUnitVectors(r0, want).multiply(Mq), P = bone.parent.getWorldQuaternion(new THREE.Quaternion()); bone.quaternion.copy(P.invert().multiply(Q)); bone.updateMatrixWorld(true); };
+  setDir(ua, rd['upperArm' + sd], S, E); setDir(fa, rd['foreArm' + sd], E, H); }
 function mxPose(o, m, ph, k, atk, push, chase, dead) { /* elige el clip según lo que hace el personaje */
   if (!MXA || !o.userData.mesh.userData.rdir) return false; const isP = player.obj === o, z = !isP && (m === 'zombie' || o.userData.zomb);
   if (!isP && !MX_Z) return false; if (isP && !o.userData.mesh.userData.cloth) return false;
@@ -2390,6 +2401,7 @@ function setWeapon(k) {
   // el arma cuelga casi recta hacia abajo en reposo; al subir el brazo apunta atrás y al golpear, adelante
   holder.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), GUNS[k] ? new THREE.Vector3(0, -Math.cos(0.66), Math.sin(0.66)).normalize() : new THREE.Vector3(0, -Math.sin(1.35), Math.cos(1.35)).normalize());
   w.position.y = GUNS[k] ? 0 : -0.1; holder.position.copy(off).multiplyScalar(0.55);
+  if (k === 'cuchillo') { w.rotation.x = Math.PI; w.position.y = 0.1; } /* cuchillo: mango dentro del puño y la hoja hacia fuera */
   hb.add(holder); player.wmesh = holder;
 }
 function progShow(t) { $('prog').firstElementChild.style.width = '0%'; $('prog').style.display = 'block'; $('progt').textContent = t; $('progt').style.display = 'block'; }
@@ -2835,7 +2847,7 @@ function doHit() {
   const GG = GUNS[player.weapon]; if (GG && (!GG.ammo || (inv[GG.ammo] || 0) > 0)) { const a = AIM.shot; AIM.shot = null; SFX.shot(player.weapon); return fireGun(player.weapon, a); }
   if (GG && GG.ammo && !((inv[GG.ammo] || 0) > 0)) SFX.empty();
   SFX.swing();
-  const dmg = player.weapon ? (player.weapon === 'martillo' ? 1.5 : GUNS[player.weapon] ? 1 : ITEMS[player.weapon][2]) : 1, reach = player.weapon ? (player.weapon === 'bichero' || player.weapon === 'pala' ? 2.6 : player.weapon === 'cuchillo' ? 1.8 : 2.2) : 1.7; let wearHit = false;
+  const dmg = player.weapon ? (player.weapon === 'martillo' ? 1.5 : GUNS[player.weapon] ? 1 : (ITEMS[player.weapon] || [0, 0, 1])[2] || 1) : 1, reach = player.weapon ? (player.weapon === 'bichero' || player.weapon === 'pala' ? 2.6 : player.weapon === 'cuchillo' ? 1.8 : 2.2) : 1.7; let wearHit = false;
   // cada golpe alcanza a su manera: estocadas y puñetazos a uno solo; golpes de arriba abajo, hasta 2; barridos y tajos, hasta 3 en un arco ancho
   const st = player.aStyle || 'jab', ARC = { jab: [0.55, 1], stab: [0.6, 1], thrust2: [0.7, 1], chop1: [0.3, 2], over2: [0.35, 2], slash: [0.05, 3], side2: [-0.1, 3] }[st] || [0.1, 2];
   const heavy = st === 'over2' || st === 'side2' || st === 'thrust2', cand = [];
@@ -2946,7 +2958,8 @@ function update(dt) {
   { const G = GUNS[player.weapon]; if (G) { const B = po.userData.bones, r = player.swing > 0 ? Math.sin((1 - player.swing / (player.swingT || SWING)) * Math.PI) : 0; // apuntar: brazo estirado al frente, retroceso al disparar
     if (false) { const c = G.two ? MXA.rifle : MXA.pistol; mxApply(po, c, (performance.now() / 1000 % c.dur), MX_UP); B.upperArmR.rotation.x -= r * 0.2; B.foreArmR.rotation.x -= r * 0.15; }
     else { B.upperArmR.rotation.x = -1.15 + r * 0.2; B.upperArmR.rotation.z = 0.04; B.foreArmR.rotation.x = -0.12 - r * 0.15; B.chest.rotation.y = 0.12; }
-    if (G.two) { B.upperArmL.rotation.x = -1.0 + r * 0.15; B.upperArmL.rotation.z = -0.3; B.foreArmL.rotation.x = -0.45; } } }
+    if (G.two && po.userData.mesh.userData.cloth && player.wmesh) { const T = player.wmesh.localToWorld(new THREE.Vector3(0, 0.34, 0)); ikArm(po, 'L', T); } /* mano izquierda en el guardamanos */
+    else if (G.two) { const cl = po.userData.mesh.userData.cloth; B.upperArmL.rotation.x = (cl ? -1.3 : -1.0) + r * 0.15; B.upperArmL.rotation.z = cl ? -0.95 : -0.3; B.foreArmL.rotation.x = cl ? -0.45 : -0.45; } } } /* mano izquierda bajo el guardamanos */
   if (!RIDE.on) plant(po, player.walk, player.k); else rideTick();
 
   // zombies
