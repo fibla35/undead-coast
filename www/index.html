@@ -4872,7 +4872,9 @@ const SFX = { // efectos hechos al vuelo (sin archivos): disparos, golpes, gruñ
 // ---------- sonidos grabados (a/snd): pasos según el suelo, armas y zombis ----------
 // pasos: 7 suelos (tierra, gravilla, madera, asfalto, arena, agua, hierba); andando se alternan las parejas 1-2 o 3-4; corriendo, los 6 pasos del bucle de correr
 const SURF = ['tierra', 'gravilla', 'madera', 'asfalto', 'arena', 'agua', 'hierba'];
-const SND_LIST = [...SURF.flatMap(s => [1, 2, 3, 4].map(i => `paso_${s}_${i}`).concat('correr_' + s)),
+// pisadas nuevas (pack «Footsteps on different surfaces» de congusbongus, OpenGameArt; CC-BY 3.0: swuing, EminYILDIRIM, ceberation; grava CC0 Ali_6868): varias por suelo, al azar sin repetir
+const PISADA = { asfalto: [9, 0.5], gravilla: [10, 0.42], hierba: [9, 0.38], madera: [9, 0.42], agua: [5, 0.45], baldosa: [9, 0.4] };
+const SND_LIST = [...SURF.flatMap(s => [1, 2, 3, 4].map(i => `paso_${s}_${i}`).concat('correr_' + s)), ...Object.entries(PISADA).flatMap(([s, [n]]) => Array.from({ length: n }, (_, i) => `pisada_${s}_${i + 1}`)),
   'zombi_gemido', 'zombi_gemido_grave', 'zombi_grunido', 'zombi_grito', 'zombi_ataque', 'zombi_muerte', 'zombi_hinchado', 'zombi_reptante', 'zombi_arrastre', 'zombi_horda', 'zombi_gemido_2', 'zombi_gemido_3', 'zombi_grunido_2', 'zombi_grito_2',
   'pistola_1', 'pistola_2', 'pistola_3', 'rifle_1', 'rifle_2', 'rifle_3', 'arma_sin_balas', 'palo_aire', 'palo_carne_1', 'palo_carne_2', 'palo_carne_3', 'palo_carne_fuerte', 'silbido'];
 const SND = { buf: {}, loading: false };
@@ -4890,14 +4892,14 @@ function sndAt(n, x, z, vol = 1, maxD = 24, o = {}) { // con distancia y direcci
 const _sRay = new THREE.Raycaster(), _sDown = new THREE.Vector3(0, -1, 0), _sO = new THREE.Vector3(); let GROUND = null, _gN = -1, _gT = 0;
 function surfName(n) { return /agua/.test(n) ? 'agua' : /arena/.test(n) ? 'arena' : /hierba|cesped|rastrojo|huerto|arada/.test(n) ? 'hierba'
   : /madera|muelle|tablon|desvan|tarima|parquet|pasarela|escalera|cubierta_verde/.test(n) ? 'madera' : /grava|guijarro|cantos|piedra_seca|lecho/.test(n) ? 'gravilla'
-  : /tierra|barro|camino|camping|moqueta|almendro|hojarasca/.test(n) ? 'tierra' : 'asfalto'; }
+  : /tierra|barro|camino|camping|moqueta|almendro|hojarasca/.test(n) ? 'tierra' : /baldosa|azulejo|terrazo|ceramica|cocina|bano|suelo_casa/.test(n) ? 'baldosa' : 'asfalto'; }
 function groundList() { const n = scene.children.length; if (GROUND && (n === _gN || performance.now() - _gT < 4000) && performance.now() - _gT < 20000) return GROUND; /* no recorrer toda la escena cada pocos pasos (daba tirones al andar) */ _gN = n; _gT = performance.now(); GROUND = [];
   scene.updateMatrixWorld(); const bb = new THREE.Box3();
   scene.traverse(o => { if (!o.isMesh || !o.visible || o.isSkinnedMesh) return; const m = Array.isArray(o.material) ? o.material[0] : o.material, tn = m && m.map && m.map.userData && m.map.userData.tn; if (!tn || !/^t_/.test(tn)) return;
     bb.setFromObject(o); if (bb.max.y - bb.min.y > 0.6 && (bb.max.x - bb.min.x < 3 || bb.max.z - bb.min.z < 3)) return; // paredes y cosas altas, fuera
     GROUND.push([o, bb.min.x, bb.max.x, bb.min.z, bb.max.z, surfName(tn)]); });
   return GROUND; }
-function surfaceAt(x, z, y) { const L = groundList(), c = []; for (const g of L) if (x >= g[1] && x <= g[2] && z >= g[3] && z <= g[4]) c.push(g[0]); const def = inside(x, z) ? 'asfalto' : 'tierra'; if (!c.length) return def;
+function surfaceAt(x, z, y) { const L = groundList(), c = []; for (const g of L) if (x >= g[1] && x <= g[2] && z >= g[3] && z <= g[4]) c.push(g[0]); const def = inside(x, z) ? 'baldosa' : 'tierra'; if (!c.length) return def;
   _sO.set(x, (y || 0) + 1.2, z); _sRay.set(_sO, _sDown); _sRay.far = 4; const h = _sRay.intersectObjects(c, false)[0]; if (!h) return def;
   const m = Array.isArray(h.object.material) ? h.object.material[0] : h.object.material; return surfName(m.map.userData.tn); }
 const STEP = { ph: 0, pair: 0, alt: 0, n: 0, r: 0, surf: 'tierra', sT: 0 };
@@ -4905,6 +4907,9 @@ function stepTick(dt, moving, running) {
   const ph = Math.floor(player.walk / Math.PI); if (ph === STEP.ph) return; STEP.ph = ph; if (!moving || RIDE.on || !actx) return;
   if ((STEP.sT -= 1) <= 0) { STEP.sT = 2; STEP.surf = surfaceAt(player.pos.x, player.pos.z, player.pos.y); } // el suelo se mira cada 2 pasos
   const s = STEP.surf, rate = rnd(0.96, 1.04);
+  const P = PISADA[s]; if (P) { let i; do i = 1 + Math.floor(Math.random() * P[0]); while (i === STEP.last && P[0] > 1); STEP.last = i;
+    if (sndPlay(`pisada_${s}_${i}`, { vol: P[1] * (running ? 1.35 : player.cr ? 0.35 : 1), rate: rate * (running ? 1.06 : player.cr ? 0.94 : 1) })) return; }
+  if (s === 'baldosa') { STEP.surf = 'asfalto'; } // sin la nueva cargada: el de siempre
   if (running) { const i = STEP.r++ % 6; sndPlay('correr_' + s, { off: i * 0.3, dur: 0.3, vol: 0.6, rate }); return; }
   if (STEP.n++ % 8 === 0) STEP.pair = Math.random() < 0.5 ? 0 : 1; // pareja 1-2 o 3-4
   const i = STEP.pair * 2 + 1 + (STEP.alt ^= 1); sndPlay(`paso_${s}_${i}`, { vol: player.cr ? 0.14 : 0.4, rate }); }
