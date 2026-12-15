@@ -355,7 +355,7 @@ function cutSides(b, on) { const W = b.walls, S = W.scale.y;
     if (d < 1.0 && lat < Wn.w / 2 + 0.35 && (!pw || d < pw.d)) pw = { W: Wn, d }; }
   const pwx = pw ? pw.W.x - ccx : 0, pwz = pw ? pw.W.z - ccz : 0;
   if (pw) { const Wn = pw.W, uc = Wn.x * Wn.ux + Wn.z * Wn.uz, hw = Wn.w / 2 + 0.12; HPL[0].normal.set(-Wn.ux, 0, -Wn.uz); HPL[0].constant = uc - hw; HPL[1].normal.set(Wn.ux, 0, Wn.uz); HPL[1].constant = -(uc + hw); HPL[2].normal.set(0, -1, 0); HPL[2].constant = Wn.y - Wn.hh / 2; }
-  for (const c of b._cs) { const front = ((c.dx - ppx) * cdx + (c.dz - ppz) * cdz) / cl > -0.5 && !((Math.abs(c.dx) > (b.x1 - b.x0) / 2 - 0.6 || Math.abs(c.dz) > (b.z1 - b.z0) / 2 - 0.6) && (c.dx * cdx + c.dz * cdz) / cl < -1.5); /* las de fachada del fondo nunca bajan, aunque estés pegado a ellas */ const s = front ? S : 1;
+  for (const c of b._cs) { const front = ((c.dx - ppx) * cdx + (c.dz - ppz) * cdz) / cl > -0.5 && !((Math.abs(c.dx) > (b.x1 - b.x0) / 2 - 0.6 && c.dx * cdx < 0) || (Math.abs(c.dz) > (b.z1 - b.z0) / 2 - 0.6 && c.dz * cdz < 0)); /* fachada del fondo (mira hacia el lado contrario a la cámara), entera aunque esté hecha a trozos */ /* las de fachada del fondo nunca bajan, aunque estés pegado a ellas */ const s = front ? S : 1;
     holeSet(c.o, !front && !!pw && c.o.isMesh && c.o.geometry && c.o.geometry.attributes.position.count <= 24 && Math.abs((c.dx - pwx) * pw.W.nx + (c.dz - pwz) * pw.W.nz) < 0.5); c.o.scale.y = c.sy * s; c.o.position.y = c.py * s;
     if (b.lintels && b.lintels.includes(c.o)) c.o.visible = !front || b.cut < 0.2;
     if (front && b.cut > 0.05) { if (!c.g) { c.g = ghostOf(c.o); c.g.scale.y = c.sy; c.g.position.y = c.py; c.g.visible = true; (c.o.parent || W).add(c.g); } }
