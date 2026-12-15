@@ -2130,6 +2130,8 @@ const ITEMS = {
   venda: ['Venda', 'heal', 15], venda_lavada: ['Venda lavada sin jabón', 'heal', 10], venda_sucia: ['Venda sucia', 'mat', 0], jabon: ['Jabón', 'mat', 0], yodo: ['Yodo', 'heal', 8], alcohol: ['Alcohol desinfectante', 'heal', 8], gasas: ['Gasas', 'heal', 10], analgesicos: ['Analgésicos', 'heal', 25], botiquin: ['Botiquín', 'heal', 50],
 };
 const LOOT = [ // [patrón del sitio, objetos posibles, probabilidad de encontrar algo]
+  [/Caja registradora/, ['monedas', 'monedas', 'chocolate', 'refresco'], 0.6],
+  [/Armarito del baño/, ['venda', 'gasas', 'alcohol', 'yodo', 'analgesicos', 'jabon'], 0.7],
   [/Camarote/, ['agua', 'atun', 'venda', 'balas', 'chocolate', 'galletas', 'analgesicos', 'refresco', 'cuerda'], 0.75],
   [/Puente de mando/, ['bengala', 'balas', 'agua', 'chocolate', 'bengala', 'cartuchos'], 0.7],
   [/Bodega del Mistral/, ['botiquin', 'venda', 'alcohol', 'gasas', 'agua', 'atun', 'virotes', 'cartuchos', 'yodo'], 0.8],
@@ -5800,25 +5802,53 @@ const rugTex = [0x8e2b2b, 0x2b4f8e, 0x6b5a2b, 0x3a6b4a, 0x7a4a6a].map(c => { con
   g.fillStyle = '#' + col.getHexString(); g.fillRect(0, 0, 64, 64); g.strokeStyle = 'rgba(240,225,190,.7)'; g.lineWidth = 3; g.strokeRect(5, 5, 54, 54); g.strokeRect(12, 12, 40, 40);
   g.fillStyle = 'rgba(240,225,190,.5)'; for (let i = 0; i < 4; i++) g.fillRect(20 + i * 7, 28, 4, 8); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshStandardMaterial({ map: t, roughness: 1 }); });
 function segD(px, pz, w) { const dx = w.bx - w.ax, dz = w.bz - w.az, l2 = dx * dx + dz * dz || 1; let t = ((px - w.ax) * dx + (pz - w.az) * dz) / l2; t = Math.max(0, Math.min(1, t)); return Math.hypot(px - w.ax - t * dx, pz - w.az - t * dz); }
+let _bathM; function bathFloorMat() { if (!_bathM) { const t = tl.load('a/t_suelo_bano.webp'); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 1); _bathM = new THREE.MeshStandardMaterial({ map: t, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -3 }); } return _bathM; }
 function pcxFill() {
   const ship = /Camarote|Puente de mando|Bodega del Mistral|Sótano|Campanario|Iglesia|Ermita|Capilla|Bloque|faro/i;
   for (const b of buildings) { if (!b.roof || ship.test(b.name) || b.h > 8 || (b.x1 - b.x0) * (b.z1 - b.z0) < 18) continue;
     const n = b.name, R = pcxRng([...n].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) + Math.round(b.x0 * 7 + b.z0 * 13)), geos = [];
     const W = walls.filter(w => Math.max(w.ax, w.bx) > b.x0 - 1 && Math.min(w.ax, w.bx) < b.x1 + 1 && Math.max(w.az, w.bz) > b.z0 - 1 && Math.min(w.az, w.bz) < b.z1 + 1);
     const ds = (b.doors || []).map(d => { const s = { N: [b.x0, b.z0, b.x1, b.z0], S: [b.x0, b.z1, b.x1, b.z1], W: [b.x0, b.z0, b.x0, b.z1], E: [b.x1, b.z0, b.x1, b.z1] }[d.side]; return [s[0] + (s[2] - s[0]) * d.at, s[1] + (s[3] - s[1]) * d.at]; });
-    const free = (x, z, r, wallOk = 0.1) => { if (x - r < b.x0 + 0.25 || x + r > b.x1 - 0.25 || z - r < b.z0 + 0.25 || z + r > b.z1 - 0.25) return false;
+    let ignWin = false; const free = (x, z, r, wallOk = 0.1) => { if (x - r < b.x0 + 0.25 || x + r > b.x1 - 0.25 || z - r < b.z0 + 0.25 || z + r > b.z1 - 0.25) return false;
       for (const d of ds) if (Math.hypot(d[0] - x, d[1] - z) < 1.9 + r) return false;
       for (const q of blockers) if (Math.abs(q.x - x) < q.r + r + 0.35 && Math.abs(q.z - z) < q.r + r + 0.35 && Math.hypot(q.x - x, q.z - z) < q.r + r + 0.35) return false;
-      for (const s of searchables.concat(PCX_S, FILL_S)) if (!s.roof && Math.abs(s.x - x) < r + (s.w || 1) / 2 + 0.2 && Math.abs(s.z - z) < r + (s.d || 1) / 2 + 0.2) return false;
+      for (const s of searchables.concat(PCX_S, FILL_S)) if (!s.roof && !(ignWin && s.kind === 'Ventana') && Math.abs(s.x - x) < r + (s.w || 1) / 2 + 0.2 && Math.abs(s.z - z) < r + (s.d || 1) / 2 + 0.2) return false;
       for (const w of W) if (segD(x, z, w) < r + wallOk) return false; return true; };
     const shopT = /Farmacia|Centro de salud|Hospital/.test(n) ? 'farmacia' : /Ferreter|Taller|Nave|Cobertizo/.test(n) ? 'ferreteria' : /Colmado|Supermercado|Tienda|Panader|Mercado|ultramarinos|comestibles|Mercería/.test(n) ? 'comida' : null;
     const blockLine = (x0, z0, x1, z1, r) => { const L = Math.hypot(x1 - x0, z1 - z0), k = Math.max(1, Math.round(L / 0.6)); for (let i = 0; i <= k; i++) blockers.push({ x: x0 + (x1 - x0) * i / k, z: z0 + (z1 - z0) * i / k, r }); };
-    // 1) tiendas: pasillos de góndolas perpendiculares a la puerta principal
+    // piezas hechas por código pegadas a una pared: (ox, oz) en la pared, ry mirando hacia dentro; lx a lo largo de la pared, lz hacia dentro
+    const F = (ox, oz, ry, w, h, d, lx, y, lz, col) => { const c = Math.cos(ry), sn = Math.sin(ry); geos.push(vcBox(w, h, d, ox + lx * c + lz * sn, y, oz - lx * sn + lz * c, col, ry)); };
+    const SIDE_RY = { N: 0, S: Math.PI, W: Math.PI / 2, E: -Math.PI / 2 }, wallAt = (sd, u, off) => [sd === 'W' ? b.x0 + off : sd === 'E' ? b.x1 - off : b.x0 + (b.x1 - b.x0) * u, sd === 'N' ? b.z0 + off : sd === 'S' ? b.z1 - off : b.z0 + (b.z1 - b.z0) * u];
+    const dside0 = (b.doors && b.doors[0] && b.doors[0].side) || 'S', opp = { N: 'S', S: 'N', E: 'W', W: 'E' };
+    const fitsWall = (sd, u, len, dep) => { const ry = SIDE_RY[sd], c = Math.cos(ry), sn = Math.sin(ry), [ox, oz] = wallAt(sd, u, 0.14);
+      for (let a = -len / 2; a <= len / 2 + 1e-6; a += len / 2) { const x = ox + a * c + (dep / 2) * sn, z = oz - a * sn + (dep / 2) * c; if (!free(x, z, 0.25, -1)) return null; }
+      return [ox, oz, ry]; };
+    // mostrador con caja registradora en todas las tiendas, junto a la entrada
+    if (shopT || /Bar|Chiringuito|Cafe|Lonja|Panader|Kiosco|Estanco/.test(n)) { const sd = dside0, L = sd === 'N' || sd === 'S' ? b.x1 - b.x0 : b.z1 - b.z0, du = b.doors[0] ? b.doors[0].at : 0.5;
+      for (const u of [du + 2.6 / L, du - 2.6 / L, du + 3.4 / L, du - 3.4 / L]) { if (u < 0.12 || u > 0.88) continue; const ry = SIDE_RY[sd], c = Math.cos(ry), sn = Math.sin(ry), [ox0, oz0] = wallAt(sd, u, 1.9);
+        const ox = ox0, oz = oz0; if (!free(ox, oz, 0.7)) continue; const wood = [0x8a6a4a, 0x6e5640, 0xb8b2a8][Math.floor(R() * 3)];
+        F(ox, oz, ry, 2.0, 0.95, 0.55, 0, 0.475, 0, wood); F(ox, oz, ry, 2.12, 0.05, 0.66, 0, 0.975, 0, 0x4a4038); /* mostrador y encimera */
+        F(ox, oz, ry, 0.36, 0.16, 0.3, 0.55, 1.08, 0.05, 0x2c2e30); F(ox, oz, ry, 0.26, 0.14, 0.03, 0.55, 1.22, -0.05, 0x3d5560); /* caja registradora y pantalla */
+        F(ox, oz, ry, 0.3, 0.22, 0.25, -0.6, 1.11, 0, 0xd9d4c6); /* cajita de caramelos o folletos */
+        blockLine(ox - c * 0.9, oz + sn * 0.9, ox + c * 0.9, oz - sn * 0.9, 0.35); FILL_S.push({ x: ox, z: oz, w: Math.abs(c) > 0.5 ? 2.1 : 0.8, d: Math.abs(c) > 0.5 ? 0.8 : 2.1, ry: 0, kind: 'Caja registradora', mesh: null, done: false }); break; } }
+    // baño en casas y tiendas: váter, lavabo con espejo (y plato de ducha en casas) en un rincón del fondo, con suelo de baldosa
+    { const homeB = /Casa|Chalet|Villa|Apartament|Hotel|Hostal|Masía|Las Dunas|Brisamar|La Pineda|Mirasol/.test(n), want = homeB || shopT || /Bar|Chiringuito|Cafe|Ayuntamiento|Correos|Oficina|Cuartel/.test(n);
+      if (want) { const sides = [opp[dside0], ...'NSEW'.split('').filter(q => q !== dside0 && q !== opp[dside0])];
+        let done = false; for (const pass of [0, 1]) { ignWin = !!pass; for (const sd of sides) { if (done) break; for (const u of [0.1, 0.9, 0.2, 0.8, 0.35, 0.65]) { const L = sd === 'N' || sd === 'S' ? b.x1 - b.x0 : b.z1 - b.z0, len = homeB ? 2.6 : 1.6;
+          const uu = u < 0.5 ? Math.max(u, (len / 2 + 0.3) / L) : Math.min(u, 1 - (len / 2 + 0.3) / L), f = fitsWall(sd, uu, len, 0.75); if (!f) continue; const [ox, oz, ry] = f, c = Math.cos(ry), sn = Math.sin(ry), dir = u < 0.5 ? -1 : 1;
+          const wc = dir * (len / 2 - 0.35), lv = wc - dir * 0.75, sh = lv - dir * 0.95, wh = 0xf1f0ea;
+          F(ox, oz, ry, 0.42, 0.38, 0.17, wc, 0.62, 0.1, wh); F(ox, oz, ry, 0.3, 0.38, 0.4, wc, 0.19, 0.36, wh); F(ox, oz, ry, 0.4, 0.05, 0.46, wc, 0.41, 0.37, 0xe4e2da); F(ox, oz, ry, 0.06, 0.03, 0.04, wc + 0.12, 0.83, 0.12, 0xb8bcc0); /* váter */
+          F(ox, oz, ry, 0.15, 0.7, 0.15, lv, 0.35, 0.24, wh); F(ox, oz, ry, 0.56, 0.15, 0.42, lv, 0.78, 0.24, wh); F(ox, oz, ry, 0.04, 0.12, 0.04, lv, 0.92, 0.08, 0xb8bcc0); F(ox, oz, ry, 0.5, 0.62, 0.02, lv, 1.45, 0.01, 0x9fb4bd); F(ox, oz, ry, 0.56, 0.68, 0.015, lv, 1.45, 0.0, 0xd8d4cc); /* lavabo y espejo */
+          if (homeB) { F(ox, oz, ry, 0.85, 0.07, 0.85, sh, 0.035, 0.46, 0xe9e8e2); F(ox, oz, ry, 0.03, 1.9, 0.03, sh, 1.0, 0.04, 0xb8bcc0); F(ox, oz, ry, 0.14, 0.03, 0.14, sh, 1.95, 0.12, 0xb8bcc0); F(ox, oz, ry, 0.85, 1.85, 0.02, sh - dir * 0.43, 0.95, 0.46, 0xcfdde2); } /* plato de ducha con mampara */
+          const tile = new THREE.Mesh(new THREE.PlaneGeometry(len + 0.2, 1.3), bathFloorMat()); tile.rotation.x = -Math.PI / 2; tile.rotation.z = ry; tile.position.set(ox + 0.62 * sn, 0.047, oz + 0.62 * c); tile.receiveShadow = true; scene.add(tile);
+          blockLine(ox - c * (len / 2 - 0.2) + sn * 0.35, oz + sn * (len / 2 - 0.2) + c * 0.35, ox + c * (len / 2 - 0.2) + sn * 0.35, oz - sn * (len / 2 - 0.2) + c * 0.35, 0.33);
+          FILL_S.push({ x: ox + 0.4 * sn + lv * c, z: oz + 0.4 * c - lv * sn, w: 0.9, d: 0.9, ry: 0, kind: 'Armarito del baño', mesh: null, done: false }); done = true; break; } } if (done) break; } ignWin = false; } }
+    // 1) tiendas: pasillos de góndolas perpendiculares a la puerta principal (con pasillos anchos para pasar bien)
     if (shopT && !/Hospital/.test(n)) { const dside = (b.doors && b.doors[0] && b.doors[0].side) || 'S', alongX = dside === 'N' || dside === 'S' ? false : true; // góndolas a lo largo del eje que va hacia dentro
       const front = 2.3, back = 1.1, side = 0.9;
       const [a0, a1] = alongX ? (dside === 'E' ? [b.x0 + back, b.x1 - front] : [b.x0 + front, b.x1 - back]) : (dside === 'S' ? [b.z0 + back, b.z1 - front] : [b.z0 + front, b.z1 - back]);
       const [c0, c1] = alongX ? [b.z0 + side, b.z1 - side] : [b.x0 + side, b.x1 - side]; let gi = 0;
-      for (let c = c0 + 0.35; c <= c1 - 0.35; c += 1.95) { // cada góndola, partida en trozos libres
+      for (let c = c0 + 0.6; c <= c1 - 0.35; c += 2.9) { // cada góndola, partida en trozos libres
         let s0 = null; const step = 0.3;
         for (let a = a0; a <= a1 + 1e-6; a += step) { const x = alongX ? a : c, z = alongX ? c : a, ok = a < a1 && free(x, z, 0.4);
           if (ok && s0 === null) s0 = a; if ((!ok || a + step > a1) && s0 !== null) { const e = ok ? a : a - step; if (e - s0 >= 1.2) {
@@ -5827,7 +5857,7 @@ function pcxFill() {
             if (gi++ % 2 === 0) FILL_S.push({ x, z, w: alongX ? L : 1.0, d: alongX ? 1.0 : L, ry: 0, kind: n, mesh: null, done: false }); } s0 = null; } } } }
     // 2) estanterías de pared: en tiendas (más productos), en casas (libros) y en oficinas (archivo)
     const home = /Casa|Chalet|Villa|Apartament|Hotel|Hostal|Caseta|Granero|Las Dunas|Brisamar|La Pineda|Mirasol/.test(n), office = /Ayuntamiento|Cuartel|Comisar|Correos|Oficina/.test(n);
-    const wallShelves = shopT ? 4 : home ? 1 + Math.floor(R() * 2) : office ? 3 : 0;
+    const wallShelves = shopT ? 2 : home ? 1 + Math.floor(R() * 2) : office ? 3 : 0;
     const tryWall = (fn, tries = 18) => { for (let t = 0; t < tries; t++) { const sd = 'NSEW'[Math.floor(R() * 4)], u = 0.15 + R() * 0.7, off = fn.depth / 2 + 0.17;
         const x = sd === 'W' ? b.x0 + off : sd === 'E' ? b.x1 - off : b.x0 + (b.x1 - b.x0) * u, z = sd === 'N' ? b.z0 + off : sd === 'S' ? b.z1 - off : b.z0 + (b.z1 - b.z0) * u;
         const ry = { N: 0, S: Math.PI, W: Math.PI / 2, E: -Math.PI / 2 }[sd], hx = (sd === 'N' || sd === 'S') ? fn.len / 2 : 0, hz = (sd === 'W' || sd === 'E') ? fn.len / 2 : 0;
@@ -5837,6 +5867,8 @@ function pcxFill() {
         const dx = Math.abs(Math.sin(ry)) > 0.5; blockLine(x - (dx ? 0 : len / 2 - 0.2), z - (dx ? len / 2 - 0.2 : 0), x + (dx ? 0 : len / 2 - 0.2), z + (dx ? len / 2 - 0.2 : 0), 0.3);
         if (R() < 0.5) FILL_S.push({ x, z, w: dx ? 0.7 : len, d: dx ? len : 0.7, ry: 0, kind: shopT ? n : home ? (T === 'armario' ? 'Armario' : 'Estantería de casa') : 'Archivador', mesh: null, done: false }); } }); }
     // 3) objetos sueltos con modelo: según el sitio
+    const Pw = (key, h, r, kind = null, cnt = 1) => { for (let i = 0; i < cnt; i++) for (let t = 0; t < 20; t++) { const sd = 'NSEW'[Math.floor(R() * 4)], u = 0.12 + R() * 0.76, [x, z] = wallAt(sd, u, r + 0.2);
+        if (!free(x, z, r, -1) || W.some(w => segD(x, z, w) < r + 0.1)) continue; propSlots.push({ key, x, z, h, ry: SIDE_RY[sd] + (R() - 0.5) * 0.3, box: null }); blockers.push({ x, z, r }); if (kind) FILL_S.push({ x, z, w: r * 2 + 0.3, d: r * 2 + 0.3, ry: 0, kind, mesh: null, done: false }); break; } }; /* pegado a una pared, bien colocado */
     const P = (key, h, r, kind = null, cnt = 1) => { for (let i = 0; i < cnt; i++) for (let t = 0; t < 14; t++) { const x = b.x0 + 0.6 + R() * (b.x1 - b.x0 - 1.2), z = b.z0 + 0.6 + R() * (b.z1 - b.z0 - 1.2);
         if (!free(x, z, r)) continue; propSlots.push({ key, x, z, h, ry: R() * 6.28, box: null }); blockers.push({ x, z, r }); if (kind) FILL_S.push({ x, z, w: r * 2 + 0.3, d: r * 2 + 0.3, ry: 0, kind, mesh: null, done: false }); break; } };
     if (/Lonja/.test(n)) { // mesas de acero con hielo y pescado, cubas abiertas en vez de cubos lisos
@@ -5854,7 +5886,7 @@ function pcxFill() {
     else if (shopT === 'farmacia') { P('m_cajas', 0.6, 0.4, 'Cajas de la farmacia', 1); P('m_silla_ruedas', 0.9, 0.4, null, /Hospital|salud/.test(n) ? 2 : 0); P('m_camilla', 0.8, 0.7, 'Camilla', /salud/.test(n) ? 1 : 0); }
     else if (shopT === 'ferreteria') { P('m_cajas', 0.7, 0.45, 'Cajas de material', 2); P('m_bidon', 0.9, 0.35, null, 2); P('m_neumaticos', 0.8, 0.5, null, /Taller/.test(n) ? 2 : 0); P('m_sacos', 0.5, 0.5, null, 1); }
     else if (office) { P('m_escritorio', 0.8, 0.6, 'Escritorio', 2); P('m_silla_oficina', 1.0, 0.3, null, 2); P('m_archivador', 1.3, 0.35, 'Archivador', 2); }
-    else if (home) { P('m_maceta', 0.6, 0.25, null, 1 + Math.floor(R() * 2)); P(R() < 0.5 ? 'm_lampara_pie' : 'm_perchero', 1.6, 0.25, null, 1); P('m_cajas', 0.6, 0.4, 'Cajas', R() < 0.5 ? 1 : 0); P(R() < 0.5 ? 'm_silla_enea' : 'm_taburete', 0.9, 0.3, null, 1); P('m_maleta', 0.5, 0.35, 'Maleta', R() < 0.35 ? 1 : 0);
+    else if (home) { Pw('m_maceta', 0.6, 0.25, null, 1 + Math.floor(R() * 2)); Pw(R() < 0.5 ? 'm_lampara_pie' : 'm_perchero', 1.6, 0.25, null, 1); Pw('m_cajas', 0.6, 0.4, 'Cajas', R() < 0.5 ? 1 : 0); Pw(R() < 0.5 ? 'm_silla_enea' : 'm_taburete', 0.9, 0.3, null, 1); Pw('m_maleta', 0.5, 0.35, 'Maleta', R() < 0.35 ? 1 : 0);
       for (let i = 0; i < 1 + (R() < 0.5); i++) for (let t = 0; t < 10; t++) { const w = 1.2 + R() * 0.9, d = 0.8 + R() * 0.6, x = b.x0 + 0.8 + R() * (b.x1 - b.x0 - 1.6), z = b.z0 + 0.8 + R() * (b.z1 - b.z0 - 1.6); // alfombra
         if (!W.every(q => segD(x, z, q) > Math.max(w, d) / 2 + 0.1)) continue; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), rugTex[Math.floor(R() * rugTex.length)]); m.rotation.x = -Math.PI / 2; m.rotation.z = R() < 0.5 ? 0 : Math.PI / 2; m.position.set(x, 0.022, z); m.receiveShadow = true; scene.add(m); break; } }
     if (geos.length) { const g = mergeGeometries(geos, false); geos.forEach(q => q.dispose()); const m = new THREE.Mesh(g, fillMat); m.receiveShadow = true; m.castShadow = true; scene.add(m); } } }
