@@ -275,7 +275,7 @@ function nightAmount() { // 0 de día, 1 de noche, con transición
   return h < 12 ? 1 - (h - 5.5) / 1.5 : (h - 19.5) / 2;
 }
 function updateSky(dt) {
-  world.hour += dt / HOUR_S; if (world.hour >= 24) { world.hour -= 24; world.day++; info('Amanece el día ' + world.day); }
+  world.hour += dt / HOUR_S; if (world.hour >= 24) { world.hour -= 24; world.day++; info('Amanece el día ' + world.day); if (IS_PC && typeof taponesDay === 'function') taponesDay(); }
   const h = world.hour; let i = 0; while (i < SKY.length - 2 && SKY[i + 1][0] <= h) i++;
   const A = SKY[i], B = SKY[i + 1], t = (h - A[0]) / (B[0] - A[0]);
   const mix = (a, b) => cA.setHex(a).lerp(cB.setHex(b), t);
@@ -2124,9 +2124,9 @@ function spawnZombie(want) {
 function assignKeyZombie() { if (has('llave_bodega') || FLAGS.keyTaken || SECRETS_DONE.has(2)) return; const z = zombies[3] || zombies[0]; if (!z) return; respawn(z); z.keyItem = 'llave_bodega'; z.pos.set(-15, 0, 44); z.T = ZTYPES.lento; }
 function giveBag(zb) { zb.bag = pick(['mochila_escolar', 'mochila_escolar', 'mochila_montana']); wearOn(zb.obj, zb.bag); }
 function respawn(z) {
-  if (z.horde) { scene.remove(z.obj); zombies.splice(zombies.indexOf(z), 1); return; } // los de la horda no vuelven
+  if (z.horde || (z.tapon && z.dead)) { scene.remove(z.obj); zombies.splice(zombies.indexOf(z), 1); return; } // los de la horda no vuelven; los del tapón vuelven al amanecer
   if (!z.bag && z.type !== 'grandullon' && Math.random() < 0.1) giveBag(z);
-  const [x, zz] = z.zone ? SHIPZ[z.zone][1]() : freeSpot(22); z.pos.set(x, 0, zz); z.hp = z.T.hp + (z.armor ? 2 : 0); z.screamed = false; z.dead = 0; z.state = 'wander'; z.stun = 0; z.down = 0; z.lunge = 0; z.lungeCd = 0; z.last = null;
+  const [x, zz] = z.zone ? SHIPZ[z.zone][1]() : freeSpot(22); z.pos.set(x, 0, zz); if (z.anchor) z.pos.set(z.anchor[0], 0, z.anchor[1]); z.hp = z.T.hp + (z.armor ? 2 : 0); z.screamed = false; z.dead = 0; z.state = 'wander'; z.stun = 0; z.down = 0; z.lunge = 0; z.lungeCd = 0; z.last = null;
   z.obj.userData.pivot.rotation.set(0, 0, 0); z.obj.userData.pivot.position.y = 0; z.obj.position.y = 0; z.obj.visible = true; z.atkT = 0; z.hitDue = false;
 }
 
@@ -2196,6 +2196,8 @@ const ITEMS = {
   venda: ['Venda', 'heal', 15], venda_lavada: ['Venda lavada sin jabón', 'heal', 10], venda_sucia: ['Venda sucia', 'mat', 0], jabon: ['Jabón', 'mat', 0], yodo: ['Yodo', 'heal', 8], alcohol: ['Alcohol desinfectante', 'heal', 8], gasas: ['Gasas', 'heal', 10], analgesicos: ['Analgésicos', 'heal', 25], botiquin: ['Botiquín', 'heal', 50],
 };
 const LOOT = [ // [patrón del sitio, objetos posibles, probabilidad de encontrar algo]
+  [/Armario de madera|Aparador|Vitrina|Mueble bajo|Despacho del alcalde|Archivo municipal|Sala de plenos/, ['monedas', 'monedas', 'bateria', 'venda', 'cinta_americana', 'bengala', 'agua', 'chocolate', 'radio'], 0.6],
+  [/Alijo escondido|Trastos de la azotea/, ['agua', 'venda'], 1],
   [/Caja registradora/, ['monedas', 'monedas', 'chocolate', 'refresco'], 0.6],
   [/Armarito del baño/, ['venda', 'gasas', 'alcohol', 'yodo', 'analgesicos', 'jabon'], 0.7],
   [/Camarote/, ['agua', 'atun', 'venda', 'balas', 'chocolate', 'galletas', 'analgesicos', 'refresco', 'cuerda'], 0.75],
@@ -3068,7 +3070,7 @@ function doHit() {
 }
 function push() {
   if (!playing || player.pushCd > 0 || player.st < 12) return;
-  player.pushCd = 0.9; player.st -= 12; player.pushT = 0.35; SFX.push(); let pushed = false;
+  player.pushCd = 0.9; player.st -= 12; player.pushT = 0.35; SFX.push(); let pushed = false; player.grab = 0;
   for (const z of zombies) {
     if (z.dead) continue;
     const dx = z.pos.x - player.pos.x, dz = z.pos.z - player.pos.z, d = Math.hypot(dx, dz);
@@ -3100,6 +3102,7 @@ function update(dt) {
   let mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x, mz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0) + joy.y;
   if (player.sit) { if (Math.hypot(mx, mz) > 0.2 || player.hurt > 0) player.sit = false; else { mx = 0; mz = 0; } } // sentado: al moverte te levantas
   if (MG.on || player.vault) { mx = 0; mz = 0; }
+  if (player.grab > 0) { player.grab -= dt; if (!player.grabZ || player.grabZ.dead || Math.hypot(player.grabZ.pos.x - player.pos.x, player.grabZ.pos.z - player.pos.z) > 1.4) player.grab = 0; mx *= 0.18; mz *= 0.18; } /* agarrado: casi no puedes avanzar */
   const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
   const ppx = player.pos.x, ppz = player.pos.z;
   const running = !player.cr && (keys.ShiftLeft || keys.ShiftRight || keys.PadRun || runHeld) && player.st > 1 && ml > 0.2;
@@ -3113,6 +3116,7 @@ function update(dt) {
   }
   aimTick(dt, ml > 0.15);
   player.st = Math.max(0, Math.min(100, player.st + (running && !RIDE.on ? -16 : player.sit ? 27 : 9) * dt));
+  if (IS_PC && !player.vault && !RIDE.on) for (const z of zombies) { if (z.dead || z.down > 0 || z.sleep) continue; const ex = player.pos.x - z.pos.x, ez = player.pos.z - z.pos.z, ed = Math.hypot(ex, ez); if (ed < 0.62 && ed > 1e-4) { const k = (0.62 - ed); player.pos.x += ex / ed * k * 0.8; player.pos.z += ez / ed * k * 0.8; z.pos.x -= ex / ed * k * 0.2; z.pos.z -= ez / ed * k * 0.2; } } /* los zombis son sólidos: un grupo te cierra el paso */
   if (player.vault) { const V = player.vault; V.t = Math.min(1, V.t + dt / V.T); const e = V.t < 0.5 ? 2 * V.t * V.t : 1 - 2 * (1 - V.t) * (1 - V.t); player.pos.x = V.a.x + (V.b.x - V.a.x) * e; player.pos.z = V.a.z + (V.b.z - V.a.z) * e; player.blocked = false; if (V.t >= 1) player.vault = null; } /* saltando una valla o un murete */
   else { collide(player.pos, 0.35); collidePier(player.pos);
   { const mv = Math.hypot(player.pos.x - ppx, player.pos.z - ppz); player.spdS = (player.spdS ?? 1) + (mv / Math.max(dt, 1e-3) - (player.spdS ?? 1)) * Math.min(1, dt * 7); /* velocidad suavizada: en arbustos y esquinas no salta entre andar y parar */
@@ -3231,11 +3235,12 @@ function update(dt) {
       if (z.detT > 0) { z.detT -= dt; gx = z.pos.x + z.det[0] * 3; gz = z.pos.z + z.det[1] * 3; }
       { const ex = gx - z.pos.x, ez = gz - z.pos.z, ed = Math.hypot(ex, ez) || 1; vx = ex / ed; vz = ez / ed; }
       spd = (z.type === 'corredor' ? z.T.chase * z.speed / 1.2 : z.speed * z.T.chase) * (1 + nightK * 0.15) * (z.lunge > 0 ? 1.9 : 1);
-      if (d < 1.05 && pB === zB) { spd = 0; if (z.cd <= 0) { z.cd = z.T.cd; z.atkT = Z_ATK; z.hitDue = true; } }
+      if (d < 1.05 && pB === zB) { spd = 0; if (z.cd <= 0) { z.cd = z.T.cd; z.atkT = Z_ATK; z.hitDue = true; if (IS_PC && !player.vault && Math.random() < (z.tapon ? 0.5 : 0.3)) { player.grab = Math.max(player.grab || 0, 1.3); player.grabZ = z; if (!pcGrabHint) { pcGrabHint = 1; info('¡Te han agarrado! Pulsa E para empujar y soltarte'); } } } }
     } else {
       z.t -= dt;
       const lu = lures.find(l => Math.hypot(l.x - z.pos.x, l.z - z.pos.z) < l.r);
       if (lu) { z.lo = z.lo || [rnd(-1.6, 1.6), rnd(-1.6, 1.6)]; z.tgt = [lu.x + z.lo[0], lu.z + z.lo[1]]; z.t = 1; }
+      else if (z.anchor && (!z.tgt || z.t <= 0 || Math.hypot(z.pos.x - z.anchor[0], z.pos.z - z.anchor[1]) > 3)) { z.tgt = [z.anchor[0] + rnd(-z.anchor[2], z.anchor[2]), z.anchor[1] + rnd(-z.anchor[2], z.anchor[2])]; z.t = rnd(4, 9); } /* tapón: vuelven a su sitio y se quedan ahí, arrastrando los pies */
       else if (!z.tgt || z.t <= 0) { z.tgt = [z.pos.x + rnd(-8, 8), z.pos.z + rnd(-8, 8)]; z.t = rnd(3, 8); }
       const tx = z.tgt[0] - z.pos.x, tz = z.tgt[1] - z.pos.z, td = Math.hypot(tx, tz);
       if (td > 0.4) { vx = tx / td; vz = tz / td; spd = z.speed * (lu ? 0.8 : 0.45); }
@@ -5881,7 +5886,35 @@ function pcxUpperZ(name, rset) { const o = buildings.find(b => b.name === name);
   U('m_archivador', xm - 2.5, z0 + 0.5, 1.3, 0, 'Archivador', 0.35); U('m_archivador', xm - 1.6, z0 + 0.5, 1.3, 0, 'Archivador', 0.35); U('m_estanteria_archivos', x0 + 0.5, zs - 1.6, 1.9, Math.PI / 2, 'Archivo municipal', 0.5);
   U('m_mesa', xm - 1, zs + 3.2, 0.78, 0, 'Sala de plenos', 0.6); U('m_mesa', xm + 1, zs + 3.2, 0.78, 0, null, 0); for (const dx of [-1.6, -0.4, 0.4, 1.6]) { U('m_silla_oficina', xm + dx, zs + 2.3, 1.0, Math.PI, null, 0); U('m_silla_oficina', xm + dx, zs + 4.1, 1.0, 0, null, 0); }
   U('m_escritorio', x1 - 2.2, z1 - 1.0, 0.8, Math.PI, 'Escritorio', 0.6); U('m_archivador', x0 + 0.5, z1 - 0.6, 1.3, Math.PI / 2, 'Archivador', 0.35);
+  // muebles de madera contra las paredes, arriba y abajo, para registrar (armarios, aparadores, vitrinas, estanterías)
+  const wood = [['m_armario', 1.95, 'Armario de madera', 0.45], ['m_aparador', 0.95, 'Aparador', 0.45], ['m_vitrina', 1.8, 'Vitrina', 0.4], ['m_estanteria', 1.9, 'Estantería', 0.4], ['m_comoda', 1.0, 'Cómoda', 0.45], ['m_mueble_bajo', 0.9, 'Mueble bajo', 0.4]];
+  const DOWN = (key, x, z, h, ry, kind, r) => { propSlots.push({ key, x, z, h, ry }); blockers.push({ x, z, r }); PCX_S.push({ x, z, w: r * 2 + 0.2, d: r * 2 + 0.2, ry: 0, kind, mesh: null, done: false }); };
+  // arriba: pared del fondo (z0) a la derecha del hueco, pared de delante (z1) y pared derecha (x1)
+  [[x0 + 3.0, z0 + 0.4, 0], [x0 + 5.2, z0 + 0.4, 0], [xm + 5.5, z0 + 0.4, 0], [x0 + 3, z1 - 0.4, Math.PI], [xm, z1 - 0.4, Math.PI], [x1 - 0.4, zs + 1.6, -Math.PI / 2], [x1 - 0.4, zs - 1.6, -Math.PI / 2], [x0 + 0.4, zs + 2.4, Math.PI / 2]].forEach(([x, z, ry], i) => { const [k, h, n, r] = wood[i % wood.length]; U(k, x, z, h, ry, n, r); });
+  // abajo: pared izquierda (x0) tras la escalera y paredes del fondo y de delante, lejos de la puerta (x1)
+  [[x0 + 0.4, z0 + 5.4, Math.PI / 2], [x0 + 0.4, zs + 2.2, Math.PI / 2], [x0 + 0.4, z1 - 1.6, Math.PI / 2], [x0 + 3.4, z1 - 0.4, Math.PI], [xm, z1 - 0.4, Math.PI], [xm - 3, z0 + 0.4, 0]].forEach(([x, z, ry], i) => { const [k, h, n, r] = wood[(i + 2) % wood.length]; DOWN(k, x, z, h, ry, n, r); });
   return o; }
+// azoteas: escalera de mano por fuera, en una pared sin puerta. Arriba los zombis no llegan: refugio para descansar, mirar la calle o escapar
+function pcxAzotea(name, rset) { const b = buildings.find(q => q.name === name); if (!b || b.up) return; const top = b.h + 0.35, { x0, z0, x1, z1 } = b, NRM = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
+  const doorSides = new Set((b.doors || []).map(d => d.side)); let pick = null;
+  for (const sd of ['W', 'E', 'N', 'S']) { if (doorSides.has(sd)) continue; for (const u of [0.8, 0.2, 0.5]) { const L = sd === 'N' || sd === 'S' ? x1 - x0 : z1 - z0, n = NRM[sd];
+      const wx = sd === 'W' ? x0 : sd === 'E' ? x1 : x0 + L * u, wz = sd === 'N' ? z0 : sd === 'S' ? z1 : z0 + L * u, ox = wx + n[0] * 0.9, oz = wz + n[1] * 0.9;
+      if (buildings.some(q => q !== b && ox > q.x0 - 0.4 && ox < q.x1 + 0.4 && oz > q.z0 - 0.4 && oz < q.z1 + 0.4) || WINS.some(Wn => Math.hypot(Wn.x - wx, Wn.z - wz) < Wn.w / 2 + 0.6)) continue; pick = { sd, wx, wz, n }; break; } if (pick) break; }
+  if (!pick) return; const { sd, wx, wz, n } = pick, g = new THREE.Group(), met = M(0x6a6e72), along = [n[1], -n[0]], ox = wx + n[0] * 0.1, oz = wz + n[1] * 0.1;
+  for (const sg of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.05, top + 1.0, 0.05), met); r.position.set(ox + along[0] * 0.22 * sg, (top + 1.0) / 2, oz + along[1] * 0.22 * sg); g.add(r); }
+  for (let y = 0.3; y < top + 0.9; y += 0.3) { const rg = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(along[0]) * 0.44 + 0.03, 0.03, Math.abs(along[1]) * 0.44 + 0.03), met); rg.position.set(ox, y, oz); g.add(rg); }
+  g.traverse(m => { if (m.isMesh) { m.castShadow = true; } }); scene.add(g);
+  // cosas en la azotea: depósito de agua, tendedero y unos trastos que se registran
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, tank = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.0, 16), M(0xd8d4c8)); tank.position.set(x0 + 1.2, top + 0.5, z0 + 1.2); tank.castShadow = true; scene.add(tank);
+  for (const dx of [-1.2, 1.2]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.6, 0.05), met); p.position.set(cx + dx, top + 0.8, cz + 1.0); scene.add(p); } const ln = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.01, 0.01), M(0xdddddd)); ln.position.set(cx, top + 1.55, cz + 1.0); scene.add(ln);
+  for (let i = 0; i < 3; i++) { const cl = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.6), new THREE.MeshStandardMaterial({ color: [0xb84a3a, 0x3a6a9a, 0xe8e2d0][i], side: THREE.DoubleSide })); cl.position.set(cx - 0.7 + i * 0.7, top + 1.22, cz + 1.0); scene.add(cl); }
+  RSETS[rset] = { h: top, rects: [[x0 + 0.2, z0 + 0.2, x1 - 0.2, z1 - 0.2]], planks: [] };
+  const lx = wx + n[0] * 0.75, lz = wz + n[1] * 0.75, tx = wx - n[0] * 0.8, tz = wz - n[1] * 0.8;
+  PCX_S.push({ x: lx, z: lz, w: 1, d: 1, ry: 0, kind: 'Subir a la azotea', mesh: null, done: false, secret: { n: 'Subir a la azotea', again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: () => { roofGo(rset, tx, tz); info('Desde la azotea los zombis no te alcanzan. Mira bien antes de bajar'); } } });
+  PCX_S.push({ x: tx, z: tz, w: 1, d: 1, ry: 0, kind: 'Bajar de la azotea', mesh: null, done: false, roof: rset, secret: { n: 'Bajar de la azotea', again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: () => roofDown(lx, lz) } });
+  PCX_S.push({ x: x1 - 1.2, z: z1 - 1.2, w: 1, d: 1, ry: 0, kind: 'Trastos de la azotea', mesh: null, done: false, roof: rset, items: [[pick2(['agua', 'cuerda', 'tablas', 'clavos']), 1 + Math.floor(Math.random() * 2)], [pick2(['bengala', 'cinta_americana', 'venda']), 1]] }); }
+const pick2 = a => a[Math.floor(Math.random() * a.length)];
+if (IS_PC) for (const [n, k] of [['Casa Marino', 'az1'], ['Colmado', 'az2'], ['Casa Ocre', 'az3'], ['Bar La Marina', 'az4'], ['Casa de la calle Nueva 1', 'az5'], ['Ferretería', 'az6'], ['Casa de la calle Nueva 3', 'az7']]) pcxAzotea(n, k);
 if (IS_PC) { pcxUpper('Casa encalada', 'pu1'); pcxUpper('Casa de piedra', 'pu2'); pcxUpperZ('Ayuntamiento', 'pu3'); }
 // ---------- Interiores más llenos: estanterías hechas por código, pasillos en tiendas, objetos en casas y en la lonja ----------
 const FILL_S = [];
@@ -6057,6 +6090,7 @@ Promise.all([...LOAD_KEYS.map(loadModel), ...(IS_PC ? ['p_sup', 'p_inv', 'p_cha'
   window.__alleys = clearAlleys(0); placeTrees3D(); placeProps(); placed = true;
   player.obj = prepare(IS_PC && models.p_base ? 'p_base' : 's1', 1.76); scene.add(player.obj); if (IS_PC) for (const k in ROPA) ICONS['it_' + k] = ropaIcon(k);
   for (let i = 0; i < 30; i++) spawnZombie();
+  if (IS_PC) taponesInit();
   buildNavGrid(); initSecrets(); initWater(); placeNotes(); tiedDog = dogMesh(); tiedDog.position.set(-74, 0, -60.8); tiedDog.rotation.y = 0.4; scene.add(tiedDog); initShip(); initProps2(); rideSetup(); liftFloorDecals(); if (PCX) pcxLate(); else { searchables.push(...FILL_S); FILL_S.length = 0; }
   { const rt = recordsText(); if (rt) $('msg').textContent += ' · ' + rt; }
   $('bar').style.display = 'none'; $('msg').textContent = 'Cala Morena · prototipo'; $('play').style.display = 'block'; if (loadSave()) { $('cont').style.display = 'block'; $('play').textContent = 'NUEVA PARTIDA'; }
@@ -6076,7 +6110,21 @@ function pcGround() { // punto del suelo bajo el cursor
   _pcPlane.constant = -(player.pos.y || 0); return _pcRay.ray.intersectPlane(_pcPlane, PC.ground); }
 function pcMouseDir() { const g = pcGround(); if (!g) return null; const dx = g.x - player.pos.x, dz = g.z - player.pos.z; return Math.hypot(dx, dz) < 0.2 ? null : Math.atan2(dx, dz); }
 function pcFace() { const d = pcMouseDir(); if (d != null) player.dir = d; return d; }
-let pcAtkHint = 0;
+let pcAtkHint = 0, pcGrabHint = 0;
+// PC: tapones. Grupos de zombis lentos plantados delante de las puertas de los sitios buenos: no te persiguen rápido, pero te cierran el paso y te agarran.
+// Detrás siempre hay algo que vale la pena (un alijo). Se rellenan un poco cada amanecer. Para pasar: silbar (T) para llevártelos, rodear, saltar una valla o abrirte paso.
+const TAPON_SITES = [['Farmacia', 7, 'farmacia'], ['Supermercado Solmar', 9, 'comida'], ['Ayuntamiento', 6, 'oficina'], ['Ferretería', 6, 'herramientas'], ['Colmado', 5, 'comida'], ['Bar La Marina', 5, 'comida'], ['Centro de salud', 7, 'farmacia'], ['Taller mecánico', 6, 'herramientas']];
+const TAPON_LOOT = { farmacia: [['botiquin', 1], ['venda', 3], ['analgesicos', 2], ['gasas', 2]], comida: [['atun', 3], ['agua', 3], ['galletas', 2], ['fabada', 2]], oficina: [['radio', 1], ['bateria', 1], ['monedas', 6]], herramientas: [['martillo', 1], ['cinta', 2], ['tablas', 3], ['clavos', 6]] };
+const TAPONES = [];
+function taponMake(T, i) { const zb = spawnZombie(); zb.tapon = T; zb.type = 'lento'; zb.T = { ...ZTYPES.lento, chase: 1.0 }; zb.hp = zb.T.hp + (Math.random() < 0.3 ? 1 : 0); zb.speed = rnd(0.6, 0.85);
+  zb.anchor = [T.x + rnd(-T.r, T.r), T.z + rnd(-T.r, T.r), T.r]; zb.pos.set(zb.anchor[0], 0, zb.anchor[1]); zb.obj.position.copy(zb.pos); zb.ear = rnd(0.5, 0.9); return zb; }
+function taponesInit() { for (const [n, cnt, loot] of TAPON_SITES) { const b = buildings.find(q => q.name === n); if (!b || !b.doors || !b.doors[0]) continue; const d = b.doors[0], N = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] }[d.side];
+    const L = d.side === 'N' || d.side === 'S' ? b.x1 - b.x0 : b.z1 - b.z0, wx = d.side === 'W' ? b.x0 : d.side === 'E' ? b.x1 : b.x0 + L * d.at, wz = d.side === 'N' ? b.z0 : d.side === 'S' ? b.z1 : b.z0 + L * d.at;
+    const T = { n, x: wx + N[0] * 2.6, z: wz + N[1] * 2.6, r: 1.6, cnt }; TAPONES.push(T); for (let i = 0; i < cnt; i++) taponMake(T, i);
+    // el alijo: dentro, al fondo, con lo bueno
+    const sx = { x: (b.x0 + b.x1) / 2 - N[0] * ((b.x1 - b.x0) / 2 - 0.8), z: (b.z0 + b.z1) / 2 - N[1] * ((b.z1 - b.z0) / 2 - 0.8), w: 1, d: 1, ry: 0, kind: 'Alijo escondido', mesh: null, done: false, items: TAPON_LOOT[loot].map(x => [...x]) };
+    if (!FLAGS['alijo_' + n]) PCX_S.push(sx); } }
+function taponesDay() { for (const T of TAPONES) { const alive = zombies.filter(z => z.tapon === T && !z.dead).length, miss = Math.max(0, Math.round(T.cnt * 0.6) - alive); for (let i = 0; i < miss; i++) taponMake(T, i); } } /* cada amanecer vuelven algunos */
 // PC: Espacio = saltar. Delante de una valla, un murete o una barandilla baja (hasta 1,35 m) pasas al otro lado; si no, un saltito
 function pcVault() { if (!playing || modalOpen || player.vault || RIDE.on || player.sit || player.dead) return; if (player.st < 8) return info('Estás demasiado cansado para saltar');
   const fx = Math.sin(player.dir), fz = Math.cos(player.dir), P = player.pos; let best = null;
