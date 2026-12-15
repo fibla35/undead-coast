@@ -1921,7 +1921,7 @@ function mxPose(o, m, ph, k, atk, push, chase, dead) { /* elige el clip según l
   let base;
   if (z && (o.userData.stun || 0) > 0 && MXA.z_hit) { const c = MXA.z_hit; mxApply(o, c, Math.min(1.1, (0.6 - Math.min(0.6, o.userData.stun)) / 0.6 * 1.1)); return true; } /* zombi golpeado: se tambalea */
   if (z) base = k > 0.05 ? (chase > 0.5 || k > 1.1 ? MXA.z_run : MXA.z_walk) : MXA.z_idle;
-  else base = isP && player.cr ? (k > 0.05 ? MXA.crouchwalk : MXA.crouch) : k > 1.15 ? MXA.run : k > 0.05 ? MXA.walk : MXA.idle || null;
+  else base = isP && player.vault ? MXA.crouch : isP && player.cr ? (k > 0.05 ? MXA.crouchwalk : MXA.crouch) : k > 1.15 ? MXA.run : k > 0.05 ? MXA.walk : MXA.idle || null;
   if (base) { const loop = base === MXA.z_idle || base === MXA.crouch || base === MXA.idle; const t = loop ? fr(performance.now() / 1000 / base.dur + (o.id % 7) * 0.13) * base.dur : fr(cyc) * base.dur; mxApply(o, base, t); }
   else { const c = MXA.walk, bb = o.userData.bones; for (const k2 of ['hips', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR']) if (bb[k2]) bb[k2].quaternion.identity();
     const ad = o.userData.legIn ?? 0.085; bb.thighL.rotation.z = -ad; bb.thighR.rotation.z = ad; bb.footL.rotation.z = ad; bb.footR.rotation.z = -ad;
@@ -1929,9 +1929,12 @@ function mxPose(o, m, ph, k, atk, push, chase, dead) { /* elige el clip según l
   if (atk > 0) { const st = o.userData.aStyle || 'chop1', c = z ? (MXA.z_punch || MXA.zpunch) : MXA[{ stab: 'stab', jab: 'punch', slash: 'chop', chop1: 'chop', side2: 'great', over2: 'great', thrust2: 'stab' }[st] || 'chop'];
     const pk = c.peak / c.fps, t = Math.max(0, Math.min(c.dur, pk + (atk - 0.5) * 0.9)); const ws = Math.min(1, atk * 6, (1 - atk) * 6);
     mxApply(o, c, t, k > 0.05 ? MX_UP : null, ws); }
-  mxGround(o, base === MXA.crouch || base === MXA.crouchwalk); /* agachado: baja la cadera para que los pies sigan en el suelo (las animaciones solo traen giros, no la bajada) */
+  mxGround(o, (base === MXA.crouch || base === MXA.crouchwalk) && !(isP && player.vault));
+  if (isP && player.cr && (base === MXA.crouch || base === MXA.crouchwalk)) headUp(o, 0.42); /* agachado: levanta la cabeza para mirar al frente */ /* agachado: baja la cadera para que los pies sigan en el suelo (las animaciones solo traen giros, no la bajada) */
   if (isP && player.hurt > 0 && MXA.hit && !(atk > 0)) { const c = MXA.hit; mxApply(o, c, (0.5 - Math.min(0.5, player.hurt)) / 0.5 * c.dur, MX_UP, Math.min(1, player.hurt * 6)); } /* le han dado: encoge el cuerpo */
   return true; }
+function headUp(o, a) { const b = o.userData.bones; o.updateMatrixWorld(true); const ax = new THREE.Vector3(Math.cos(o.rotation.y), 0, -Math.sin(o.rotation.y)); /* eje a la derecha del personaje */
+  for (const [bn, f] of [['neck', 0.45], ['head', 0.55]]) { const bone = b[bn]; if (!bone) continue; const W = bone.getWorldQuaternion(new THREE.Quaternion()), Q = new THREE.Quaternion().setFromAxisAngle(ax, -a * f).multiply(W), P = bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert(); bone.quaternion.copy(P.multiply(Q)); bone.updateMatrixWorld(true); } }
 function mxGround(o, on) { const b = o.userData.bones, h = b.hips; if (!h || !b.footL) return; const u = o.userData;
   if (u.hipY0 === undefined) { u.hipY0 = h.position.clone(); const save = Object.values(b).map(x => [x, x.quaternion.clone()]); for (const [x] of save) x.quaternion.identity(); o.updateMatrixWorld(true);
     u.footY0 = Math.min(o.worldToLocal(b.footL.getWorldPosition(new THREE.Vector3())).y, o.worldToLocal(b.footR.getWorldPosition(new THREE.Vector3())).y); for (const [x, q] of save) x.quaternion.copy(q); }
@@ -2066,7 +2069,7 @@ function respawn(z) {
 
 // ---------- input ----------
 const keys = {};
-addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space') attack(); if (e.code === 'KeyE') push(); if (e.code === 'KeyQ') rot(-1); if (e.code === 'KeyR') rot(1); });
+addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space') { if (PC.on) { if (!e.repeat) pcVault(); } else attack(); } if (e.code === 'KeyE') push(); if (e.code === 'KeyQ') rot(-1); if (e.code === 'KeyR') rot(1); });
 addEventListener('keyup', e => keys[e.code] = false);
 addEventListener('wheel', e => { zoom = Math.max(ZMIN, Math.min(1.8, zoom * (e.deltaY > 0 ? 0.9 : 1.1))); }, { passive: true });
 const joy = { id: null, x: 0, y: 0, cx: 0, cy: 0 };
@@ -3033,7 +3036,7 @@ function update(dt) {
   // player move
   let mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x, mz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0) + joy.y;
   if (player.sit) { if (Math.hypot(mx, mz) > 0.2 || player.hurt > 0) player.sit = false; else { mx = 0; mz = 0; } } // sentado: al moverte te levantas
-  if (MG.on) { mx = 0; mz = 0; }
+  if (MG.on || player.vault) { mx = 0; mz = 0; }
   const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
   const ppx = player.pos.x, ppz = player.pos.z;
   const running = !player.cr && (keys.ShiftLeft || keys.ShiftRight || keys.PadRun || runHeld) && player.st > 1 && ml > 0.2;
@@ -3047,9 +3050,10 @@ function update(dt) {
   }
   aimTick(dt, ml > 0.15);
   player.st = Math.max(0, Math.min(100, player.st + (running && !RIDE.on ? -16 : player.sit ? 27 : 9) * dt));
-  collide(player.pos, 0.35); collidePier(player.pos);
-  { const mv = Math.hypot(player.pos.x - ppx, player.pos.z - ppz); player.blocked = ml > 0.15 && mv < 0.0045 * (dt * 60); /* atascado contra algo: se queda quieto en vez de temblar y andar en el sitio */
-    if (player.blocked) { player.pos.x = ppx; player.pos.z = ppz; } }
+  if (player.vault) { const V = player.vault; V.t = Math.min(1, V.t + dt / V.T); const e = V.t < 0.5 ? 2 * V.t * V.t : 1 - 2 * (1 - V.t) * (1 - V.t); player.pos.x = V.a.x + (V.b.x - V.a.x) * e; player.pos.z = V.a.z + (V.b.z - V.a.z) * e; player.blocked = false; if (V.t >= 1) player.vault = null; } /* saltando una valla o un murete */
+  else { collide(player.pos, 0.35); collidePier(player.pos);
+  { const mv = Math.hypot(player.pos.x - ppx, player.pos.z - ppz); player.spdS = (player.spdS ?? 1) + (mv / Math.max(dt, 1e-3) - (player.spdS ?? 1)) * Math.min(1, dt * 7); /* velocidad suavizada: en arbustos y esquinas no salta entre andar y parar */
+    player.blocked = ml > 0.15 && player.spdS < 0.25; if (ml > 0.15 && mv < 0.0045 * (dt * 60)) { player.pos.x = ppx; player.pos.z = ppz; } } }
   { // pasos sincronizados con la distancia real recorrida: el pie de apoyo no patina
     const moved = Math.hypot(player.pos.x - ppx, player.pos.z - ppz), kk = player.k || 1;
     const stride = (player.cr ? 0.187 : 0.282 + Math.max(0, kk - 1) / 0.35 * 0.12) * Math.max(0.35, Math.min(1, kk)); // metros por radián de fase (medido en el esqueleto)
@@ -3071,7 +3075,7 @@ function update(dt) {
   flash.intensity = flashOn ? 60 : 0; flashNear.intensity = flashOn ? 4 : 0;
   if (flashOn) { const sx = Math.sin(player.dir), cz = Math.cos(player.dir); flash.position.set(player.pos.x + sx * 0.35, 1.2, player.pos.z + cz * 0.35); flash.target.position.set(player.pos.x + sx * 5.5, 0, player.pos.z + cz * 5.5); flashNear.position.set(player.pos.x + sx * 1.2, 0.9, player.pos.z + cz * 1.2); }
   player.atkCd -= dt; player.pushCd -= dt; player.hurt -= dt;
-  const po = player.obj; po.position.copy(player.pos); po.rotation.y = player.dir;
+  const po = player.obj; po.position.copy(player.pos); if (player.vault) po.position.y += Math.sin(Math.PI * player.vault.t) * player.vault.h; po.rotation.y = player.dir;
   const piv = po.userData.pivot; const moving = ml > 0.15 && !player.blocked;
   player.k = (player.k || 0) + ((moving ? (running ? 1.35 : 1) : 0) - (player.k || 0)) * Math.min(1, dt * 10);
   if (!moving) player.walk += dt * 2 * player.k; // termina el paso suavemente
@@ -3082,7 +3086,7 @@ function update(dt) {
   if (window.__fp) pose(po, ...window.__fp); else pose(po, 'walk', player.walk, RIDE.on ? 0 : player.k, player.swing > 0 ? 1 - player.swing / (player.swingT || SWING) : 0, player.pushT > 0 ? 1 - player.pushT / 0.35 : 0);
   piv.rotation.x = running ? 0.1 : 0;
   player.crk = (player.crk || 0) + ((player.cr ? 1 : 0) - (player.crk || 0)) * Math.min(1, dt * 8);
-  if (player.crk > 0.01) { const c = player.crk, B = po.userData.bones;
+  if (player.crk > 0.01 && !(MXA && po.userData.mesh.userData.cloth && po.userData.mesh.userData.rdir)) { const c = player.crk, B = po.userData.bones; /* agachado a mano: solo sin animaciones de Mixamo (si no, doblaba de más y flotaba) */
     B.thighL.rotation.x -= 0.8 * c; B.thighR.rotation.x -= 0.8 * c; B.shinL.rotation.x += 1.2 * c; B.shinR.rotation.x += 1.2 * c;
     B.footL.rotation.x -= 0.4 * c; B.footR.rotation.x -= 0.4 * c; B.spine.rotation.x += 0.3 * c; B.chest.rotation.x += 0.15 * c; B.head.rotation.x -= 0.3 * c; }
   player.sitk = (player.sitk || 0) + ((player.sit ? 1 : 0) - (player.sitk || 0)) * Math.min(1, dt * 6);
@@ -5940,6 +5944,17 @@ function pcGround() { // punto del suelo bajo el cursor
 function pcMouseDir() { const g = pcGround(); if (!g) return null; const dx = g.x - player.pos.x, dz = g.z - player.pos.z; return Math.hypot(dx, dz) < 0.2 ? null : Math.atan2(dx, dz); }
 function pcFace() { const d = pcMouseDir(); if (d != null) player.dir = d; return d; }
 let pcAtkHint = 0;
+// PC: Espacio = saltar. Delante de una valla, un murete o una barandilla baja (hasta 1,35 m) pasas al otro lado; si no, un saltito
+function pcVault() { if (!playing || modalOpen || player.vault || RIDE.on || player.sit || player.dead) return; if (player.st < 8) return info('Estás demasiado cansado para saltar');
+  const fx = Math.sin(player.dir), fz = Math.cos(player.dir), P = player.pos; let best = null;
+  for (const w of walls) { if (w.door) continue; const dx = w.bx - w.ax, dz = w.bz - w.az, l2 = dx * dx + dz * dz || 1; let t = ((P.x - w.ax) * dx + (P.z - w.az) * dz) / l2; t = Math.max(0, Math.min(1, t));
+    const cx = w.ax + dx * t, cz = w.az + dz * t, vx = cx - P.x, vz = cz - P.z, d = Math.hypot(vx, vz); if (d > 1.0 || d < 0.05 || (vx * fx + vz * fz) / d < 0.5) continue; if (!best || d < best.d) best = { cx, cz, d, vx: vx / d, vz: vz / d }; }
+  if (best) { const near = []; scene.traverse(o => { if (o.isMesh && o.visible && !o.userData.sil && o.geometry) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const c = o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld), r = o.geometry.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis(); if (Math.hypot(c.x - best.cx, c.z - best.cz) < r + 0.3 && !player.obj.getObjectById(o.id)) near.push(o); } });
+    const rc = new THREE.Raycaster(new THREE.Vector3(best.cx, 4, best.cz), new THREE.Vector3(0, -1, 0), 0, 4); let top = 0; for (const s of [-0.08, 0, 0.08]) { rc.ray.origin.set(best.cx + best.vx * s, 4, best.cz + best.vz * s); const h = rc.intersectObjects(near, false)[0]; if (h) top = Math.max(top, h.point.y); }
+    if (top > 0.25 && top <= 1.35) { const to = new THREE.Vector3(best.cx + best.vx * 0.6, 0, best.cz + best.vz * 0.6), t2 = to.clone(); collide(t2, 0.35);
+      if (Math.hypot(t2.x - to.x, t2.z - to.z) < 0.15) { player.vault = { a: { x: P.x, z: P.z }, b: { x: to.x, z: to.z }, t: 0, T: 0.6, h: top * 0.55 + 0.15 }; player.st -= 10; try { burst(0.2, 260, 1, 0.3); } catch (e) {} addLure(best.cx, best.cz, 1.2, 7); return; } }
+    if (top > 1.35) return info('Es demasiado alto para saltarlo'); }
+  player.vault = { a: { x: P.x, z: P.z }, b: { x: P.x + fx * (player.k > 0.5 ? 0.9 : 0.1), z: P.z + fz * (player.k > 0.5 ? 0.9 : 0.1) }, t: 0, T: 0.45, h: 0.32 }; player.st -= 5; { const t2 = new THREE.Vector3(player.vault.b.x, 0, player.vault.b.z); collide(t2, 0.35); player.vault.b.x = t2.x; player.vault.b.z = t2.z; } }
 { const cv = renderer.domElement;
   addEventListener('mousemove', e => { PC.mx = e.clientX; PC.my = e.clientY;
     if (PC.mid) { camYawTarget -= (e.clientX - PC.mid) * 0.006; PC.mid = e.clientX; } });
@@ -5967,7 +5982,7 @@ let pcAtkHint = 0;
     if (e.code === 'KeyT' && !e.repeat) whistle();
     if (e.code === 'ControlLeft') crouch(); }); }
 const PC_KEYS = [['WASD', 'moverse'], ['Shift', 'correr'], ['Ratón', 'el personaje mira al cursor al atacar'], ['Clic derecho', 'mantener: en guardia mirando al cursor (con arma de fuego: mira fina; quieto se cierra; roja = a la cabeza)'],
-  ['Derecho + clic izquierdo', 'golpear o disparar (mantener el izquierdo: golpes seguidos)'], ['Clic izquierdo solo', 'registrar el mueble marcado'], ['Espacio', 'atacar'], ['E', 'empujar'], ['F', 'registrar / hablar / usar (o el mueble marcado con el ratón)'], ['X', 'romper el mueble de madera marcado'], ['V', 'sentarse a descansar'], ['T', 'silbar (atrae a los zombis hacia ese sitio)'],
+  ['Derecho + clic izquierdo', 'golpear o disparar (mantener el izquierdo: golpes seguidos)'], ['Clic izquierdo solo', 'registrar el mueble marcado'], ['Espacio', 'saltar (vallas, muretes y barandillas bajas)'], ['E', 'empujar'], ['F', 'registrar / hablar / usar (o el mueble marcado con el ratón)'], ['X', 'romper el mueble de madera marcado'], ['V', 'sentarse a descansar'], ['T', 'silbar (atrae a los zombis hacia ese sitio)'],
   ['C o Ctrl', 'agacharse'], ['B', 'tapiar'], ['L', 'linterna'], ['Tab', 'mochila'], ['G', 'cocinar y fabricar'], ['M', 'mapa'], ['N', 'libreta'], ['J', 'encargos'], ['Z', 'dormir'],
   ['1-9', 'usar objeto'], ['Q / R', 'girar la cámara'], ['Rueda pulsada', 'girar la cámara libre'], ['Rueda', 'zoom'], ['H o F1', 'esta ayuda'], ['Esc', 'opciones']];
 const PAD_KEYS = [['Stick izquierdo', 'moverse (a fondo con L3: correr)'], ['Stick derecho', 'mirar / apuntar'], ['RT', 'atacar o disparar'], ['LT', 'mantener: mira fina'],
@@ -6144,7 +6159,7 @@ function pcSearch() { const pk = pcPick(); if (!pk) return false; nearS = pk; st
 { const K = { bLight: 'L', bMap: 'M', bBag: 'Tab', bCraft: 'G', bSleep: 'Z', bSearch: 'F', bBar: 'B', bQuit: 'Esc' }; for (const id in K) { const e = $(id); if (e) e.dataset.key = K[id]; } }
 if (PC.on) $('help').innerHTML = 'H · controles';
 
-window.__WINS = WINS; window.__PDOORS = PDOORS; window.__pcDoorToggle = i => doorSet(PDOORS[i], !PDOORS[i].closed, true); window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon, HOV, pcBreak, pcSearch, BUSHES, crowns }; window.__surf = (x, z) => surfaceAt(x, z, 0); window.__snd = SND.buf;
+window.__WINS = WINS; window.__walls = walls; window.__PDOORS = PDOORS; window.__pcDoorToggle = i => doorSet(PDOORS[i], !PDOORS[i].closed, true); window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon, HOV, pcBreak, pcSearch, BUSHES, crowns }; window.__surf = (x, z) => surfaceAt(x, z, 0); window.__snd = SND.buf;
 window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
