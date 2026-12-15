@@ -339,7 +339,7 @@ function holeSet(o, on) { if (on) { if (!o.userData.solidH) { o.userData.solidH 
 function ghostMat(m) { if (Array.isArray(m)) return m.map(ghostMat); let g = GHOST.get(m); if (!g) { g = m.clone(); g.transparent = true; g.depthWrite = false; g.opacity = (m.transparent ? m.opacity : 1) * GHOST_A; g.clippingPlanes = [GPLANE]; g.userData.ghost = true; GHOST.set(m, g); } return g; }
 function ghostOf(o) { const ud = []; o.traverse(n => { ud.push([n, n.userData]); n.userData = {}; }); let g; try { g = o.clone(); } finally { for (const [n, u] of ud) n.userData = u; } /* sin userData: puede tener referencias circulares (hsx) y three lo copia con JSON */ g.traverse(n => { if (n.material) { n.material = ghostMat(n.material); n.castShadow = false; n.receiveShadow = false; } }); g.scale.y = o.scale.y; g.position.y = o.position.y; g.userData.ghostOf = o; return g; }
 function cutSides(b, on) { const W = b.walls, S = W.scale.y;
-  if (!on) { if (b._cs) { for (const c of b._cs) { c.o.scale.y = c.sy; c.o.position.y = c.py; if (!b.up && b.h > 4.5) c.o.visible = true; if (c.o.isMesh) holeSet(c.o, false); if (c.g) { c.g.parent && c.g.parent.remove(c.g); c.g = null; } } b._cs = null; } return; }
+  if (!on) { if (b._cs) { for (const c of b._cs) { c.o.scale.y = c.sy; c.o.position.y = c.py; if (b.h > 4.5) c.o.visible = true; if (c.o.isMesh) holeSet(c.o, false); if (c.g) { c.g.parent && c.g.parent.remove(c.g); c.g = null; } } b._cs = null; } return; }
   if (!b._cs) { b._cs = []; const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, wp = W.position, v = new THREE.Vector3();
     const addC = (o, par) => { if (o.isGroup && o.children.length > 1 && o !== W) { for (const ch of o.children) addC(ch, o); return; }
       if (o.geometry) { o.geometry.computeBoundingSphere && !o.geometry.boundingSphere && o.geometry.computeBoundingSphere(); v.copy(o.geometry.boundingSphere ? o.geometry.boundingSphere.center : v.set(0, 0, 0)).applyMatrix4(o.matrix); } else v.copy(o.position);
@@ -355,8 +355,8 @@ function cutSides(b, on) { const W = b.walls, S = W.scale.y;
     if (d < 1.0 && lat < Wn.w / 2 + 0.35 && (!pw || d < pw.d)) pw = { W: Wn, d }; }
   const pwx = pw ? pw.W.x - ccx : 0, pwz = pw ? pw.W.z - ccz : 0;
   if (pw) { const Wn = pw.W, uc = Wn.x * Wn.ux + Wn.z * Wn.uz, hw = Wn.w / 2 + 0.12; HPL[0].normal.set(-Wn.ux, 0, -Wn.uz); HPL[0].constant = uc - hw; HPL[1].normal.set(Wn.ux, 0, Wn.uz); HPL[1].constant = -(uc + hw); HPL[2].normal.set(0, -1, 0); HPL[2].constant = Wn.y - Wn.hh / 2; }
-  for (const c of b._cs) { const front = ((c.dx - ppx) * cdx + (c.dz - ppz) * cdz) / cl > -0.5 && !((Math.abs(c.dx) > (b.x1 - b.x0) / 2 - 0.6 && c.dx * cdx < 0) || (Math.abs(c.dz) > (b.z1 - b.z0) / 2 - 0.6 && c.dz * cdz < 0)); /* fachada del fondo (mira hacia el lado contrario a la cámara), entera aunque esté hecha a trozos */ /* las de fachada del fondo nunca bajan, aunque estés pegado a ellas */ const lowB = !b.up && (b.h || 0) > 4.5, box = c.o.isMesh && c.o.geometry && c.o.geometry.attributes.position && c.o.geometry.attributes.position.count <= 24 && c.py < 0.5; /* casa de dos alturas sin planta de arriba: por dentro el techo queda a 3,4 m */
-    const s = front ? S : lowB && box ? 3.4 / b.h : 1; if (lowB && !front && !box) c.o.visible = c.py < 3.3; else if (lowB) c.o.visible = true;
+  for (const c of b._cs) { const front = ((c.dx - ppx) * cdx + (c.dz - ppz) * cdz) / cl > -0.5 && !((Math.abs(c.dx) > (b.x1 - b.x0) / 2 - 0.6 && c.dx * cdx < 0) || (Math.abs(c.dz) > (b.z1 - b.z0) / 2 - 0.6 && c.dz * cdz < 0)); /* fachada del fondo (mira hacia el lado contrario a la cámara), entera aunque esté hecha a trozos */ /* las de fachada del fondo nunca bajan, aunque estés pegado a ellas */ const upHereB = b.up && ROOF.on && ROOF.set === b.rset, lowB = (!b.up && (b.h || 0) > 4.5) || (b.up && !upHereB), box = c.o.isMesh && c.o.geometry && c.o.geometry.attributes.position && c.o.geometry.attributes.position.count <= 24 && c.py < 0.5; /* casa de dos alturas sin planta de arriba: por dentro el techo queda a 3,4 m */
+    const s = front ? S : lowB && box ? (b.up ? b.up + 0.2 : 3.4) / b.h : 1; /* abajo en una casa de dos plantas: las paredes llegan hasta el techo de la planta baja */ if (lowB && !front && !box) c.o.visible = c.py < (b.up ? b.up : 3.3); else if (lowB) c.o.visible = true;
     holeSet(c.o, !front && !!pw && c.o.isMesh && c.o.geometry && c.o.geometry.attributes.position.count <= 24 && Math.abs((c.dx - pwx) * pw.W.nx + (c.dz - pwz) * pw.W.nz) < 0.5); c.o.scale.y = c.sy * s; c.o.position.y = c.py * s;
     if (b.lintels && b.lintels.includes(c.o)) c.o.visible = !front || b.cut < 0.2;
     if (front && b.cut > 0.05) { if (!c.g) { c.g = ghostOf(c.o); c.g.scale.y = c.sy; c.g.position.y = c.py; c.g.visible = true; (c.o.parent || W).add(c.g); } }
@@ -5905,10 +5905,30 @@ function pcxAzotea(name, rset) { const b = buildings.find(q => q.name === name);
   for (let y = 0.3; y < top + 0.9; y += 0.3) { const rg = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(along[0]) * 0.44 + 0.03, 0.03, Math.abs(along[1]) * 0.44 + 0.03), met); rg.position.set(ox, y, oz); g.add(rg); }
   g.traverse(m => { if (m.isMesh) { m.castShadow = true; } }); scene.add(g);
   // cosas en la azotea: depósito de agua, tendedero y unos trastos que se registran
-  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, tank = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.0, 16), M(0xd8d4c8)); tank.position.set(x0 + 1.2, top + 0.5, z0 + 1.2); tank.castShadow = true; scene.add(tank);
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, AZ = new THREE.Group(); scene.add(AZ); const add3 = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; AZ.add(m); return m; };
+  // pretil (bordillo) alrededor de la azotea, con un hueco donde llega la escalera
+  { const pm = new THREE.MeshStandardMaterial({ map: tex(b.wall || 't_pared_encalada', 1, 0.3), roughness: 0.9 }), cap = M(0xcfc8b8), ph = 0.55, t = 0.18, gap = 1.0;
+    const seg2 = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az); if (L < 0.05) return; const ry = -Math.atan2(bz - az, bx - ax); add3(new THREE.BoxGeometry(L, ph, t), pm, (ax + bx) / 2, top + ph / 2, (az + bz) / 2, ry); add3(new THREE.BoxGeometry(L + 0.04, 0.05, t + 0.06), cap, (ax + bx) / 2, top + ph + 0.025, (az + bz) / 2, ry); };
+    const ex0 = x0 - 0.2, ex1 = x1 + 0.2, ez0 = z0 - 0.2, ez1 = z1 + 0.2, sides = { N: [ex0, ez0, ex1, ez0], S: [ex0, ez1, ex1, ez1], W: [ex0, ez0, ex0, ez1], E: [ex1, ez0, ex1, ez1] };
+    for (const [k, [ax, az, bx, bz]] of Object.entries(sides)) { if (k !== sd) { seg2(ax, az, bx, bz); continue; } const along = ax === bx ? wz : wx, a0 = ax === bx ? az : ax, a1 = ax === bx ? bz : bx;
+      if (ax === bx) { seg2(ax, a0, ax, along - gap / 2); seg2(ax, along + gap / 2, ax, a1); } else { seg2(a0, az, along - gap / 2, az); seg2(along + gap / 2, az, a1, az); } } }
+  // depósito de agua sobre su peana metálica, con aros, tapa y tubo que baja
+  { const kind = Math.floor(Math.random() * 3), tm = [M(0xe6e2d6), M(0x2f3133), new THREE.MeshStandardMaterial({ color: 0xa8b0b4, metalness: 0.6, roughness: 0.4 })][kind], tx = x0 + 1.3, tz = z0 + 1.3, base = top + 0.45;
+    for (const [dx, dz] of [[-0.42, -0.42], [0.42, -0.42], [-0.42, 0.42], [0.42, 0.42]]) add3(new THREE.BoxGeometry(0.06, 0.45, 0.06), met, tx + dx, top + 0.225, tz + dz);
+    add3(new THREE.BoxGeometry(1.0, 0.06, 1.0), met, tx, base, tz); add3(new THREE.CylinderGeometry(0.5, 0.52, 1.05, 20), tm, tx, base + 0.55, tz);
+    for (const yy of [0.25, 0.55, 0.85]) add3(new THREE.TorusGeometry(0.515, 0.02, 6, 24), tm, tx, base + yy, tz).rotation.x = Math.PI / 2;
+    const lid = add3(new THREE.SphereGeometry(0.5, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), tm, tx, base + 1.07, tz); lid.scale.y = 0.35; add3(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 12), tm, tx, base + 1.27, tz);
+    const pipe = add3(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 8), M(0x8a8f94), tx + 0.55, top + 0.45, tz); }
+  // chimenea de ladrillo con su sombrerete, y antena de tele
+  { const bx = x1 - 1.0, bz = cz - 1.4, brick = new THREE.MeshStandardMaterial({ map: tex('t_ladrillo', 0.5, 0.6), roughness: 0.95 });
+    add3(new THREE.BoxGeometry(0.55, 1.1, 0.55), brick, bx, top + 0.55, bz); add3(new THREE.BoxGeometry(0.7, 0.07, 0.7), M(0xa8a196), bx, top + 1.14, bz);
+    for (const [dx, dz] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) add3(new THREE.BoxGeometry(0.06, 0.25, 0.06), brick, bx + dx, top + 1.3, bz + dz);
+    const roofc = add3(new THREE.ConeGeometry(0.5, 0.28, 4), M(0x8c4a33), bx, top + 1.56, bz); roofc.rotation.y = Math.PI / 4;
+    const ax = x0 + 2.4, az = z1 - 1.2; add3(new THREE.CylinderGeometry(0.025, 0.025, 2.2, 6), met, ax, top + 1.1, az);
+    for (let i = 0; i < 6; i++) add3(new THREE.BoxGeometry(0.9 - i * 0.1, 0.02, 0.02), met, ax, top + 1.6 + i * 0.1, az, 0.6); }
   for (const dx of [-1.2, 1.2]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.6, 0.05), met); p.position.set(cx + dx, top + 0.8, cz + 1.0); scene.add(p); } const ln = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.01, 0.01), M(0xdddddd)); ln.position.set(cx, top + 1.55, cz + 1.0); scene.add(ln);
   for (let i = 0; i < 3; i++) { const cl = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.6), new THREE.MeshStandardMaterial({ color: [0xb84a3a, 0x3a6a9a, 0xe8e2d0][i], side: THREE.DoubleSide })); cl.position.set(cx - 0.7 + i * 0.7, top + 1.22, cz + 1.0); scene.add(cl); }
-  RSETS[rset] = { h: top, rects: [[x0 + 0.2, z0 + 0.2, x1 - 0.2, z1 - 0.2]], planks: [] };
+  RSETS[rset] = { h: top, rects: [[x0 + 0.15, z0 + 0.15, x1 - 0.15, z1 - 0.15]], planks: [] }; blockers.length; /* el pretil queda justo fuera del área por la que se anda */
   const lx = wx + n[0] * 0.75, lz = wz + n[1] * 0.75, tx = wx - n[0] * 0.8, tz = wz - n[1] * 0.8;
   PCX_S.push({ x: lx, z: lz, w: 1, d: 1, ry: 0, kind: 'Subir a la azotea', mesh: null, done: false, secret: { n: 'Subir a la azotea', again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: () => { roofGo(rset, tx, tz); info('Desde la azotea los zombis no te alcanzan. Mira bien antes de bajar'); } } });
   PCX_S.push({ x: tx, z: tz, w: 1, d: 1, ry: 0, kind: 'Bajar de la azotea', mesh: null, done: false, roof: rset, secret: { n: 'Bajar de la azotea', again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: () => roofDown(lx, lz) } });
