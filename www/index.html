@@ -345,7 +345,11 @@ function cutSides(b, on) { const W = b.walls, S = W.scale.y;
   W.scale.y = 1; // el grupo entero ya no baja: cada pieza por su lado
   const ccx = (b.x0 + b.x1) / 2, ccz = (b.z0 + b.z1) / 2, ppx = player.pos.x - ccx, ppz = player.pos.z - ccz; /* lo que queda entre la cámara y el prota (también los tabiques) */
   GPLANE.constant = -(W.position.y + b.h * S - 0.02); // lo transparente empieza justo donde acaba el trozo sólido
-  for (const c of b._cs) { const front = ((c.dx - ppx) * cdx + (c.dz - ppz) * cdz) / cl > -0.5; const s = front ? S : 1; c.o.scale.y = c.sy * s; c.o.position.y = c.py * s;
+  // asomarse: junto a una ventana de una pared del fondo, esa pared también baja (se ve un poco lo que hay detrás de la casa)
+  let pw = null; for (const Wn of WINS) { if (Wn.x < b.x0 - 1 || Wn.x > b.x1 + 1 || Wn.z < b.z0 - 1 || Wn.z > b.z1 + 1) continue; if (Wn.nx * cdx + Wn.nz * cdz >= 0) continue;
+    const d = Math.hypot(player.pos.x - Wn.x, player.pos.z - Wn.z); if (d < 2.4 && (!pw || d < pw.d)) pw = { W: Wn, d }; }
+  const pwx = pw ? pw.W.x - ccx : 0, pwz = pw ? pw.W.z - ccz : 0;
+  for (const c of b._cs) { const front = ((c.dx - ppx) * cdx + (c.dz - ppz) * cdz) / cl > -0.5 || (pw && Math.abs((c.dx - pwx) * pw.W.nx + (c.dz - pwz) * pw.W.nz) < 0.5); const s = front ? S : 1; c.o.scale.y = c.sy * s; c.o.position.y = c.py * s;
     if (b.lintels && b.lintels.includes(c.o)) c.o.visible = !front || b.cut < 0.2;
     if (front && b.cut > 0.05) { if (!c.g) { c.g = ghostOf(c.o); c.g.scale.y = c.sy; c.g.position.y = c.py; c.g.visible = true; (c.o.parent || W).add(c.g); } }
     else if (c.g) { c.g.parent && c.g.parent.remove(c.g); c.g = null; } } }
@@ -5981,7 +5985,7 @@ function pcSearch() { const pk = pcPick(); if (!pk) return false; nearS = pk; st
 { const K = { bLight: 'L', bMap: 'M', bBag: 'Tab', bCraft: 'G', bSleep: 'Z', bSearch: 'F', bBar: 'B', bQuit: 'Esc' }; for (const id in K) { const e = $(id); if (e) e.dataset.key = K[id]; } }
 if (PC.on) $('help').innerHTML = 'H · controles';
 
-window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon, HOV, pcBreak, pcSearch, BUSHES, crowns }; window.__surf = (x, z) => surfaceAt(x, z, 0); window.__snd = SND.buf;
+window.__WINS = WINS; window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon, HOV, pcBreak, pcSearch, BUSHES, crowns }; window.__surf = (x, z) => surfaceAt(x, z, 0); window.__snd = SND.buf;
 window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__g = { useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
