@@ -2000,10 +2000,11 @@ function mxPose(o, m, ph, k, atk, push, chase, dead) { /* elige el clip según l
   if (atk > 0) { const st = o.userData.aStyle || 'chop1', c = z ? (o.id % 2 && MXA.z_attack2 ? MXA.z_attack2 : (MXA.z_punch || MXA.zpunch)) : pAtkClip(st, o.userData.aN || 0);
     const pk = c.peak / c.fps, t = Math.max(0, Math.min(c.dur, pk + (atk - 0.5) * 0.9)); const ws = Math.min(1, atk * 6, (1 - atk) * 6);
     mxApply(o, c, t, k > 0.05 ? MX_UP : null, ws); }
+  if (isP && push > 0 && MXA.p_shove) { const c = MXA.p_shove, e = Math.min(1, push / 0.6), t = (0.16 + 0.28 * e * e * (3 - 2 * e)) * c.dur, ws = Math.min(1, push * 6, (1 - push) * 4); /* del clip solo el tramo en que estira los brazos */ mxApply(o, c, t, k > 0.05 ? MX_UP : null, ws); } /* empujón con las dos manos */
   mxGround(o, (base === MXA.crouch || base === MXA.crouchwalk) && !(isP && player.vault));
   if (isP && searching && k < 0.05) { const B = o.userData.bones, tt = performance.now() / 1000; /* rebuscando: brazos hacia delante, manos que revuelven */ if (B.chest) B.chest.rotation.x += searching.low ? 0.25 : 0.12; if (B.upperArmR) { B.upperArmR.rotation.x -= 0.85 + Math.sin(tt * 8) * 0.28; B.upperArmL.rotation.x -= 0.75 + Math.sin(tt * 8 + 2) * 0.28; } if (B.foreArmR) { B.foreArmR.rotation.x -= 0.3 + Math.sin(tt * 11) * 0.2; B.foreArmL.rotation.x -= 0.3 + Math.sin(tt * 11 + 1) * 0.2; } }
   if (isP && !searching) headLevel(o); /* que mire al frente: las animaciones le dejan la cabeza mirando al suelo */ /* agachado: levanta la cabeza para mirar al frente */ /* agachado: baja la cadera para que los pies sigan en el suelo (las animaciones solo traen giros, no la bajada) */
-  if (isP && player.hurt > 0 && MXA.hit && !(atk > 0)) { const c = MXA.hit; mxApply(o, c, (0.5 - Math.min(0.5, player.hurt)) / 0.5 * c.dur, MX_UP, Math.min(1, player.hurt * 6)); } /* le han dado: encoge el cuerpo */
+  if (isP && player.hurt > 0 && MXA.hit && !(atk > 0) && !(push > 0)) { const c = MXA.hit; mxApply(o, c, (0.5 - Math.min(0.5, player.hurt)) / 0.5 * c.dur, MX_UP, Math.min(1, player.hurt * 6)); } /* le han dado: encoge el cuerpo */
   return true; }
 const _hq = new THREE.Quaternion(), _hy = new THREE.Vector3();
 function headLevel(o) { const h = o.userData.bones.head; if (!h) return; o.updateMatrixWorld(true); h.getWorldQuaternion(_hq); _hy.set(0, 1, 0).applyQuaternion(_hq);
@@ -3119,7 +3120,7 @@ function doHit() {
 }
 function push() {
   if (!playing || player.pushCd > 0 || player.st < 12) return;
-  player.pushCd = 0.9; player.st -= 12; player.pushT = 0.35; SFX.push(); let pushed = false; player.grab = 0;
+  player.pushCd = 0.9; player.st -= 12; player.pushT = 0.5; SFX.push(); let pushed = false; player.grab = 0;
   for (const z of zombies) {
     if (z.dead) continue;
     const dx = z.pos.x - player.pos.x, dz = z.pos.z - player.pos.z, d = Math.hypot(dx, dz);
@@ -3200,7 +3201,7 @@ function update(dt) {
   if (player.hitDue && player.swing < (player.swingT || SWING) * (1 - (player.hitAt || 0.55))) { player.hitDue = false; doHit(); } player.pushT = Math.max(0, (player.pushT || 0) - dt);
   npcTick(dt); houseLightTick(dt);
   po.userData.aStyle = player.aStyle; po.userData.jabL = player.jabL; po.userData.aN = player.aN;
-  if (window.__fp) pose(po, ...window.__fp); else pose(po, 'walk', player.walk, RIDE.on ? 0 : player.k, player.swing > 0 ? 1 - player.swing / (player.swingT || SWING) : 0, player.pushT > 0 ? 1 - player.pushT / 0.35 : 0);
+  if (window.__fp) pose(po, ...window.__fp); else pose(po, 'walk', player.walk, RIDE.on ? 0 : player.k, player.swing > 0 ? 1 - player.swing / (player.swingT || SWING) : 0, player.pushT > 0 ? 1 - player.pushT / 0.5 : 0);
   piv.rotation.x = running ? 0.1 : 0;
   player.crk = (player.crk || 0) + ((player.cr ? 1 : 0) - (player.crk || 0)) * Math.min(1, dt * 8);
   if (player.crk > 0.01 && !(MXA && po.userData.mesh.userData.cloth && po.userData.mesh.userData.rdir)) { const c = player.crk, B = po.userData.bones; /* agachado a mano: solo sin animaciones de Mixamo (si no, doblaba de más y flotaba) */
@@ -6531,7 +6532,7 @@ function pcSearch() { const pk = pcPick(); if (!pk) return false; nearS = pk; st
 if (PC.on) $('help').innerHTML = 'H · controles';
 
 window.__WINS = WINS; window.__PCXS = PCX_S; window.__PS = propSlots; window.__walls = walls; window.__PDOORS = PDOORS; window.__pcDoorToggle = i => doorSet(PDOORS[i], !PDOORS[i].closed, true); window.__pc = { PC, pcGround, pcHelp, pcCycleWeapon, HOV, pcBreak, pcSearch, BUSHES, crowns }; window.__surf = (x, z) => surfaceAt(x, z, 0); window.__snd = SND.buf;
-window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__BLOOD = BLOOD; window.__cam = camera; window.__setS = v => { searching = v; }; window.__isMxZ = isMxZ; window.__g = { attack, hitZ, useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
+window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__BLOOD = BLOOD; window.__cam = camera; window.__setS = v => { searching = v; }; window.__isMxZ = isMxZ; window.__MXA = () => MXA; window.__g = { push, attack, hitZ, useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
 <script>// los botones de la izquierda van justo debajo de los indicadores, midan lo que midan
