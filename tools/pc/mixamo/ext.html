@@ -1,0 +1,26 @@
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+const L = new FBXLoader(); const load = u => new Promise((ok, ko) => L.load(u, ok, undefined, ko));
+const MAP = { hips: ['Hips', 'Spine'], spine: ['Spine', 'Spine2'], chest: ['Spine2', 'Neck'], neck: ['Neck', 'Head'], head: ['Head', 'HeadTop_End'],
+  upperArmL: ['LeftArm', 'LeftForeArm'], foreArmL: ['LeftForeArm', 'LeftHand'], handL: ['LeftHand', 'LeftHandMiddle1'],
+  upperArmR: ['RightArm', 'RightForeArm'], foreArmR: ['RightForeArm', 'RightHand'], handR: ['RightHand', 'RightHandMiddle1'],
+  thighL: ['LeftUpLeg', 'LeftLeg'], shinL: ['LeftLeg', 'LeftFoot'], footL: ['LeftFoot', 'LeftToeBase'],
+  thighR: ['RightUpLeg', 'RightLeg'], shinR: ['RightLeg', 'RightFoot'], footR: ['RightFoot', 'RightToeBase'] };
+window.extract = async (u, restU) => {
+  const o = await load(u), rest = restU ? await load(restU) : null; const clip = o.animations.find(a => a.duration > 0.05) || o.animations[0];
+  const B = n => o.getObjectByName('mixamorig' + n) || o.getObjectByName('mixamorig:' + n);
+  // pose de reposo: la del esqueleto tal cual (T) antes de animar
+  o.updateMatrixWorld(true); const R0 = {}, D0 = {}, P0 = {}; const q = new THREE.Quaternion(), v = new THREE.Vector3(), w = new THREE.Vector3();
+  for (const [k, [a, c]] of Object.entries(MAP)) { const ba = B(a), bc = B(c); if (!ba || !bc) continue; R0[k] = ba.getWorldQuaternion(new THREE.Quaternion()); D0[k] = bc.getWorldPosition(new THREE.Vector3()).sub(ba.getWorldPosition(new THREE.Vector3())).normalize().toArray(); }
+  const hip0 = B('Hips').getWorldPosition(new THREE.Vector3());
+  const mix = new THREE.AnimationMixer(o), act = mix.clipAction(clip); act.play();
+  const fps = 30, N = Math.max(2, Math.round(clip.duration * fps)), out = {}, hy = [], hx = [], hz = [];
+  for (const k in R0) out[k] = [];
+  for (let f = 0; f < N; f++) { mix.setTime(f / fps); o.updateMatrixWorld(true);
+    for (const k in R0) { const ba = B(MAP[k][0]); ba.getWorldQuaternion(q); const d = q.clone().multiply(R0[k].clone().invert()); out[k].push(...d.toArray().map(x => +x.toFixed(4))); }
+    const h = B('Hips').getWorldPosition(new THREE.Vector3()); hy.push(+((h.y - hip0.y) / 104.3).toFixed(4)); hx.push(+((h.x - hip0.x) / 104.3).toFixed(4)); hz.push(+((h.z - hip0.z) / 104.3).toFixed(4)); }
+  return { name: clip.name, dur: +clip.duration.toFixed(3), fps, N, d0: D0, q: out, hy, hx, hz };
+};
+window.ready = 1;
+</script>

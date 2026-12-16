@@ -1,0 +1,9 @@
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+const L = new FBXLoader(); window.load = u => new Promise((ok, ko) => L.load(u, ok, undefined, ko));
+window.info = async u => { const o = await load(u); let mesh = 0, bones = []; o.traverse(c => { if (c.isSkinnedMesh || c.isMesh) mesh++; if (c.isBone) bones.push(c.name); });
+  o.updateMatrixWorld(true); const g = n => { const b = o.getObjectByName(n); return b ? b.getWorldPosition(new THREE.Vector3()).toArray().map(v => +v.toFixed(1)) : null; };
+  return { mesh, nb: bones.length, b0: bones.slice(0, 8), clips: o.animations.map(a => [a.name, +a.duration.toFixed(2), a.tracks.length]), hips: g('mixamorigHips'), la: g('mixamorigLeftArm'), lfa: g('mixamorigLeftForeArm'), lh: g('mixamorigLeftHand'), head: g('mixamorigHeadTop_End'), scale: o.scale.x }; };
+window.ready = 1;
+</script>
