@@ -1,5 +1,6 @@
 // Undead Coast PC: abre el juego (carpeta www) en una ventana de escritorio
-const { app, BrowserWindow, protocol, net, ipcMain, Menu } = require('electron');
+const { app, BrowserWindow, protocol, net, ipcMain, Menu, shell } = require('electron');
+const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
@@ -23,6 +24,11 @@ function createWindow() {
 app.whenReady().then(() => {
   protocol.handle('app', req => { const u = new URL(req.url); let p = decodeURIComponent(u.pathname); if (p === '/' || !p) p = '/index.html';
     const f = path.normalize(path.join(WWW, p)); if (!f.startsWith(WWW)) return new Response('', { status: 403 }); return net.fetch(pathToFileURL(f).toString()); });
+  // editor dentro del juego: la disposición se guarda en Documentos\Undead Coast\disposicion.json (la anterior queda como disposicion.bak.json)
+  const LAY = () => path.join(app.getPath('documents'), 'Undead Coast', 'disposicion.json');
+  ipcMain.handle('uc-layout-load', () => { try { return fs.readFileSync(LAY(), 'utf8'); } catch (e) { return null; } });
+  ipcMain.handle('uc-layout-save', (e, t) => { const f = LAY(); fs.mkdirSync(path.dirname(f), { recursive: true }); try { if (fs.existsSync(f)) fs.copyFileSync(f, f.replace(/\.json$/, '.bak.json')); } catch (er) {} fs.writeFileSync(f, t, 'utf8'); return f; });
+  ipcMain.on('uc-layout-show', () => { const f = LAY(); if (fs.existsSync(f)) shell.showItemInFolder(f); else shell.openPath(path.dirname(f)); });
   ipcMain.on('uc-quit', () => app.quit());
   ipcMain.on('uc-fullscreen', e => { const w = BrowserWindow.fromWebContents(e.sender); if (w) w.setFullScreen(!w.isFullScreen()); });
   createWindow();
