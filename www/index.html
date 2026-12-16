@@ -867,14 +867,34 @@ function building(o) {
     const [x, z, w, d, fh, color] = f;
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, fh, d), new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
     m.position.set(x, fh / 2, z); m.castShadow = m.receiveShadow = true; g.add(m); if (color < 0) m.visible = false; // caja invisible: solo colisión y registro
+    if (IS_PC && !f[6] && color >= 0) { const bx = (o.x0 + o.x1) / 2, bz = (o.z0 + o.z1) / 2, ry0 = f[7] !== undefined ? f[7] : Math.abs(x - bx) > Math.abs(z - bz) ? (bx > x ? Math.PI / 2 : -Math.PI / 2) : (bz > z ? 0 : Math.PI), R = (color >> 16) & 255, Gc = (color >> 8) & 255, B = color & 255, white = R > 0xb0 && Gc > 0xb0 && B > 0xa0, cool = B >= R, big = Math.max(w, d) >= 3.5 && fh <= 1.3;
+      pcxLook(m, big ? 'barra' : white ? (fh > 1.4 ? 'nevera' : 'bed') : cool ? 'metal' : 'wood', w, d, fh, ry0, color); } // PC: los muebles sin modelo ya no son cajas lisas
+    if (IS_PC && f[6] === 'm_barra') pcxLook(m, 'barra', w, d, fh, f[7] || 0); else if (IS_PC && f[6] === 'm_nevera_bebidas') pcxLook(m, 'nevera', w, d, fh, f[7] || 0); // PC: barra y nevera hechas con textura propia
     blockers.push({ x, z, r: Math.min(w, d) / 2 + 0.1 });
     searchables.push({ x, z, w, d, kind: o.name, mesh: m, done: false });
-    if (f[6]) propSlots.push({ key: f[6], x, z, w, d, h: fh, ry: f[7] || 0, box: m, parent: g });
+    if (f[6] && !(IS_PC && (f[6] === 'm_barra' || f[6] === 'm_nevera_bebidas'))) propSlots.push({ key: f[6], x, z, w, d, h: fh, ry: f[7] || 0, box: m, parent: g });
   }
   o.group = g; o.walls = wallsG; o.roof = roof; o.meshes = meshes; o.lintels = lintels; o.cut = 0;
   buildings.push(o);
 }
 const H1 = 3.4, H2 = 6.4;
+// PC: mostrador de bar (tablones + encimera de cinc) y nevera de bebidas (cristal con botellas) hechos por código
+let _lookTex = null;
+function pcxLook(m, kind, w, d, fh, ry, col) { const fx = Math.sin(ry), fz = Math.cos(ry), ax = Math.abs(fx) > Math.abs(fz);
+  if (kind === 'wood' || kind === 'metal') { const t = tex(kind === 'wood' ? 't_madera_tablones' : 't_chapa_nave', Math.max(1, Math.round(Math.max(w, d) / 1.2)), Math.max(1, Math.round(fh / 1.2))); m.material = new THREE.MeshStandardMaterial({ map: t, color: kind === 'wood' ? new THREE.Color(col).multiplyScalar(1.9) : 0xc8ced4, roughness: 0.8, metalness: kind === 'metal' ? 0.35 : 0 });
+    const top = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.05, d + 0.06), new THREE.MeshStandardMaterial({ color: kind === 'wood' ? new THREE.Color(col).multiplyScalar(1.5) : 0x8a9097, roughness: 0.6 })); top.position.y = fh / 2 + 0.025; m.add(top);
+    if (kind === 'wood' && fh > 1.4) for (const sg of [-1, 1]) { const h = new THREE.Mesh(new THREE.BoxGeometry(ax ? 0.04 : 0.05, ax ? 0.05 : 0.2, ax ? 0.2 : 0.05), new THREE.MeshStandardMaterial({ color: 0x2a2018, metalness: 0.5, roughness: 0.4 })); h.position.set(fx * (w / 2 + 0.02) + (ax ? 0 : sg * 0.12), 0, fz * (d / 2 + 0.02) + (ax ? sg * 0.12 : 0)); m.add(h); } return; } // armarios: dos tiradores
+  if (kind === 'bed') { m.material = new THREE.MeshStandardMaterial({ color: 0xe9e4d6, roughness: 0.9 }); const lw = w >= d, L = lw ? w : d, Wd = lw ? d : w, bl = new THREE.Mesh(new THREE.BoxGeometry(lw ? L * 0.62 : Wd + 0.04, fh + 0.04, lw ? Wd + 0.04 : L * 0.62), new THREE.MeshStandardMaterial({ color: new THREE.Color(col).multiplyScalar(0.55).lerp(new THREE.Color(0x4a6a8a), 0.55), roughness: 1 })); bl.position.set(lw ? L * 0.19 : 0, 0.01, lw ? 0 : L * 0.19); m.add(bl); const pl = new THREE.Mesh(new THREE.BoxGeometry(lw ? 0.3 : Wd * 0.7, 0.12, lw ? Wd * 0.7 : 0.3), new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 1 })); pl.position.set(lw ? -L / 2 + 0.25 : 0, fh / 2 + 0.06, lw ? 0 : -L / 2 + 0.25); m.add(pl); return; }
+  if (kind === 'barra') { const t = tex('t_madera_tablones', 1, 1); m.material = new THREE.MeshStandardMaterial({ map: t, color: 0xa87a52, roughness: 0.75 });
+    const top = new THREE.Mesh(new THREE.BoxGeometry(w + 0.22, 0.07, d + 0.02), new THREE.MeshStandardMaterial({ color: 0xb9bcbe, roughness: 0.3, metalness: 0.7 })); top.position.y = fh / 2 + 0.035; m.add(top);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, d), new THREE.MeshStandardMaterial({ color: 0xc7a24a, roughness: 0.3, metalness: 0.8 })); rail.position.set(ax ? 0 : -Math.sign(fx || 1) * 0, -fh / 2 + 0.2, 0); rail.position.x = -(w / 2 + 0.06); m.add(rail); return; }
+  if (!_lookTex) { const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#16212a'; g.fillRect(0, 0, 128, 256); const cols = ['#c8372d', '#3f8f4a', '#d9a62e', '#2f6fb0', '#e9e4d2', '#8a4fa0'];
+    for (let r = 0; r < 5; r++) { g.fillStyle = '#9aa3a8'; g.fillRect(6, 50 + r * 40, 116, 3); for (let i = 0; i < 8; i++) { g.fillStyle = cols[(r * 3 + i) % cols.length]; g.fillRect(10 + i * 14, 18 + r * 40 + 4, 9, 28); g.fillStyle = '#d8d8d8'; g.fillRect(12 + i * 14, 14 + r * 40 + 4, 5, 6); } }
+    g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(0, 0, 40, 256); _lookTex = new THREE.CanvasTexture(c); _lookTex.colorSpace = THREE.SRGBColorSpace; }
+  m.material = new THREE.MeshStandardMaterial({ color: 0xd9dde0, roughness: 0.45, metalness: 0.25 });
+  const gl = new THREE.Mesh(new THREE.PlaneGeometry((ax ? d : w) * 0.84, fh * 0.82), new THREE.MeshStandardMaterial({ map: _lookTex, roughness: 0.25, emissive: 0x223038, emissiveMap: _lookTex, emissiveIntensity: 0.35 }));
+  gl.position.set(fx * (w / 2 + 0.006), 0.0, fz * (d / 2 + 0.006)); gl.rotation.y = ry; m.add(gl);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(ax ? 0.05 : w * 0.9, 0.12, ax ? d * 0.9 : 0.05), new THREE.MeshStandardMaterial({ color: 0xb02a22, emissive: 0x501010, roughness: 0.5 })); band.position.set(fx * (w / 2 + 0.01), fh / 2 - 0.09, fz * (d / 2 + 0.01)); m.add(band); }
 // muebles 3D: sustituyen a la caja del mueble (que sigue siendo registrable) o van sueltos de decorado
 // FRONT: giro para que el frente de cada modelo mire a +z; ry = hacia dónde mira el frente (0 = +z, PI/2 = +x, -PI/2 = -x, PI = -z)
 const FRONT = { m_guardarrail: -Math.PI / 4, m_carro_herramientas: -Math.PI / 2, m_cafetera: -Math.PI / 2, m_nevera: -Math.PI / 2, m_cocina_rustica: Math.PI / 2, m_estanteria: Math.PI / 2, m_estante_farmacia: -Math.PI / 2, m_estante_ferreteria: Math.PI / 2, m_banco: Math.PI / 2, m_barbacoa: Math.PI / 2, v_moto: 0.656, v_chopper: 0.728, v_vespa: 0.64, m_barca_motor: 0.87 };
@@ -3367,7 +3387,7 @@ function update(dt) {
     // atascado contra una pared o un coche: rodea un momento por un lado
     if (spd > 0.3 && z.state === 'chase') { const moved = Math.hypot(z.pos.x - zpx, z.pos.z - zpz); z.stk = (z.stk || 0) + (moved < spd * dt * 0.3 ? dt : -dt * 0.5); if (z.stk < 0) z.stk = 0;
       if (z.stk > 0.8 && !(z.detT > 0)) { z.stk = 0; const s2 = Math.random() < 0.5 ? 1 : -1; z.det = [-vz * s2, vx * s2]; z.detT = 1.2; } }
-    if (spd > 0) z.walk += Math.hypot(z.pos.x - zpx, z.pos.z - zpz) / ((z.type === 'corredor' && z.state === 'chase' && spd > 2 ? 0.282 : 0.125 * Math.max(0.35, z.k || 0)) * (z.obj.userData.sc || 1)); // pasos al ritmo real
+    if (spd > 0) z.walk += Math.hypot(z.pos.x - zpx, z.pos.z - zpz) / ((IS_PC ? ((z.ch || 0) > 0.5 || spd > 2.4 ? (z.type === 'corredor' ? 0.42 : 0.37) : 0.2 * Math.max(0.35, z.k || 0)) : (z.type === 'corredor' && z.state === 'chase' && spd > 2 ? 0.282 : 0.125 * Math.max(0.35, z.k || 0))) * (z.obj.userData.sc || 1)); // pasos al ritmo real (PC: zancada larga, patas menos frenéticas)
     if (spd > 0) { const want = Math.atan2(vx, vz); let dd = want - z.dir; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); z.dir += dd * Math.min(1, dt * 4); }
     z.obj.position.copy(z.pos); z.obj.rotation.y = z.dir;
     if (spd <= 0) z.walk += dt * 0.8;
@@ -6032,7 +6052,26 @@ function doorsSync() { for (const D of PDOORS) { const f = FLAGS['dro_' + D.i] |
 function pcxWindows() { WINS.forEach((W, i) => { W.i = i; const hm = new THREE.Mesh(new THREE.BoxGeometry(W.w + 0.1, W.hh + 0.1, WALL_T + 0.14), pcWindow.hit); hm.position.set(W.x, W.y, W.z); hm.rotation.y = -Math.atan2(W.uz, W.ux); scene.add(hm);
     const ax = Math.abs(W.ux) > 0.5, sx = { x: W.x, z: W.z, w: ax ? W.w : 1.6, d: ax ? 1.6 : W.w, ry: 0, kind: 'Ventana', mesh: hm, win: W, done: false,
       secret: { n: 'Ventana', again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: () => winUse(W) } };
-    W.sx = sx; W.st = 0; PCX_S.push(sx); if (FLAGS['wsh_' + i]) shutSet(W, true); winSet(W, FLAGS['win_' + i] || 0); }); }
+    W.sx = sx; W.st = 0; PCX_S.push(sx); if (FLAGS['wsh_' + i]) shutSet(W, true); winSet(W, FLAGS['win_' + i] || 0);
+    if (!W.rbars && !W.frost && W.b && W.b.walls) { /* cortina: tela por dentro, se corre desde dentro con clic derecho */ const cm = new THREE.Mesh(new THREE.PlaneGeometry(W.w - 0.1, W.hh - 0.08), new THREE.MeshStandardMaterial({ color: [0xd9cfb4, 0xb9c7d0, 0xc9a9a0, 0xcfd6b8, 0xe2dccb][((W.i * 7) | 0) % 5], roughness: 1, side: THREE.DoubleSide, transparent: true, opacity: 0.94 })), wp = W.b.walls.position;
+      cm.position.set(W.x - W.nx * (WALL_T / 2 + 0.07) - wp.x, W.y - wp.y, W.z - W.nz * (WALL_T / 2 + 0.07) - wp.z); cm.lookAt(cm.position.x + W.nx, cm.position.y, cm.position.z + W.nz); cm.visible = !!FLAGS['wcu_' + i]; W.b.walls.add(cm); W.cur = cm; } }); }
+// menú de clic derecho sobre una ventana: abrir / cerrar / cortina / entrar o salir
+let _wm = null;
+function winMenuClose() { if (_wm) { _wm.remove(); _wm = null; } }
+function winClose(W) { winSet(W, 0); FLAGS['win_' + W.i] = 0; if (!sfxR('madera_cerrar', 2, 0.7)) try { burst(0.2, 520, 1.2, 0.2); } catch (e) {} info('Cierras la ventana'); }
+function winMenu(W, mx, my) { winMenuClose(); const out = (player.pos.x - W.x) * W.nx + (player.pos.z - W.z) * W.nz > 0, o = [];
+  if (W.st === 2) o.push([out ? 'Colarse por el hueco' : 'Salir por el hueco', () => winUse(W)]);
+  else {
+    if (W.shm && !out) o.push([W.shut ? 'Abrir persiana' : 'Cerrar persiana', () => { if (W.shut) winUse(W); else { shutSet(W, false); FLAGS['wsh_' + W.i] = 0; try { burst(0.25, 380, 1.2, 0.3); } catch (e) {} info('Cierras la persiana'); } }]);
+    if (!W.bars) { if (W.st === 0) o.push(['Abrir ventana', () => winUse(W)]); else { o.push([out ? 'Entrar' : 'Salir', () => winUse(W)]); o.push(['Cerrar ventana', () => winClose(W)]); } }
+    else if (W.rbars) o.push(['Tiene reja', () => info('Tiene reja: por aquí no se entra')]);
+    if (W.cur && !out) o.push([W.cur.visible ? 'Abrir cortina' : 'Cerrar cortina', () => { W.cur.visible = !W.cur.visible; FLAGS['wcu_' + W.i] = W.cur.visible ? 1 : 0; try { burst(0.12, 1400, 1.5, 0.12); } catch (e) {} }]); }
+  if (!o.length) return;
+  const el = document.createElement('div'); el.style.cssText = `position:fixed;left:${Math.min(mx, innerWidth - 190)}px;top:${Math.min(my, innerHeight - 40 * o.length - 10)}px;z-index:99998;background:rgba(18,16,14,.95);border:1px solid #e0b33a;border-radius:8px;padding:4px;min-width:170px;font:600 15px system-ui;color:#f1e6c8;box-shadow:0 4px 16px #000a`;
+  o.forEach(([t, fn]) => { const b = document.createElement('div'); b.textContent = t; b.style.cssText = 'padding:8px 12px;cursor:pointer;border-radius:5px'; b.onmouseenter = () => b.style.background = '#e0b33a33'; b.onmouseleave = () => b.style.background = ''; b.onmousedown = ev => { ev.stopPropagation(); ev.preventDefault(); winMenuClose(); fn(); }; el.appendChild(b); });
+  document.body.appendChild(el); _wm = el; }
+addEventListener('contextmenu', e => { if (!IS_PC || typeof ED !== 'undefined' && ED.on) return; const sx = HOV.sx; if (playing && !modalOpen && sx && sx.win && HOV.st === 'cerca') { e.preventDefault(); e.stopPropagation(); winMenu(sx.win, e.clientX, e.clientY); } else winMenuClose(); }, true);
+addEventListener('mousedown', e => { if (_wm && !_wm.contains(e.target) && e.button !== 2) winMenuClose(); }, true); addEventListener('keydown', e => { if (_wm) winMenuClose(); }, true);
 function winSet(W, st) { W.st = st; const [a, b] = W.glass;
   for (const g of W.glass) { g.visible = st !== 2; g.scale.y = st === 1 ? 0.5 : 1; g.position.y = st === 1 ? W.y + W.hh * 0.25 : W.y; } } // abierta: la hoja subida a medias; rota: sin cristal
 // ventanas abiertas: de vez en cuando se cuela algún zombi (antes se oye cómo rompe y trepa). Ciérrala o rómpela y tápala con tablas
@@ -6255,9 +6294,27 @@ function pcxCala() {
     slot('m_mostrador_recepcion', -17, -349.5, 1.1, Math.PI / 2, 0.7, 'Caja registradora'); slot('m_banco_rustico', -24.5, -344.2, 0.9, Math.PI, 0.5); slot('m_expendedora', -14.8, -346, 1.85, -Math.PI / 2, 0.5, 'Nevera de playa'); slot('m_archivador', -25, -350, 1.3, 0, 0.35, 'Archivador');
     for (const x of [-38, -8]) slot('m_marquesina', x, -340, 2.7, Math.PI, 0.9); slot('m_banco', -22, -339.6, 0.9, Math.PI, 0.5); slot('m_maleta', -30, -340, 0.45, 0.4, 0.3, 'Maleta abandonada'); farola(-44, -340.4); farola(4, -340.4);
     // tren parado: locomotora + 3 vagones registrables
-    const lm = new THREE.Mesh(new THREE.BoxGeometry(11, 3.6, 3.0), new THREE.MeshStandardMaterial({ color: 0x7a2a22, roughness: 0.7, metalness: 0.2 })); lm.position.set(-165.5, 1.9, -335); lm.castShadow = lm.receiveShadow = true; scene.add(lm); const lc = new THREE.Mesh(new THREE.BoxGeometry(4, 1.2, 2.8), new THREE.MeshStandardMaterial({ color: 0x33363a })); lc.position.set(-169, 4.1, -335); scene.add(lc);
-    for (let s = 0; s < 11; s += 1.5) blockers.push({ x: -171 + s, z: -335, r: 1.7 }); blockers.push({ x: -160.4, z: -335, r: 1.6 });
+    { const M = (c, r = 0.6, m = 0.3) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m }), G = new THREE.Group(), add = (w, h, d, x, y, z, mt) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mt); q.position.set(x, y, z); q.castShadow = q.receiveShadow = true; G.add(q); return q; };
+      const red = M(0x8c2a22, 0.55, 0.3), dark = M(0x2a2d31, 0.7, 0.4), gl = M(0x17222b, 0.15, 0.6), yel = M(0xd8b02a, 0.6, 0.1), steel = M(0x4a4e52, 0.5, 0.6);
+      add(12, 0.5, 3.0, 0, 0.95, 0, dark);                    // bastidor
+      add(7.4, 2.3, 3.0, 2.2, 2.2, 0, red);                    // capó largo
+      add(4.4, 3.0, 3.0, -4, 2.55, 0, red);                    // cabina
+      add(4.5, 0.35, 3.1, -4, 4.15, 0, steel);                 // techo cabina
+      add(7.4, 0.3, 2.6, 2.2, 3.5, 0, steel);                  // techo del capó con rejillas
+      for (let i = 0; i < 4; i++) add(1.2, 0.12, 2.2, 0.2 + i * 1.7, 3.68, 0, dark);
+      add(0.15, 1.0, 2.2, -1.8, 3.1, 0, gl);                   // parabrisas
+      for (const sz of [-1.52, 1.52]) { add(1.5, 1.0, 0.06, -4, 3.1, sz, gl); add(1.1, 1.0, 0.06, -5.6, 3.1, sz, gl); add(7.2, 0.25, 0.06, 2.2, 1.55, sz, yel); } // ventanas y franja amarilla
+      add(0.5, 2.3, 3.0, 5.95, 2.2, 0, yel);                   // frente amarillo de aviso
+      for (const sz of [-0.95, 0.95]) { add(0.2, 0.35, 0.35, 6.25, 2.9, sz, M(0xfff2b0, 0.2, 0)); } // faros
+      add(1.0, 0.7, 0.9, 3.5, 3.9, 0.0, dark);                 // ventilador del techo
+      for (const bx of [-3.8, 3.2]) { add(3.6, 0.5, 2.5, bx, 0.55, 0, dark); for (const wx of [-1.2, 0, 1.2]) for (const sz of [-1.2, 1.2]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.14, 14), steel); w.rotation.x = Math.PI / 2; w.position.set(bx + wx, 0.46, sz); G.add(w); } }
+      add(0.3, 0.3, 0.6, 6.4, 0.9, 0, steel);                  // enganche
+      G.position.set(-184, 0, -335); G.rotation.y = 0; scene.add(G);
+      for (let sx = -5; sx <= 5; sx += 2) blockers.push({ x: -184 + sx, z: -335, r: 1.7 }); }
     for (let i = 0; i < 3; i++) { const vx0 = -190 - i * 15.5; const o = { name: 'Vagón del tren ' + (i + 1), x0: vx0 - 14, z0: -336.6, x1: vx0, z1: -333.4, h: 3.6, wall: 't_chapa_nave', floor: 't_moqueta', roofCol: 0x555a5e, doors: [{ side: 'N', at: 0.25, w: 1.2, sprite: 'p_hierro' }, { side: 'N', at: 0.75, w: 1.2, sprite: 'p_hierro' }], decals: [] }; building(o);
+      { const wp = o.walls.position, gm = new THREE.MeshStandardMaterial({ color: 0x17222b, roughness: 0.15, metalness: 0.6 }), st = new THREE.MeshStandardMaterial({ color: 0x8c2a22, roughness: 0.6 }), dk = new THREE.MeshStandardMaterial({ color: 0x2a2d31, roughness: 0.7, metalness: 0.4 });
+        for (const zf of [-336.62, -333.38]) { const sg = zf < -335 ? -1 : 1; for (const f of [0.1, 0.4, 0.6, 0.9]) { const q = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.05), gm); q.position.set(vx0 - 14 + f * 14 - wp.x, 2.3 - wp.y, zf + sg * 0.01 - wp.z); o.walls.add(q); } const q = new THREE.Mesh(new THREE.BoxGeometry(14, 0.22, 0.05), st); q.position.set(vx0 - 7 - wp.x, 1.25 - wp.y, zf + sg * 0.01 - wp.z); o.walls.add(q); }
+        for (const bx of [vx0 - 3.2, vx0 - 10.8]) { const b2 = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.45, 2.3), dk); b2.position.set(bx, 0.6, -335); scene.add(b2); for (const wx of [-0.9, 0.9]) for (const sz of [-1.1, 1.1]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.14, 14), dk); w.rotation.x = Math.PI / 2; w.position.set(bx + wx, 0.44, -335 + sz); scene.add(w); } } }
       for (let k = 0; k < 4; k++) { slot('m_silla_plegable', vx0 - 12 + k * 3, -335.8, 0.85, 0, 0.25, k === 1 ? 'Maleta abandonada' : null); slot('m_silla_plegable', vx0 - 12 + k * 3, -334.2, 0.85, Math.PI, 0.25, k === 2 ? 'Mochila caída' : null); } } }
   // ---------- huertas, jardines e invernaderos ----------
   for (const g of CALA_GARDENS) { const [x0, z0, x1, z1, kd] = g; if (/azotea/.test(kd)) continue; const sc = Math.max(2.5, Math.min(x1 - x0, z1 - z0) / 2.5);
@@ -6299,6 +6356,22 @@ function pcxCala() {
       for (let t = 9; t < S / 2 - 2; t += 6.5) { bench(cx - t, cz - 2.2, 0, 1); bench(cx + t, cz + 2.2, 0, -1); bench(cx - 2.2, cz - t, 1, 0); bench(cx + 2.2, cz + t, -1, 0); }
       for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { farola(cx + dx * 6.3, cz + dz * 6.3); for (let i = 0; i < 3; i++) plant(pk(['pino', 'olivo', 'naranjo', 'algarrobo']), cx + dx * rr(8, S / 2 - 2.5), cz + dz * rr(8, S / 2 - 2.5), rr(0.9, 1.2)); } } };
   for (const [px, pz, ps, ped] of [[-156, -144, 36, 0], [258, -84, 42, 1], [204, -354, 48, 0], [54, -354, 42, 1], [-114, -360, 36, 0]]) parque(px, pz, ps, ped);
+  // ---------- zonas abiertas: segundo desguace, aparcamiento abandonado y patio de contenedores ----------
+  { const vfence = (ax, az, bx, bz, gap) => { const L = Math.hypot(bx - ax, bz - az), n = Math.floor(L / 2.4); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t; if (gap != null && Math.abs((Math.abs(bx - ax) > Math.abs(bz - az) ? x : z) - gap) < 3.2) continue; slot('m_valla', x, z, 1.8, Math.atan2(bx - ax, bz - az) + Math.PI / 2, 0.3); } };
+    // desguace de la carretera del este
+    { const x0 = 220, z0 = -138, x1 = 262, z1 = -104; rect(x0, z0, x1, z1, 't_desguace', 6, 0.013); vfence(x0, z0, x1, z0, null); vfence(x0, z1, x1, z1, 241); vfence(x0, z0, x0, z1, null); vfence(x1, z0, x1, z1, null);
+      building({ name: 'Oficina del desguace', x0: x0 + 2, z0: z1 - 8, x1: x0 + 10, z1: z1 - 2, h: 3.2, wall: 't_chapa_nave', floor: 't_hormigon_nave', roofCol: 0x6f7377, doors: [{ side: 'S', at: 0.5, w: 1.2, sprite: 'p_hierro' }], decals: [] }); slot('m_escritorio', x0 + 6, z1 - 7, 0.8, 0, 0.6, 'Caja registradora'); slot('m_estanteria_taller', x0 + 2.8, z1 - 5, 1.9, Math.PI / 2, 0.4, 'Soporte de herramientas');
+      for (let ix = 0; ix < 4; ix++) for (let iz = 0; iz < 3; iz++) { const x = x0 + 8 + ix * 9 + rr(-0.5, 0.5), z = z0 + 6 + iz * 8 + rr(-0.5, 0.5); if (Rn() < 0.25) { slot(pk(['m_neumaticos', 'm_neumaticos', 'm_bidon_rojo']), x, z, 0.9, rr(0, 6), 0.6); slot('m_motor', x + 1.6, z + 1.2, 0.8, rr(0, 6), 0.5); } else { mkCar(x, z, Math.PI / 2 + rr(-0.15, 0.15)); blockers.push({ x, z, r: 1.6 }); } }
+      for (let i = 0; i < 6; i++) slot('m_neumaticos', x1 - 3 + rr(-1, 1), z0 + 3 + i * 0.8, 0.9, rr(0, 6), 0.55); shipContainer(x1 - 4, z1 - 10, '#6b6f73', 0); shipContainer(x1 - 4, z1 - 17, '#8a3b26', 0); farola(x0 + 12, z1 - 2); farola(x1 - 2, z1 - 2); slot('m_bidon_rojo', x0 + 12, z1 - 4, 0.9, 0, 0.4, 'Garrafa de gasolina'); }
+    // aparcamiento abandonado junto al hotel
+    { const x0 = -232, z0 = -62, x1 = -138, z1 = -42; rect(x0, z0, x1, z1, 't_aparcamiento', 5, 0.013);
+      for (let x = x0 + 6; x < x1 - 4; x += 5.2) for (const z of [z0 + 5, z1 - 5]) if (Rn() < 0.55) { mkCar(x + rr(-0.3, 0.3), z, (z < (z0 + z1) / 2 ? 0 : Math.PI) + rr(-0.08, 0.08)); }
+      for (let x = x0 + 12; x < x1; x += 24) farola(x, (z0 + z1) / 2); slot('m_senal', x0 + 3, z1 - 2, 2.4, 0, 0.15); slot('m_carrito', x0 + 30, z0 + 2, 1.0, rr(0, 6), 0.4); slot('m_carrito', x1 - 20, z1 - 2, 1.0, rr(0, 6), 0.4); slot('m_contenedores', x1 - 3, z0 + 2, 1.3, 0, 0.9, 'Contenedor'); }
+    // patio de contenedores del puerto seco (nordeste)
+    { const x0 = 238, z0 = -396, x1 = 286, z1 = -364; rect(x0, z0, x1, z1, 't_hormigon_nave', 6, 0.013); vfence(x0, z0, x1, z0, null); vfence(x0, z1, x1, z1, 262); vfence(x0, z0, x0, z1, null); vfence(x1, z0, x1, z1, null);
+      const cols = ['#8a3b26', '#2c5a7a', '#3d6b45', '#c7b28a', '#6b6f73', '#a8742a'];
+      for (let ix = 0; ix < 4; ix++) for (let iz = 0; iz < 2; iz++) { const x = x0 + 8 + ix * 10, z = z0 + 8 + iz * 16; shipContainer(x, z, pk(cols), 0); if (Rn() < 0.45) shipContainer(x, z, pk(cols), 0, 2.6, false, false); }
+      for (let i = 0; i < 5; i++) slot(pk(['m_pales', 'm_bidon', 'm_cajas']), x0 + rr(3, 45), z1 - rr(2, 4), 0.9, rr(0, 6), 0.5); farola(x0 + 3, z1 - 3); farola(x1 - 3, z1 - 3); farola(x0 + 3, z0 + 3); farola(x1 - 3, z0 + 3); } }
   // ---------- relleno de las zonas vacías: grupos de árboles y cabañas de madera ----------
   { let nCab = 0; const cell = 20;
     for (let gx = -290; gx < 290; gx += cell) for (let gz = -412; gz < 22; gz += cell) { const x = gx + rr(2, cell - 2), z = gz + rr(2, cell - 2); if (z > 21 || !clear(x, z, 7) || blockers.some(q => Math.hypot(q.x - x, q.z - z) < q.r + 3.5)) continue; const r = Rn();
