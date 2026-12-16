@@ -497,8 +497,9 @@ const NG9 = { x0: -52, z0: 2203, w: 104, h: 72, b: null, out: (x, z) => !(FARO_F
 const NG7 = { x0: -20, z0: 1900, w: 40, h: 24, b: null, out: () => false }; // sótano del hospital
 const NG6 = { x0: -100, z0: 1600, w: 200, h: 164, b: null, out: (x, z) => m4out(x, z) }; // rejilla de Puerto Alto
 const NGX = { x0: -58, z0: -209, w: 112, h: 125, b: null, out: (x, z) => !PCX || x < -57 || x > 52 || z < -207 }; // Ladera (PC)
-const gridOf = (x, z) => z < -88 && PCX ? NGX : z < 200 ? NG : z > 2190 ? NG9 : z > 1960 ? NG8 : z > 1880 ? NG7 : z > 1550 ? NG6 : z > 1250 ? NG5 : z > 900 ? NG4 : x > 20 ? NG3 : NG2;
-function buildNavGrid() { if (PCX) buildGrid(NGX); buildGrid(NG); buildGrid(NG2); buildGrid(NG3); buildGrid(NG4); buildGrid(NG5); buildGrid(NG6); buildGrid(NG7); buildGrid(NG8); buildGrid(NG9); }
+const NGY = { x0: -300, z0: -420, w: 600, h: 465, b: null, out: (x, z) => x < -296 || x > 296 || z < -416 || (z > (x < -35 ? 45 : 41.2) && !(x > 9.6 && x < 13.4 && z < 60)) }; // Cala Morena entera (PC)
+const gridOf = (x, z) => PCX && z < 200 ? NGY : z < 200 ? NG : z > 2190 ? NG9 : z > 1960 ? NG8 : z > 1880 ? NG7 : z > 1550 ? NG6 : z > 1250 ? NG5 : z > 900 ? NG4 : x > 20 ? NG3 : NG2;
+function buildNavGrid() { if (PCX) buildGrid(NGY); else buildGrid(NG); buildGrid(NG2); buildGrid(NG3); buildGrid(NG4); buildGrid(NG5); buildGrid(NG6); buildGrid(NG7); buildGrid(NG8); buildGrid(NG9); }
 function buildGrid(NG) {
   const { x0, z0, w, h } = NG, b = new Uint8Array(w * h), inB = (x, z) => x > x0 - 2 && x < x0 + w + 2 && z > z0 - 2 && z < z0 + h + 2;
   const W = walls.filter(q => inB(q.ax, q.az) || inB(q.bx, q.bz)), BL = blockers.filter(q => q.r >= 0.5 && inB(q.x, q.z));
@@ -509,10 +510,12 @@ function buildGrid(NG) {
       for (const [px, pz] of [[A.ax, A.az], [A.bx, A.bz]]) for (const [qx, qz] of [[B.ax, B.az], [B.bx, B.bz]]) { const gx = qx - px, gz = qz - pz, d = Math.hypot(gx, gz); if (d < 0.75 || d > 2.6) continue;
         if (Math.abs(gx * uz - gz * ux) > 0.05) continue; DR.push({ cx: (px + qx) / 2, cz: (pz + qz) / 2, ax: Math.abs(ux) > 0.5, hw: d / 2 + 0.1 }); } } }
   const inDoor = (x, z) => DR.some(d => d.ax ? Math.abs(x - d.cx) < d.hw && Math.abs(z - d.cz) < 1.0 : Math.abs(z - d.cz) < d.hw && Math.abs(x - d.cx) < 1.0); // en una puerta no cuenta el muro (rejilla de 1 m)
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = x0 + i + 0.5, z = z0 + j + 0.5; let bl = NG.out(x, z);
-    if (!bl && !inDoor(x, z)) for (const q of W) { const dx = q.bx - q.ax, dz = q.bz - q.az, l2 = dx * dx + dz * dz || 1; let t = ((x - q.ax) * dx + (z - q.az) * dz) / l2; t = Math.max(0, Math.min(1, t)); if (Math.hypot(x - q.ax - dx * t, z - q.az - dz * t) < 0.55) { bl = true; break; } }
-    if (!bl) for (const q of BL) if (Math.hypot(x - q.x, z - q.z) < q.r + 0.15) { bl = true; break; }
-    b[j * w + i] = bl ? 1 : 0; }
+  const dm = new Uint8Array(w * h); // celdas de puerta: ahí no cuenta el muro
+  for (const d of DR) { const ax = d.ax, hx = ax ? d.hw : 1.0, hz = ax ? 1.0 : d.hw; for (let j = Math.max(0, Math.floor(d.cz - hz - z0 - 1)); j <= Math.min(h - 1, Math.ceil(d.cz + hz - z0)); j++) for (let i = Math.max(0, Math.floor(d.cx - hx - x0 - 1)); i <= Math.min(w - 1, Math.ceil(d.cx + hx - x0)); i++) { const x = x0 + i + 0.5, z = z0 + j + 0.5; if (Math.abs(x - d.cx) < hx && Math.abs(z - d.cz) < hz) dm[j * w + i] = 1; } }
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) b[j * w + i] = NG.out(x0 + i + 0.5, z0 + j + 0.5) ? 1 : 0;
+  for (const q of W) { const dx = q.bx - q.ax, dz = q.bz - q.az, l2 = dx * dx + dz * dz || 1;
+    for (let j = Math.max(0, Math.floor(Math.min(q.az, q.bz) - 0.6 - z0)); j <= Math.min(h - 1, Math.ceil(Math.max(q.az, q.bz) + 0.6 - z0)); j++) for (let i = Math.max(0, Math.floor(Math.min(q.ax, q.bx) - 0.6 - x0)); i <= Math.min(w - 1, Math.ceil(Math.max(q.ax, q.bx) + 0.6 - x0)); i++) { const k = j * w + i; if (b[k] || dm[k]) continue; const x = x0 + i + 0.5, z = z0 + j + 0.5; let t = ((x - q.ax) * dx + (z - q.az) * dz) / l2; t = Math.max(0, Math.min(1, t)); if (Math.hypot(x - q.ax - dx * t, z - q.az - dz * t) < 0.55) b[k] = 1; } }
+  for (const q of BL) { const rr = q.r + 0.15; for (let j = Math.max(0, Math.floor(q.z - rr - z0)); j <= Math.min(h - 1, Math.ceil(q.z + rr - z0)); j++) for (let i = Math.max(0, Math.floor(q.x - rr - x0)); i <= Math.min(w - 1, Math.ceil(q.x + rr - x0)); i++) { const k = j * w + i; if (!b[k] && Math.hypot(x0 + i + 0.5 - q.x, z0 + j + 0.5 - q.z) < rr) b[k] = 1; } }
   NG.b = b;
 }
 function navPath(sx, sz, gx, gz) {
@@ -521,27 +524,37 @@ function navPath(sx, sz, gx, gz) {
   let s0 = cj(sz) * w + ci(sx), g0 = cj(gz) * w + ci(gx);
   const free = k => !b[k]; const nearFree = k => { if (free(k)) return k; const i = k % w, j = (k / w) | 0; for (let r = 1; r < 3; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < w && jj < h && free(jj * w + ii)) return jj * w + ii; } return k; };
   s0 = nearFree(s0); g0 = nearFree(g0);
-  const gi = g0 % w, gj = (g0 / w) | 0, G = new Float32Array(w * h).fill(1e9), P = new Int32Array(w * h).fill(-1), heap = [[0, s0]]; G[s0] = 0; let n = 0;
+  const gi = g0 % w, gj = (g0 / w) | 0; if (!NGx._G) { NGx._G = new Float32Array(w * h).fill(1e9); NGx._P = new Int32Array(w * h).fill(-1); } const G = NGx._G, P = NGx._P, touched = [], heap = [[0, s0]]; G[s0] = 0; touched.push(s0); let n = 0;
   const push = it => { heap.push(it); let i = heap.length - 1; while (i > 0) { const pa = (i - 1) >> 1; if (heap[pa][0] <= heap[i][0]) break; [heap[pa], heap[i]] = [heap[i], heap[pa]]; i = pa; } };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
-  while (heap.length && n++ < 9000) { const [, k] = pop(); if (k === g0) break; const i = k % w, j = (k / w) | 0;
+  while (heap.length && n++ < 14000) { const [, k] = pop(); if (k === g0) break; const i = k % w, j = (k / w) | 0;
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!di && !dj) continue; const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= w || jj >= h) continue; const k2 = jj * w + ii; if (b[k2]) continue;
-      if (di && dj && (b[j * w + ii] || b[jj * w + i])) continue; const g = G[k] + (di && dj ? 1.414 : 1); if (g < G[k2]) { G[k2] = g; P[k2] = k; push([g + Math.hypot(ii - gi, jj - gj), k2]); } } }
-  if (P[g0] < 0 && g0 !== s0) return null; const path = []; for (let k = g0; k >= 0 && k !== s0; k = P[k]) path.push([x0 + (k % w) + 0.5, z0 + ((k / w) | 0) + 0.5]); return path.reverse();
+      if (di && dj && (b[j * w + ii] || b[jj * w + i])) continue; const g = G[k] + (di && dj ? 1.414 : 1); if (g < G[k2]) { if (G[k2] > 1e8) touched.push(k2); G[k2] = g; P[k2] = k; push([g + Math.hypot(ii - gi, jj - gj), k2]); } } }
+  let res; if (P[g0] < 0 && g0 !== s0) res = null; else { const path = []; for (let k = g0; k >= 0 && k !== s0; k = P[k]) path.push([x0 + (k % w) + 0.5, z0 + ((k / w) | 0) + 0.5]); res = path.reverse(); }
+  for (const k of touched) { G[k] = 1e9; P[k] = -1; } return res;
 }
 let navBudget = 0;
 function allZWalls() { return zwCache || (zwCache = walls.concat(zwalls.filter(w => w.on))); }
 function addWallSeg(ax, az, bx, bz) { walls.push({ ax, az, bx, bz }); }
+let _wb = null, _wbK = '';
+function wbBuild() { const C = 12, O = 480, S = 90, W = new Map(), B = new Map(), key = (i, j) => i * 128 + j, add = (m, x0, z0, x1, z1, o) => { for (let i = Math.floor((x0 + O) / C); i <= Math.floor((x1 + O) / C); i++) for (let j = Math.floor((z0 + O) / C); j <= Math.floor((z1 + O) / C); j++) { const k = key(i, j); let a = m.get(k); if (!a) m.set(k, a = []); a.push(o); } };
+  for (const w of walls) add(W, Math.min(w.ax, w.bx) - 2.2, Math.min(w.az, w.bz) - 2.2, Math.max(w.ax, w.bx) + 2.2, Math.max(w.az, w.bz) + 2.2, w);
+  for (const b of blockers) add(B, b.x - b.r - 2.2, b.z - b.r - 2.2, b.x + b.r + 2.2, b.z + b.r + 2.2, b);
+  _wb = { C, O, W, B, key }; _wbK = walls.length + '|' + blockers.length; }
+const _EMPTY = [];
 function collide(p, r, zombie = false) { if (ROOF.on && p === player.pos) { roofClamp(p, r); return; }
+  const bk = PCX && p.z < 200 && p.z > -440;
+  if (bk && (!_wb || _wbK !== walls.length + '|' + blockers.length)) wbBuild();
   for (let k = 0; k < 2; k++) {
-    for (const w of (zombie ? allZWalls() : walls)) {
+    let WL = zombie ? allZWalls() : walls, BL = blockers; if (bk) { const kk = _wb.key(Math.floor((p.x + _wb.O) / _wb.C), Math.floor((p.z + _wb.O) / _wb.C)); WL = _wb.W.get(kk) || _EMPTY; BL = _wb.B.get(kk) || _EMPTY; if (zombie) { for (const w of zwalls) if (w.on) { WL = WL.concat([w]); } } }
+    for (const w of WL) {
       const dx = w.bx - w.ax, dz = w.bz - w.az, l2 = dx * dx + dz * dz;
       let t = ((p.x - w.ax) * dx + (p.z - w.az) * dz) / l2; t = Math.max(0, Math.min(1, t));
       const cx = w.ax + dx * t, cz = w.az + dz * t;
       let ex = p.x - cx, ez = p.z - cz; const d = Math.hypot(ex, ez), m = r + 0.14;
       if (d < m && d > 1e-5) { p.x = cx + ex / d * m; p.z = cz + ez / d * m; }
     }
-    for (const b of blockers) {
+    for (const b of BL) {
       const ex = p.x - b.x, ez = p.z - b.z, d = Math.hypot(ex, ez), m = r + b.r;
       if (d < m && d > 1e-5) { p.x = b.x + ex / d * m; p.z = b.z + ez / d * m; }
     }
@@ -555,7 +568,7 @@ function collide(p, r, zombie = false) { if (ROOF.on && p === player.pos) { roof
   if (p.z > 200 && p.x > 20) { p.x = Math.max(29.5, Math.min(160.5, p.x)); p.z = Math.max(262.5, Math.min(333.5, p.z)); return; } // interiores del barco
   if (p.z > 200) { p.z = Math.max(SHIP.z0 + 0.3, Math.min(SHIP.z1 - 0.9, p.z)); const hw = shipHW(p.z) - r; p.x = Math.max(-hw, Math.min(hw, p.x)); return; } // en el barco
   if (p.z > 41.4 && p.x > 8.5 && p.x < 14.5) { p.x = Math.max(9.6, Math.min(13.4, p.x)); p.z = Math.min(60, p.z); return; } // por el muelle de madera
-  if (PCX && p.z < -85.6 && p.x > -57.6 && p.x < 52.6) { p.x = Math.max(-57.2, Math.min(52.2, p.x)); p.z = Math.max(-207.2, p.z); return; } // la Ladera (PC)
+  if (PCX) { p.x = Math.max(-295.6, Math.min(295.6, p.x)); p.z = Math.max(-415.6, Math.min(p.x < -35 ? 45 : 41.2, p.z)); return; } // Cala Morena ampliada (PC)
   p.x = Math.max(-86, Math.min(86, p.x)); p.z = Math.max(-86, Math.min(p.x < -35 ? 45 : 41.2, p.z));
 }
 function collidePier(p) { // allow walking on the pier
@@ -645,7 +658,7 @@ function edge(ax, az, bx, bz) { // borde bajo de piedra para plazas y explanadas
   const L = Math.hypot(bx - ax, bz - az), m = new THREE.Mesh(new THREE.BoxGeometry(L, 0.07, 0.28), edgeMat);
   m.position.set((ax + bx) / 2, 0.035, (az + bz) / 2); m.rotation.y = -Math.atan2(bz - az, bx - ax); m.receiveShadow = true; scene.add(m); return m;
 }
-rect(-170, -170, 170, 41.7, 't_hierba_seca', 6, -0.02); mapLimit(-86.4, -86.4, 86.4, 41, PCX ? 'WE' : 'WES');
+rect(-170, -170, 170, 41.7, 't_hierba_seca', 6, -0.02); if (PCX) mapLimit(-296, -416, 296, 41, 'WES'); else mapLimit(-86.4, -86.4, 86.4, 41, 'WES');
 rect(-34, 28, 34, 42, 't_hormigon_puerto', 5, 0.0);          // muelle principal
 rect(-5, -5, 5, 28, 't_asfalto', 5, 0.01);                   // calle
 rect(-8, -5, -5, 28, 't_panot', 1.6, 0.02); rect(5, -5, 8, 28, 't_panot', 1.6, 0.02); // aceras
@@ -755,7 +768,7 @@ function interiorWallTex(kind) { if (_iwt[kind]) return _iwt[kind]; const W = 25
 const IN_DIM = { k: 0, b: null, light: new THREE.PointLight(0xffd8a8, 0, 10, 1.3) }; scene.add(IN_DIM.light);
 const INK_OK = b => !/Nave|Taller|Cobertizo|Granero|Bodega|Sótano|faro|Camarote|Puente de mando/i.test(b.name || '');
 function interiorKind(name) { const R = ((n => { let s = [...n].reduce((a, c) => a * 31 + c.charCodeAt(0), 11) >>> 0; return () => (s = (s * 16807) % 2147483647) / 2147483647; })(name));
-  if (/Nave|Taller|Cobertizo|Granero|Caseta|Almac|Lonja|Bodega|Sótano|faro|Camarote|Puente de mando/i.test(name)) return null;
+  if (/Nave|Taller|Cobertizo|Granero|Caseta|Almac|Lonja|Bodega|Sótano|faro|Camarote|Puente de mando|bomberos|Vag[oó]n|Invernadero|desguace/i.test(name)) return null;
   if (/Farmacia|Centro de salud|Hospital/.test(name)) return 'azulejo|#eef0ea|#9cc4b8';
   if (/Bar|Chiringuito|Cafe|Panader|Colmado|Tienda|Super|Mercer|Ferreter/.test(name)) return ['azulejo|#efe6cf|#3f7a9a', 'liso|#efe4c8|', 'azulejo|#f2ead6|#b8542f'][Math.floor(R() * 3)];
   if (/Ayuntamiento|Correos|Oficina|Cuartel|Comisar|Iglesia|Ermita/.test(name)) return 'liso|#e8e2d2|';
@@ -1089,7 +1102,7 @@ const TREE3D = { pino: [10.5, 0.45], olivo: [5.2, 0.5], algarrobo: [6.2, 0.5], p
 const treeSpots = { pino: [], olivo: [], algarrobo: [], palmera: [], cipres: [], adelfa: [], carrasco: [], arbol: [], palmito: [], chumbera: [], olivo_n: [], algarrobo_n: [], palmera_n: [], adelfa_n: [], romero: [], pita: [], naranjo: [], higuera: [], arbol_seco: [] };
 const BUSHES = [], BUSH_K = /^(adelfa|adelfa_n|romero|palmito)$/; // PC: arbustos grandes que se atraviesan (suenan)
 function tree3d(kind, x, z, s = 1) { if (z > 900 && z < 1250 && typeof m3zc === 'function' && Math.abs(z - m3zc(x)) < 5.5) return; /* nunca encima de la carretera */ const sp0 = { x, z, s: s * rnd(0.88, 1.12), ry: rnd(0, 6.28) }; treeSpots[kind].push(sp0); if (IS_PC && BUSH_K.test(kind)) { BUSHES.push({ x, z, r: TREE3D[kind][1] * s + 0.25, sp: sp0, sh: 0 }); return; } blockers.push({ x, z, r: TREE3D[kind][1] * s }); }
-for (let i = 0; i < 46; i++) { const a = Math.random(); let x, z; if (a < 0.33) { x = rnd(-135, -92); z = rnd(-135, 38); } else if (a < 0.66) { x = rnd(92, 135); z = rnd(-135, 38); } else { x = rnd(-135, 135); z = rnd(-135, -92); } tree3d(Math.random() < 0.6 ? 'pino' : 'carrasco', x, z, rnd(0.85, 1.15)); } // monte fuera del pueblo
+for (let i = 0; i < (PCX ? 0 : 46); i++) { const a = Math.random(); let x, z; if (a < 0.33) { x = rnd(-135, -92); z = rnd(-135, 38); } else if (a < 0.66) { x = rnd(92, 135); z = rnd(-135, 38); } else { x = rnd(-135, 135); z = rnd(-135, -92); } tree3d(Math.random() < 0.6 ? 'pino' : 'carrasco', x, z, rnd(0.85, 1.15)); } // monte fuera del pueblo
 let treesCut = 0;
 function placeTrees3D() {
   for (const kind in treeSpots) {
@@ -2152,7 +2165,24 @@ function mxLie(o) { const b = o.userData.bones, h = b.hips; if (!h) return; cons
   let mn = 1e9; for (const x of Object.values(b)) { if (!x || !x.getWorldPosition) continue; const y = x.getWorldPosition(_lv).y; if (y < mn) mn = y; } const dy = mn - (o.position.y + 0.07); if (dy <= 0.005) return;
   const a0 = h.parent.worldToLocal(o.localToWorld(new THREE.Vector3(0, 0, 0))), a1 = h.parent.worldToLocal(o.localToWorld(new THREE.Vector3(0, 0, 0)).add(new THREE.Vector3(0, -dy, 0))); h.position.add(a1.sub(a0)); }
 function rollZType() { let r = Math.random(); for (const k in ZTYPES) { r -= ZTYPES[k].p; if (r <= 0) return k; } return 'lento'; }
-function spawnZombie(want, forceType) {
+// colores de ropa: un tinte en el shader gira el tono de lo que tiene color (la piel no); modo 1 = pinta de un tono concreto
+const ZDYE_GLSL = `{ vec3 c = diffuseColor.rgb; float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), d = mx - mn, sat = d / (mx + 1e-3);
+  float hu = d < 1e-4 ? 0.0 : (mx == c.r ? mod((c.g - c.b) / d, 6.0) : (mx == c.g ? (c.b - c.r) / d + 2.0 : (c.r - c.g) / d + 4.0)) / 6.0;
+  float skin = (hu < 0.11 || hu > 0.96) ? 1.0 - smoothstep(0.45, 0.7, sat) : 0.0; float mk = smoothstep(0.14, 0.3, sat) * (1.0 - skin);
+  vec3 k = vec3(0.57735), rot; if (uDye.w > 0.5) { vec3 rg = clamp(abs(mod(uDye.x * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); rot = mix(vec3(1.0), rg, clamp(sat * 1.5 + 0.5, 0.0, 1.0)) * max(mx, 0.3) * 1.05; }
+  else { float cs = cos(uDye.x), sn = sin(uDye.x); rot = c * cs + cross(k, c) * sn + k * dot(k, c) * (1.0 - cs); }
+  float l = dot(rot, vec3(0.299, 0.587, 0.114)); rot = mix(vec3(l), rot, 1.0 + uDye.z) * (1.0 - uDye.y); diffuseColor.rgb = mix(c, clamp(rot, 0.0, 1.0), mk); }`;
+function zDye(o, hue, dark, vivid, mode) { o.traverse(m => { if (!m.isMesh || !m.material || !m.material.map) return; const mat = m.material, u = { value: new THREE.Vector4(hue, dark, vivid, mode) };
+  mat.onBeforeCompile = sh => { sh.uniforms.uDye = u; sh.fragmentShader = 'uniform vec4 uDye;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + ZDYE_GLSL); }; mat.customProgramCacheKey = () => 'zdye'; mat.needsUpdate = true; }); }
+// variantes con nombre: un tipo base + ropa de un color + accesorio (sin tocar el comportamiento de cada tipo)
+const ZVAR = {
+  bombero:   { type: 'grandullon', acc: 'casco_bombero', hp: 2, hue: 0.01, mode: 1, dark: 0.0 },
+  vigilante: { type: 'grandullon', acc: 'gorra', hp: 1, hue: 0.14, mode: 1, dark: 0.05 },
+  turista:   { type: 'chillon', acc: 'gafas_sol', vivid: 0.55 },
+  ahogado:   { type: 'lento', hue: 0.5, mode: 1, dark: 0.3, slow: 0.8 },
+  evacuado:  { type: 'lento', bag: true, vivid: 0.2 } };
+function spawnZombie(want, forceType, variant) {
+  const V = IS_PC && variant && ZVAR[variant]; if (V) forceType = V.type;
   const pool = ZKEYS.filter(k => models[k]), type = forceType && ZTYPES[forceType] ? forceType : rollZType(), T = ZTYPES[type];
   let key = want && models[want] ? want : null;
   if (!key) { let r = Math.random(); for (const [k, p] of ZTYPEKEYS[type] || []) { if (r < p && models[k]) { key = k; break; } r -= p; } }
@@ -2167,6 +2197,9 @@ function spawnZombie(want, forceType) {
   else if (type === 'grandullon' && Math.random() < 0.6) { wearOn(o, pick(['casco_militar', 'casco_moto', 'casco_bombero'])); zb.hp = zb.T.hp + 2; zb.armor = true; }
   else if (Math.random() < 0.3) wearOn(o, pick(['gorra', 'gorra', 'gafas_sol', 'mascarilla', 'panuelo', 'mascarilla']));
   if (type !== 'grandullon' && Math.random() < 0.12) giveBag(zb); // zombi mochilero
+  if (IS_PC) { if (V) { zb.variant = variant; if (V.acc && !noAcc) { wearOn(o, V.acc); } if (V.hp) { zb.hp = zb.T.hp + V.hp + (zb.armor ? 2 : 0); zb.armor = true; } if (V.bag && !zb.bag) giveBag(zb); if (V.slow) zb.speed *= V.slow;
+      if (V.mode) zDye(o, V.hue + rnd(-0.02, 0.02), V.dark || 0, 0, 1); else zDye(o, rnd(0, 6.28), 0, V.vivid || 0, 0); }
+    else if (Math.random() < 0.5) zDye(o, rnd(0.7, 5.6), rnd(0, 0.2), rnd(-0.05, 0.3), 0); } /* PC: la mitad con la ropa de otro color */
   scene.add(o); zombies.push(zb); return zb;
 }
 function assignKeyZombie() { if (has('llave_bodega') || FLAGS.keyTaken || SECRETS_DONE.has(2)) return; const z = zombies[3] || zombies[0]; if (!z) return; respawn(z); z.keyItem = 'llave_bodega'; z.pos.set(-15, 0, 44); z.T = ZTYPES.lento; }
@@ -3247,6 +3280,7 @@ function update(dt) {
       if (z.dead > SINK + 3) { z.obj.visible = false; } if (z.dead > SINK + 14) respawn(z);
       continue;
     }
+    if (PCX && z.state !== 'chase' && !z.sleep && !z.siege && Math.abs(z.pos.x - player.pos.x) + Math.abs(z.pos.z - player.pos.z) > 110 && !(z.pos.z > 200)) { if (z.obj.visible) { z.obj.visible = false; z.farHid = 1; } continue; } else if (z.farHid) { z.obj.visible = true; z.farHid = 0; }
     if ((z.preyT = (z.preyT || 0) - dt) <= 0) { z.preyT = 0.6; z.prey = null; // ¿hay un vecino más cerca que tú? va a por él
       let bd = Math.min(9, Math.hypot(player.pos.x - z.pos.x, player.pos.z - z.pos.z) + (ROOF.on ? 80 : 0) - 0.5); const zin = inside(z.pos.x, z.pos.z);
       for (const o of NPCS) { const U = o.userData; if (!U.key || U.down > 0) continue; const e = Math.hypot(o.position.x - z.pos.x, o.position.z - z.pos.z); if (e < bd && inside(o.position.x, o.position.z) === zin) { bd = e; z.prey = o; } } }
@@ -5702,16 +5736,16 @@ const railMat = new THREE.MeshStandardMaterial({ color: 0x4a3322, roughness: 0.7
 function railRun(G, ax, az, bx, bz, y) { const L = Math.hypot(bx - ax, bz - az); if (L < 0.1) return; const ry = -Math.atan2(bz - az, bx - ax), n = Math.max(1, Math.round(L / 0.6));
   for (const [h, t] of [[0.95, 0.07], [0.5, 0.04]]) { const r = new THREE.Mesh(new THREE.BoxGeometry(L, t, t), railMat); r.position.set((ax + bx) / 2, y + h, (az + bz) / 2); r.rotation.y = ry; r.castShadow = true; G.add(r); }
   for (let i = 0; i <= n; i++) { const k = i / n, p = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.95, 0.06), railMat); p.position.set(ax + (bx - ax) * k, y + 0.475, az + (bz - az) * k); p.castShadow = true; G.add(p); } }
-function pcxHouse(lot, i) {
+function pcxHouse(lot, i, opt = {}) {
   let [x0, z0, x1, z1, door, shop] = lot; const R = pcxRng(9001 + i * 131), pk = a => a[Math.floor(R() * a.length)];
   x0 += 0.13; x1 -= 0.13; const W = x1 - x0, D = z1 - z0, dS = door === 'S', fz = dS ? z1 : z0, iz = dS ? -1 : 1, H = 6.4, UP = 3.2;
   const P = (u, v) => [x0 + u, fz + iz * v], FRONT = dS ? 0 : Math.PI, BACK = dS ? Math.PI : 0; // FRONT: el frente del mueble mira a la calle
   const shopName = shop ? pk(['Tienda de ultramarinos', 'Ferretería de la Ladera', 'Mercería', 'Panadería', 'Tienda de comestibles']) : null;
-  const name = shop ? shopName : 'Casa de la Ladera';
-  const wall = pk(['t_pared_encalada', 't_revoque_blanco', 't_estuco_ocre', 't_estuco_rosa', 't_revoque_amarillo', 't_yeso_pastel', 't_muro_piedra_pueblo', 't_pared_encalada']);
+  const name = opt.name || (shop ? shopName : 'Casa de la Ladera');
+  const wall0 = pk(['t_pared_encalada', 't_revoque_blanco', 't_estuco_ocre', 't_estuco_rosa', 't_revoque_amarillo', 't_yeso_pastel', 't_muro_piedra_pueblo', 't_pared_encalada']);
   const win = pk(['v_verde', 'v_contraventana_abierta', 'v_marron', 'v_verde_ab', 'v_contraventana_cerrada']);
   const dsd = dS ? 'S' : 'N', bsd = dS ? 'N' : 'S', at = 0.3;
-  const o = { name, x0, z0, x1, z1, h: H, wall, floor: shop ? 't_terrazo' : pk(['t_barro_cocido', 't_hidraulica_azul', 't_terrazo', 't_damero']), split: 'z', roofCol: 0xa2492b,
+  const wall = opt.wall || wall0, o = { name, x0, z0, x1, z1, h: H, wall, floor: shop ? 't_terrazo' : pk(['t_barro_cocido', 't_hidraulica_azul', 't_terrazo', 't_damero']), split: 'z', roofCol: opt.roofCol || 0xa2492b,
     doors: [{ side: dsd, at, w: 1.3, sprite: shop ? 'p_cristal' : pk(['p_verde', 'p_marron']) }],
     decals: [[dsd, 0.75, 1.55, shop ? 2.2 : 1.25, shop ? 1.9 : 1.35, shop ? 'v_escaparate' : win], [dsd, 0.3, 4.75, 1.1, 1.3, win], [dsd, 0.75, 4.75, 1.1, 1.3, win], [bsd, 0.65, 4.75, 1.0, 1.2, win], [bsd, 0.6, 1.6, 0.9, 1.0, 'v_reja']] };
   building(o); o.up = UP; o.rset = 'h' + i; o.pcx = 1; PCX_B.push(o);
@@ -5760,10 +5794,7 @@ function pcxLadera() {
   // farolas, macetas y algún coche viejo en las calles
   for (const zs of [-120, -147, -174]) for (const x of [-40, -16, 16, 40]) { prop3d('m_farola', x, zs + (x % 32 ? 2.3 : -2.3), 3.8, 0, 0.15); }
   for (const [x, z] of [[1.8, -100], [-1.8, -138], [1.8, -160], [-1.8, -186]]) prop3d('m_farola', x, z, 3.8, 0, 0.15);
-  // límites del mapa ampliado
-  limitLine(-86.4, -86.4, -57.5, -86.4); limitLine(52.5, -86.4, 86.4, -86.4);
-  limitLine(-57.5, -207.5, -57.5, -86.4); limitLine(52.5, -207.5, 52.5, -86.4); limitLine(-57.5, -207.5, 52.5, -207.5);
-  outShade(-146.4, -267.5, -57.5, -86.4); outShade(52.5, -267.5, 146.4, -86.4); outShade(-57.5, -267.5, 52.5, -207.5); }
+}
 // ---------- PC · ambiente y registro (estilo Zomboid sencillo) ----------
 // Hierba alta que se mueve con el viento y se aparta al pasar (hace ruido de roce), altillos de cocina y armarios de baño.
 const GRASS = { mesh: null, mat: null, cells: new Set(), t: 0, rs: 0, lx: 0, lz: 0 };
@@ -5954,11 +5985,226 @@ function pcxLate() {
   searchables.push(...FILL_S); FILL_S.length = 0;
   pcxGrass(); pcxCabinets(); pcxTaps(); // al final de la carga: registros de la ampliación y unos zombis por las calles nuevas
   searchables.push(...PCX_S);
-  SHIPZ.ladera = [10, laderaSpot]; }
+  SHIPZ.ladera = [10, laderaSpot]; for (const Z of PCX_ZONES) SHIPZ[Z.n] = [Z.cnt, () => zoneSpot(Z)]; }
 function laderaSpot() { for (let i = 0; i < 40; i++) { const [x, z] = pick([[rnd(-50, 46), pick([-120, -147, -174]) + rnd(-1.5, 1.5)], [rnd(-2, 2), rnd(-200, -95)]]); if (Math.hypot(x - player.pos.x, z - player.pos.z) > 16) return [x, z]; } return [0, -190]; }
+const CALA_LOTS = [["especial",22,-200,34,-190,"S","Ermita de la Ladera",1,""],["especial",-6,-205,6,-195,"S","Depósito de agua",1,""],["publico",-140,-200,-95,-178,"S","Colegio (centro de evacuación)",2,""],["publico",-140,-165,-110,-150,"E","Polideportivo (vestuarios)",1,""],["adosado",-278,-144,-271.5,-134,"S","Adosado",2,"B"],["adosado",-267,-144,-260.5,-134,"S","Adosado",2,""],["adosado",-256,-144,-249.5,-134,"S","Adosado",2,""],["adosado",-245,-144,-238.5,-134,"S","Adosado",2,"B"],["adosado",-234,-144,-227.5,-134,"S","Adosado",2,""],["adosado",-223,-144,-216.5,-134,"S","Adosado",2,""],["adosado",-212,-144,-205.5,-134,"S","Adosado",2,"B"],["adosado",-201,-144,-194.5,-134,"S","Adosado",2,""],["adosado",-190,-144,-183.5,-134,"S","Adosado",2,""],["adosado",-179,-144,-172.5,-134,"S","Adosado",2,"B"],["adosado",-278,-126,-271.5,-116,"N","Adosado",2,"B"],["adosado",-267,-126,-260.5,-116,"N","Adosado",2,""],["adosado",-256,-126,-249.5,-116,"N","Adosado",2,""],["adosado",-245,-126,-238.5,-116,"N","Adosado",2,"B"],["adosado",-234,-126,-227.5,-116,"N","Adosado",2,""],["adosado",-223,-126,-216.5,-116,"N","Adosado",2,""],["adosado",-212,-126,-205.5,-116,"N","Adosado",2,"B"],["adosado",-201,-126,-194.5,-116,"N","Adosado",2,""],["adosado",-190,-126,-183.5,-116,"N","Adosado",2,""],["adosado",-179,-126,-172.5,-116,"N","Adosado",2,"B"],["adosado",-278,-179,-271.5,-169,"S","Adosado",2,"B"],["adosado",-267,-179,-260.5,-169,"S","Adosado",2,""],["adosado",-256,-179,-249.5,-169,"S","Adosado",2,""],["adosado",-245,-179,-238.5,-169,"S","Adosado",2,"B"],["adosado",-234,-179,-227.5,-169,"S","Adosado",2,""],["adosado",-223,-179,-216.5,-169,"S","Adosado",2,""],["adosado",-212,-179,-205.5,-169,"S","Adosado",2,"B"],["adosado",-201,-179,-194.5,-169,"S","Adosado",2,""],["adosado",-190,-179,-183.5,-169,"S","Adosado",2,""],["adosado",-179,-179,-172.5,-169,"S","Adosado",2,"B"],["adosado",-278,-161,-271.5,-151,"N","Adosado",2,"B"],["adosado",-267,-161,-260.5,-151,"N","Adosado",2,""],["adosado",-256,-161,-249.5,-151,"N","Adosado",2,""],["adosado",-245,-161,-238.5,-151,"N","Adosado",2,"B"],["adosado",-234,-161,-227.5,-151,"N","Adosado",2,""],["adosado",-223,-161,-216.5,-151,"N","Adosado",2,""],["adosado",-212,-161,-205.5,-151,"N","Adosado",2,"B"],["adosado",-201,-161,-194.5,-151,"N","Adosado",2,""],["adosado",-190,-161,-183.5,-151,"N","Adosado",2,""],["adosado",-179,-161,-172.5,-151,"N","Adosado",2,"B"],["adosado",-278,-214,-271.5,-204,"S","Adosado",2,"B"],["adosado",-267,-214,-260.5,-204,"S","Adosado",2,""],["adosado",-256,-214,-249.5,-204,"S","Adosado",2,""],["adosado",-245,-214,-238.5,-204,"S","Adosado",2,"B"],["adosado",-234,-214,-227.5,-204,"S","Adosado",2,""],["adosado",-223,-214,-216.5,-204,"S","Adosado",2,""],["adosado",-212,-214,-205.5,-204,"S","Adosado",2,"B"],["adosado",-201,-214,-194.5,-204,"S","Adosado",2,""],["adosado",-190,-214,-183.5,-204,"S","Adosado",2,""],["adosado",-179,-214,-172.5,-204,"S","Adosado",2,"B"],["adosado",-278,-196,-271.5,-186,"N","Adosado",2,"B"],["adosado",-267,-196,-260.5,-186,"N","Adosado",2,""],["adosado",-256,-196,-249.5,-186,"N","Adosado",2,""],["adosado",-245,-196,-238.5,-186,"N","Adosado",2,"B"],["adosado",-234,-196,-227.5,-186,"N","Adosado",2,""],["adosado",-223,-196,-216.5,-186,"N","Adosado",2,""],["adosado",-212,-196,-205.5,-186,"N","Adosado",2,"B"],["adosado",-201,-196,-194.5,-186,"N","Adosado",2,""],["adosado",-190,-196,-183.5,-186,"N","Adosado",2,""],["adosado",-179,-196,-172.5,-186,"N","Adosado",2,"B"],["bloque",-155,-96,-127,-82,"N","Bloque de correos (4 plantas)",4,""],["local",-122,-95,-104,-84,"N","Clínica veterinaria",1,""],["local",-185,-95,-165,-84,"N","Guardería (cerrada)",1,""],["especial",-205,-20,-160,5,"S","Hotel Sol de la Cala (4 plantas)",4,""],["bloque",-260,-15,-230,5,"S","Apartamentos de playa A (3 plantas)",3,""],["bloque",-140,-15,-110,5,"S","Apartamentos de playa B (3 plantas)",3,""],["local",-285,8,-275,15,"S","Heladería",1,""],["local",-252,8,-242,15,"S","Alquiler de bicis",1,""],["local",-219,8,-209,15,"S","Tienda de surf",1,""],["local",-126,8,-116,15,"S","Bar de playa",1,""],["local",-93,8,-83,15,"S","Quiosco",1,""],["chalet",70,-110,83,-100,"N","Chalet 1",2,"P"],["chalet",106,-110,119,-100,"N","Chalet 2",2,"SP"],["chalet",142,-110,155,-100,"N","Chalet 3",2,"P"],["chalet",70,-167,83,-157,"S","Chalet 4",2,"P"],["chalet",106,-167,119,-157,"S","Chalet 5",2,"P"],["chalet",142,-167,155,-157,"S","Chalet 6",2,"P"],["chalet",70,-145,83,-135,"N","Chalet 7",2,"SP"],["chalet",106,-145,119,-135,"N","Chalet 8",2,"P"],["chalet",142,-145,155,-135,"N","Chalet 9",2,"P"],["chalet",70,-202,83,-192,"S","Chalet 10",2,"P"],["chalet",106,-202,119,-192,"S","Chalet 11",2,"SP"],["chalet",142,-202,155,-192,"S","Chalet 12",2,"P"],["chalet",70,-180,83,-170,"N","Chalet 13",2,"P"],["chalet",106,-180,119,-170,"N","Chalet 14",2,"P"],["chalet",142,-180,155,-170,"N","Chalet 15",2,"P"],["local",66,-98,76,-93,"E","Caseta del vigilante (cuadro de llaves)",1,""],["cc",200,-300,288,-252,"S","Centro comercial La Rotonda (2 plantas)",2,""],["local",150,-275,170,-262,"E","Gasolinera nueva",1,""],["nave",135,-34,175,-9,"S","Cooperativa agrícola",1,"S"],["nave",212,-34,247,-9,"S","Almacén de materiales",1,""],["nave",255,-34,285,-12,"S","Parque de bomberos",1,""],["nave",135,8,185,38,"N","Desguace (patio)",1,""],["nave",212,8,242,28,"N","Nave 1",1,""],["nave",255,8,285,28,"N","Nave 2",1,""],["invernadero",55,-305,85,-285,"S","Invernadero",1,""],["invernadero",93,-305,123,-285,"S","Invernadero",1,""],["invernadero",131,-305,161,-285,"S","Invernadero",1,""],["invernadero",55,-278,85,-258,"S","Invernadero",1,""],["invernadero",93,-278,123,-258,"S","Invernadero",1,""],["invernadero",131,-278,161,-258,"S","Invernadero",1,""],["caseta",40,-262,52,-254,"S","Casa del vivero",1,""],["caseta",-250,-285,-242,-279,"S","Caseta de aperos",1,""],["caseta",-170,-285,-162,-279,"S","Caseta de aperos",1,""],["caseta",-90,-285,-82,-279,"S","Caseta de aperos",1,""],["caseta",-10,-285,-2,-279,"S","Caseta de aperos",1,""],["caseta",-256,-404,-251,-400,"S","Caseta de huerto",1,""],["caseta",-220,-404,-215,-400,"S","Caseta de huerto",1,""],["caseta",-184,-404,-179,-400,"S","Caseta de huerto",1,""],["caseta",-148,-404,-143,-400,"S","Caseta de huerto",1,""],["caseta",-112,-404,-107,-400,"S","Caseta de huerto",1,""],["caseta",-76,-404,-71,-400,"S","Caseta de huerto",1,""],["caseta",-40,-404,-35,-400,"S","Caseta de huerto",1,""],["caseta",-4,-404,1,-400,"S","Caseta de huerto",1,""],["caseta",32,-404,37,-400,"S","Caseta de huerto",1,""],["caseta",68,-404,73,-400,"S","Caseta de huerto",1,""],["caseta",104,-404,109,-400,"S","Caseta de huerto",1,""],["caseta",140,-404,145,-400,"S","Caseta de huerto",1,""],["caseta",176,-404,181,-400,"S","Caseta de huerto",1,""],["caseta",-256,-371,-251,-367,"S","Caseta de huerto",1,""],["caseta",-220,-371,-215,-367,"S","Caseta de huerto",1,""],["caseta",-184,-371,-179,-367,"S","Caseta de huerto",1,""],["caseta",-148,-371,-143,-367,"S","Caseta de huerto",1,""],["caseta",-112,-371,-107,-367,"S","Caseta de huerto",1,""],["caseta",-76,-371,-71,-367,"S","Caseta de huerto",1,""],["caseta",-40,-371,-35,-367,"S","Caseta de huerto",1,""],["caseta",-4,-371,1,-367,"S","Caseta de huerto",1,""],["caseta",32,-371,37,-367,"S","Caseta de huerto",1,""],["caseta",68,-371,73,-367,"S","Caseta de huerto",1,""],["caseta",104,-371,109,-367,"S","Caseta de huerto",1,""],["caseta",140,-371,145,-367,"S","Caseta de huerto",1,""],["caseta",176,-371,181,-367,"S","Caseta de huerto",1,""]];
+const CALA_GARDENS = [[-90,-200,-72,-186,"huerto escolar"],[-200,-20,-165,-18,"azotea del hotel (huerto urbano)"],[85,-110,95,-100,"jardín (cavar)"],[121,-110,131,-100,"jardín (cavar)"],[157,-110,167,-100,"jardín (cavar)"],[85,-167,95,-157,"jardín (cavar)"],[121,-167,131,-157,"jardín (cavar)"],[157,-167,167,-157,"jardín (cavar)"],[85,-145,95,-135,"jardín (cavar)"],[121,-145,131,-135,"jardín (cavar)"],[157,-145,167,-135,"jardín (cavar)"],[85,-202,95,-192,"jardín (cavar)"],[121,-202,131,-192,"jardín (cavar)"],[157,-202,167,-192,"jardín (cavar)"],[85,-180,95,-170,"jardín (cavar)"],[121,-180,131,-170,"jardín (cavar)"],[157,-180,167,-170,"jardín (cavar)"],[57,-303,83,-287,"invernadero"],[95,-303,121,-287,"invernadero"],[133,-303,159,-287,"invernadero"],[57,-276,83,-260,"invernadero"],[95,-276,121,-260,"invernadero"],[133,-276,159,-260,"invernadero"],[-280,-405,-250,-379,"huerta familiar"],[-244,-405,-214,-379,"huerta familiar"],[-208,-405,-178,-379,"huerta familiar"],[-172,-405,-142,-379,"huerta familiar"],[-136,-405,-106,-379,"huerta familiar"],[-100,-405,-70,-379,"huerta familiar"],[-64,-405,-34,-379,"huerta familiar"],[-28,-405,2,-379,"huerta familiar"],[8,-405,38,-379,"huerta familiar"],[44,-405,74,-379,"huerta familiar"],[80,-405,110,-379,"huerta familiar"],[116,-405,146,-379,"huerta familiar"],[152,-405,182,-379,"huerta familiar"],[-280,-372,-250,-346,"huerta familiar"],[-244,-372,-214,-346,"huerta familiar"],[-208,-372,-178,-346,"huerta familiar"],[-172,-372,-142,-346,"huerta familiar"],[-136,-372,-106,-346,"huerta familiar"],[-100,-372,-70,-346,"huerta familiar"],[-64,-372,-34,-346,"huerta familiar"],[-28,-372,2,-346,"huerta familiar"],[8,-372,38,-346,"huerta familiar"],[44,-372,74,-346,"huerta familiar"],[80,-372,110,-346,"huerta familiar"],[116,-372,146,-346,"huerta familiar"],[152,-372,182,-346,"huerta familiar"]];
+// ============ CALA MORENA AMPLIADA (PC): barrios nuevos, carreteras, tren, huertas y arbolado ============
+const CALA_ROADS = [
+  [[[90, -9.5], [96, -9.5], [96, -38]], 7], [[[96, -9.5], [96, 0]], 7], [[[96, -38], [185, -55], [185, -240]], 8], [[[185, -240], [185, -420]], 8], [[[185, -55], [200, -45]], 7],
+  [[[185, -240], [290, -240]], 7], [[[185, -240], [-40, -240], [-285, -240]], 6], [[[0, -205], [0, -240]], 6],
+  [[[-62, -92], [-62, -205]], 6], [[[-190, -100], [-62, -100], [-25, -88]], 7], [[[-162, -100], [-162, -240]], 6],
+  [[[-280, -130], [-165, -130]], 6], [[[-280, -165], [-165, -165]], 6], [[[-280, -200], [-165, -200]], 6],
+  [[[-52, -120], [-62, -120]], 5], [[[-52, -147], [-62, -147]], 5], [[[-52, -174], [-62, -174]], 5], [[[48, -120], [62, -120]], 5], [[[48, -147], [62, -147]], 5], [[[48, -174], [62, -174]], 5],
+  [[[-55, 20], [-290, 22]], 8], [[[-62, 20], [-62, -92]], 5], [[[62, -92], [62, -200]], 6],
+  [[[62, -115], [181, -115]], 5], [[[62, -150], [181, -150]], 5], [[[62, -185], [181, -185]], 5],
+  [[[95, 0], [290, 0]], 8], [[[200, -45], [200, 40]], 7]];
+const CALA_SKIP = /^(Ermita|Depósito)/;
+function pcxCala() {
+  const Rn = pcxRng(4242), rr = (a, b) => a + (b - a) * Rn(), pk = a => a[Math.floor(Rn() * a.length)];
+  const LOTS = CALA_LOTS.filter(l => !CALA_SKIP.test(l[6]));
+  // ---------- suelo, mar y playas ----------
+  rect(-312, -434, 312, 41.7, 't_hierba_seca', 6, -0.03);
+  const st2 = seaTex.clone(); st2.needsUpdate = true; st2.repeat.set(52, 14);
+  const sea2 = new THREE.Mesh(new THREE.PlaneGeometry(900, 260), new THREE.MeshStandardMaterial({ map: st2, roughness: 0.25, metalness: 0.1, color: 0xcfe9ee })); sea2.rotation.x = -Math.PI / 2; sea2.position.set(0, -1.13, 172); scene.add(sea2);
+  noisyPatch(-292, 22, -90, 45.2, 't_arena', 4, 0.01, 1.4, 0.7); shoreMesh(-298, -92, 38, 60); shoreMesh(92, 298, 36, 52, 40.6, 't_guijarros');
+  // ---------- carreteras y calles (cada una un pelín más alta que la anterior para que no parpadeen) ----------
+  const strip = (ax, az, bx, bz, w, tn, sc, y) => { const L = Math.hypot(bx - ax, bz - az), m = new THREE.Mesh(new THREE.PlaneGeometry(L + 0.02, w), new THREE.MeshStandardMaterial({ map: tex(tn, L / sc, w / sc), roughness: 0.95 }));
+    m.rotation.order = 'YXZ'; m.rotation.x = -Math.PI / 2; m.rotation.y = -Math.atan2(bz - az, bx - ax); m.position.set((ax + bx) / 2, y, (az + bz) / 2); m.receiveShadow = true; scene.add(m); return m; };
+  const segs = [], dashes = []; let ri = 0;
+  for (const [pts, w] of CALA_ROADS) { const y = 0.0125 + (ri++) * 0.0003;
+    for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz, nz = ux; segs.push([ax, az, bx, bz, w]);
+      strip(ax, az, bx, bz, w, 't_asfalto', 5, y);
+      if (w >= 6) for (const s of [-1, 1]) { const o = (w / 2 + 0.85) * s; strip(ax + nx * o, az + nz * o, bx + nx * o, bz + nz * o, 1.7, 't_panot', 1.6, 0.009); }
+      if (w >= 7) for (let t = 3; t < L - 2; t += 6) dashes.push([ax + ux * t, az + uz * t, -Math.atan2(uz, ux), y + 0.004]); }
+    for (let i = 1; i < pts.length - 1; i++) { const c = new THREE.Mesh(new THREE.CircleGeometry(w / 2, 14), new THREE.MeshStandardMaterial({ map: tex('t_asfalto', w / 5, w / 5), roughness: 0.95 })); c.rotation.x = -Math.PI / 2; c.position.set(pts[i][0], y, pts[i][1]); c.receiveShadow = true; scene.add(c); } }
+  { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 0.01, 0.14), new THREE.MeshStandardMaterial({ color: 0xe3dfcf, roughness: 0.9 }), dashes.length), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1);
+    dashes.forEach(([x, z, a, y], i) => { Q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), a); M4.compose(V.set(x, y, z), Q, S1); im.setMatrixAt(i, M4); }); scene.add(im); }
+  const nearRoad = (x, z, m = 0) => segs.some(([ax, az, bx, bz, w]) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz; let t = ((x - ax) * dx + (z - az) * dz) / l2; t = Math.max(0, Math.min(1, t)); return Math.hypot(x - ax - dx * t, z - az - dz * t) < w / 2 + m; });
+  const inLot = (x, z, m = 0) => LOTS.some(l => x > l[1] - m && x < l[3] + m && z > l[2] - m && z < l[4] + m) || buildings.some(b => x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m);
+  const inGarden = (x, z, m = 0) => CALA_GARDENS.some(g => x > g[0] - m && x < g[2] + m && z > g[1] - m && z < g[3] + m);
+  const clear = (x, z, m = 2) => !nearRoad(x, z, m) && !inLot(x, z, m) && !inGarden(x, z, m);
+  // ---------- helpers de muebles ----------
+  const slot = (key, x, z, h, ry, r, kind, y = 0, roofSet = null) => { propSlots.push({ key, x, z, h, ry, y: y || undefined }); if (r) blockers.push({ x, z, r }); if (kind) PCX_S.push({ x, z, w: Math.max(r, 0.3) * 2 + 0.2, d: Math.max(r, 0.3) * 2 + 0.2, ry: 0, kind, mesh: null, done: false, roof: roofSet }); };
+  const NR = { N: 0, S: Math.PI, W: Math.PI / 2, E: -Math.PI / 2 };
+  const doorPt = (o, d) => { const s = { N: [o.x0, o.z0, o.x1, o.z0], S: [o.x0, o.z1, o.x1, o.z1], W: [o.x0, o.z0, o.x0, o.z1], E: [o.x1, o.z0, o.x1, o.z1] }[d.side]; return [s[0] + (s[2] - s[0]) * d.at, s[1] + (s[3] - s[1]) * d.at]; };
+  const nearDoor = (o, x, z, m = 2.4) => (o.doors || []).some(d => { const [dx, dz] = doorPt(o, d); return Math.hypot(dx - x, dz - z) < m; });
+  // fila de muebles pegada a una pared (mirando hacia dentro)
+  const wallRow = (o, side, key, h, r, kind, gap, a = 1.6, b = 1.6, off = 0.5) => { const L = side === 'N' || side === 'S' ? o.x1 - o.x0 : o.z1 - o.z0;
+    for (let t = a; t <= L - b; t += gap) { const x = side === 'W' ? o.x0 + off : side === 'E' ? o.x1 - off : o.x0 + t, z = side === 'N' ? o.z0 + off : side === 'S' ? o.z1 - off : o.z0 + t; if (nearDoor(o, x, z, 2.2)) continue; slot(key, x, z, h, NR[side], r, kind); } };
+  // objetos sueltos repartidos por dentro sin tapar la puerta
+  const stock = (o, list, m = 1.5) => { const placed = [];
+    for (const [key, h, r, kind, n] of list) for (let k = 0; k < n; k++) for (let tr = 0; tr < 30; tr++) { const x = rr(o.x0 + m, o.x1 - m), z = rr(o.z0 + m, o.z1 - m); if (nearDoor(o, x, z, 2.6) || placed.some(p => Math.hypot(p[0] - x, p[1] - z) < p[2] + r + 0.7)) continue;
+      if (blockers.some(q => q.x > o.x0 && q.x < o.x1 && q.z > o.z0 && q.z < o.z1 && Math.hypot(q.x - x, q.z - z) < q.r + r + 0.5)) continue; placed.push([x, z, r]); slot(key, x, z, h, pk([0, Math.PI / 2, Math.PI, -Math.PI / 2]) + rr(-0.12, 0.12), r, kind); break; } };
+  const outside = (x, z, key, h, r, kind) => { if (!clear(x, z, 0.3) && !nearRoad(x, z, -1)) { } slot(key, x, z, h, rr(0, 6.28), r, kind); };
+  const farola = (x, z) => prop3d('m_farola', x, z, 3.8, 0, 0.15);
+  const CC = [0xb23a2a, 0x2f4f7a, 0xc9c4b6, 0x3d6b4a, 0xd9b44a, 0x555a5e, 0x7a3f2e, 0x1f2a3a];
+  const mkCar = (x, z, ry) => { try { car(x, z, ry, pk(CC)); } catch (e) { } };
+  // ---------- farolas y coches abandonados en las carreteras ----------
+  for (const [ax, az, bx, bz, w] of segs) { if (w < 6) continue; const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L; let side = 1;
+    for (let t = 14; t < L - 6; t += 34) { side = -side; const x = ax + ux * t - uz * (w / 2 + 2.3) * side, z = az + uz * t + ux * (w / 2 + 2.3) * side; if (!inLot(x, z, 1.5) && !inGarden(x, z, 1)) farola(x, z); } }
+  for (const [x, z, ry] of [[96, -22, 1.57], [120, -45, 0.2], [150, -50, 0.25], [185, -90, 0], [187, -130, 0.1], [183, -200, 0], [188, -290, 0], [185, -380, 0], [-90, 20.5, 1.57], [-170, 21, 1.55], [-220, 21.5, 1.57], [130, 1.5, 1.57], [240, -1.5, 1.57], [150, -240, 1.57], [20, -241, 1.57], [-120, -241, 1.57], [-190, -131, 1.57], [-62, -150, 0], [62, -140, 0], [110, -116, 1.57]]) mkCar(x, z, ry);
+  // ---------- casas adosadas y chalets ----------
+  const WALLS_H = ['t_pared_encalada', 't_revoque_blanco', 't_estuco_ocre', 't_estuco_rosa', 't_revoque_amarillo', 't_yeso_pastel'];
+  let hk = 0, nCh = 0;
+  LOTS.forEach((l, k) => { const [t, x0, z0, x1, z1, door, nm, fl, ex] = l;
+    if (t === 'adosado') { const o = pcxHouse([x0, z0, x1, z1, door, false], 1000 + hk++, { name: 'Casa adosada', wall: WALLS_H[(k >> 2) % WALLS_H.length], roofCol: [0xa2492b, 0x9a4a30, 0x8a4a38][k % 3] });
+      if (k % 4 === 0) { const sx = (x0 + x1) / 2, sz = door === 'S' ? z1 + 4.2 : z0 - 4.2; farola(sx - 3.5, sz + (door === 'S' ? 1.3 : -1.3)); } }
+    else if (t === 'chalet') { nCh++; const o = pcxHouse([x0, z0, x1, z1, door, false], 1000 + hk++, { name: 'Casa chalet ' + nCh, wall: pk(['t_revoque_blanco', 't_estuco_ocre', 't_yeso_pastel', 't_estuco_rosa']), roofCol: pk([0xa2492b, 0x7a3a2a, 0x5a5a5e]) });
+      const back = door === 'N' ? 1 : -1, bz = back > 0 ? z1 : z0;   // jardín detrás de la casa
+      if (ex.includes('P')) { const px0 = x0 + 2.2, px1 = x1 - 2.2, pz0 = back > 0 ? bz + 1.6 : bz - 1.6 - 3.4, pz1 = pz0 + 3.4; rect(px0, pz0, px1, pz1, 't_piscina', 3, 0.02); edge(px0, pz0, px1, pz0); edge(px0, pz1, px1, pz1); edge(px0, pz0, px0, pz1); edge(px1, pz0, px1, pz1);
+        const az = back > 0 ? pz1 + 0.9 : pz0 - 0.9; slot('m_tumbona', px0 + 1.2, az, 0.5, back > 0 ? Math.PI : 0, 0.4); slot('m_tumbona', px0 + 2.6, az, 0.5, back > 0 ? Math.PI : 0, 0.4); slot('m_sombrilla', px1 - 1.2, az, 2.3, 0, 0.3); slot('m_barbacoa', x0 + 1.0, back > 0 ? bz + 1.2 : bz - 1.2, 1.9, back > 0 ? Math.PI : 0, 0.4, 'Barbacoa'); }
+      if (ex.includes('S')) { slot('m_panel_solar', x1 + 1.2, (z0 + z1) / 2 - 1, 1.3, -Math.PI / 2, 0.5); slot('m_panel_solar', x1 + 1.2, (z0 + z1) / 2 + 1, 1.3, -Math.PI / 2, 0.5, 'Batería del panel solar'); }
+      slot('m_silla_plegable', x0 - 1.2, (z0 + z1) / 2, 0.85, Math.PI / 2, 0.3); slot('m_mesa_terraza', x0 - 1.2, (z0 + z1) / 2 + 1.3, 0.75, 0, 0.45);
+      if (k % 2) slot('m_limonero', x1 + 1.5, door === 'N' ? z0 - 1.5 : z1 + 1.5, 1.3, 0, 0.4); else tree3d(pk(['olivo', 'carrasco', 'pino']), x1 + 2.5, back > 0 ? z1 + 4 : z0 - 4, rr(0.9, 1.1)); } });
+  // aparcados en las calles de adosados y chalets
+  for (const zs of [-130, -165, -200]) for (const x of [-250, -200]) mkCar(x + rr(-6, 6), zs + pk([-2.1, 2.1]), 1.57 + pk([0, Math.PI]));
+  // ---------- tiendas y edificios pequeños ----------
+  const shopDecals = (o, side, n = 2) => { const ds = []; for (const at of n === 2 ? [0.2, 0.8] : [0.5]) ds.push([side, at, 1.5, 2.0, 1.8, 'v_escaparate']); return ds; };
+  const mk = (l, extra = {}) => { const [t, x0, z0, x1, z1, door, nm] = l; const o = { name: nm, x0, z0, x1, z1, h: 3.6, wall: pk(WALLS_H), floor: 't_terrazo', split: null, roofCol: 0xa2492b, doors: [{ side: door, at: 0.5, w: 1.4, sprite: 'p_cristal' }], decals: shopDecals({}, door), ...extra }; building(o); return o; };
+  const shops = {};
+  for (const l of LOTS) { const [t, x0, z0, x1, z1, door, nm] = l; if (t !== 'local') continue;
+    if (/gasolinera/i.test(nm)) { const o = mk(l, { name: 'Tienda de la gasolinera', wall: 't_revoque_blanco', roofCol: 0x6b6f72 }); rect(x1, z0 - 3, 184, z1 + 3, 't_hormigon_puerto', 5, 0.016);
+      for (const dz of [-4.2, 0, 4.2]) { slot('m_surtidor', 178, (z0 + z1) / 2 + dz, 1.9, Math.PI / 2, 0.55); } slot('m_garrafa_gasolina', 176, z0 - 1.5, 0.5, 0, 0.25, 'Garrafa de gasolina'); slot('m_garrafa_gasolina', 176, z1 + 1.5, 0.5, 0, 0.25, 'Garrafa de gasolina'); mkCar(181, z0 + 2, 0); continue; }
+    if (/vigilante/i.test(nm)) { const o = mk(l, { name: 'Caseta del vigilante', wall: 't_muro_piedra_pueblo', doors: [{ side: door, at: 0.5, w: 1.2, sprite: 'p_marron' }], decals: [] }); slot('m_escritorio', (x0 + x1) / 2, z0 + 0.8, 0.8, 0, 0.5, 'Cuadro de llaves'); continue; }
+    const nm2 = nm.replace('Quiosco', 'Kiosco de la playa').replace(' (cerrada)', ''); const o = mk(l, { name: nm2, wall: /Bar|Kiosco|Quiosco|Helad|surf|bicis/.test(nm) ? pk(['t_revoque_blanco', 't_estuco_ocre', 't_revoque_amarillo']) : pk(WALLS_H), roofCol: 0xb35a3a });
+    if (/Helad/.test(nm)) { slot('m_carrito', x0 + 2, z0 + 1.4, 1.1, 0, 0.5, 'Carrito de helados'); slot('m_nevera_bebidas', x1 - 1, z0 + 0.7, 1.8, 0, 0.5, 'Nevera'); }
+    if (/bicis/.test(nm)) { wallRow(o, door === 'S' ? 'N' : 'S', 'm_estanteria_taller', 1.9, 0.5, 'Soporte de herramientas', 3.2); slot('m_neumaticos', x1 - 1.5, z1 - 1.5, 0.9, 0, 0.5); }
+    if (/veterinaria/.test(nm)) { slot('m_cama_hospital', x0 + 3, z0 + 1.6, 0.9, 0, 0.8, 'Maletines de equipo'); slot('m_vitrina_medica', x1 - 1, z0 + 0.6, 1.8, 0, 0.5, 'Vitrina'); slot('m_nevera_medica', x1 - 3, z0 + 0.6, 1.5, 0, 0.5, 'Nevera médica'); }
+    if (/Guardería/.test(nm)) { for (let i = 0; i < 4; i++) { slot('m_mesita', x0 + 3 + i * 3.4, z0 + 3.2, 0.45, 0, 0.35); slot('m_silla_plegable', x0 + 3 + i * 3.4, z0 + 4.0, 0.85, Math.PI, 0.25); } slot('m_cuna', x1 - 1.2, z0 + 1.2, 0.8, 0, 0.5, 'Dormitorio'); }
+    if (/Bar de playa/.test(nm)) { for (let i = 0; i < 3; i++) { slot('m_mesa_terraza', x0 - 2.6 + i * 0, z0 + 2 + i * 2.2, 0.75, 0, 0.45); slot('m_silla_plegable', x0 - 3.6, z0 + 2 + i * 2.2, 0.85, Math.PI / 2, 0.25); } }
+    if (/surf/.test(nm)) { slot('m_tumbona', x0 - 1.5, z1 + 1.8, 0.5, 0.4, 0.4); }
+    if (/Heladería|Bar de playa|Kiosco|Quiosco/.test(nm)) { slot('m_sombrilla', x0 + (x1 - x0) / 2, z1 + 2.8, 2.3, 0, 0.3); } }
+  // ---------- casetas de aperos y del vivero ----------
+  for (const l of LOTS) { const [t, x0, z0, x1, z1, door, nm] = l; if (t !== 'caseta') continue;
+    const o = { name: nm, x0, z0, x1, z1, h: 3.2, wall: pk(['t_muro_piedra_pueblo', 't_pared_encalada', 't_estuco_ocre']), floor: 't_barro_cocido', roofCol: 0x9a4a30, doors: [{ side: door, at: 0.5, w: 1.2, sprite: 'p_marron' }], decals: [[door === 'S' ? 'N' : 'S', 0.5, 1.6, 0.9, 0.9, 'v_reja']] }; building(o);
+    const back = door === 'S' ? 'N' : 'S'; wallRow(o, back, 'm_aperos', 1.2, 0.4, 'Soporte de herramientas', 2.6, 1.4, 1.4, 0.45); slot('m_estanteria_taller', x0 + 0.5, (z0 + z1) / 2, 1.9, Math.PI / 2, 0.4, 'Estantería'); 
+    const fz = door === 'S' ? z1 + 1.6 : z0 - 1.6; slot('m_compost', x1 + 1.2, fz, 0.9, 0, 0.5, 'Compostador'); if (Rn() < 0.5) slot('m_carretilla', x0 - 1.2, fz, 0.9, rr(0, 6), 0.45, 'Carro de herramientas'); }
+  // ---------- hotel, apartamentos, correos, colegio y polideportivo ----------
+  const bed = (U, x, z, ry) => { U('m_cama_doble', x, z, 0.9, ry, 'Dormitorio', 0.9); U('m_mesita_noche', x + 1.3, z + (ry ? -0.7 : 0.7), 0.55, ry, 'Mesilla', 0.25); };
+  const bedrooms = (U, g, n, step) => { for (let i = 0; i < n; i++) { const x = g.x0 + 4.2 + i * step; if (x > g.x1 - 2.2) break; U('m_cama_doble', x, g.z0 + 1.3, 0.9, 0, 'Dormitorio', 0.9); U('m_mesita_noche', x + 1.35, g.z0 + 0.4, 0.55, 0, 'Mesilla', 0.25); U('m_cama_doble', x, g.z1 - 1.3, 0.9, Math.PI, 'Dormitorio', 0.9); U('m_armario', x + 1.5, g.z1 - 0.45, 1.95, Math.PI, 'Armario del dormitorio', 0.45); if (i % 2) U('m_maleta', x - 1.6, g.z1 - 0.5, 0.45, Math.PI, 'Maleta abandonada', 0.3); } };
+  const big = (nm, wall, doorW = 2.4, extra = {}) => { const l = LOTS.find(q => q[6].startsWith(nm)); if (!l) return null; const [t, x0, z0, x1, z1, door] = l, o = { name: extra.name || nm, x0, z0, x1, z1, h: 6.4, wall, floor: extra.floor || 't_terrazo', split: extra.split || null, roofCol: 0x77797c, doors: [{ side: door, at: extra.at || 0.5, w: doorW, sprite: 'p_cristal' }], decals: [] }; building(o); o.cfg = true; return o; };
+  const hotel = big('Hotel Sol', 't_fachada_hotel', 2.6, { name: 'Hotel Sol de la Cala', floor: 't_damero' });
+  if (hotel) { const g = hotel; rect(g.x0 - 2, g.z1, g.x1 + 2, g.z1 + 10, 't_adoquin_pueblo', 3, 0.014); for (const x of [g.x0 + 6, g.x1 - 6]) farola(x, g.z1 + 8.5); for (let i = 0; i < 6; i++) slot('m_maceta', g.x0 + 2 + i * 8, g.z1 + 1.2, 0.8, 0, 0.3);
+    slot('m_sombrilla', g.x0 + 10, g.z1 + 6, 2.3, 0, 0.3); slot('m_mesa_terraza', g.x0 + 10, g.z1 + 6.4, 0.75, 0, 0.45); for (const dx of [-1.2, 1.2]) slot('m_silla_plegable', g.x0 + 10 + dx, g.z1 + 6.4, 0.85, dx > 0 ? -Math.PI / 2 : Math.PI / 2, 0.25);
+    const D = (key, x, z, h, ry, kind, r) => { slot(key, x, z, h, ry, r, kind); };
+    D('m_mostrador_recepcion', (g.x0 + g.x1) / 2 + 3.2, g.z1 - 3.4, 1.1, Math.PI, 'Mostrador de la tienda', 0.8); D('m_sofa', g.x0 + 7, g.z1 - 1.0, 0.85, Math.PI, 'Salón', 0.6); D('m_sofa', g.x0 + 10.5, g.z1 - 1.0, 0.85, Math.PI, null, 0.6); D('m_mesita', g.x0 + 8.8, g.z1 - 2.4, 0.45, 0, null, 0.3);
+    for (let i = 0; i < 5; i++) { D('m_mesa_redonda', g.x0 + 8 + i * 6, g.z0 + 5.5, 0.78, 0, i % 2 ? 'Mesa de la cena' : null, 0.8); for (const [dx, dz] of [[-1.1, 0], [1.1, 0], [0, -1.1], [0, 1.1]]) slot('m_silla_enea', g.x0 + 8 + i * 6 + dx, g.z0 + 5.5 + dz, 0.95, Math.atan2(-dx, -dz), 0, null); }
+    D('m_cocina_gas', g.x1 - 1.0, g.z0 + 0.7, 0.92, 0, 'Cocina', 0.45); D('m_nevera_grande', g.x1 - 2.4, g.z0 + 0.7, 1.9, 0, 'Nevera', 0.5); D('m_fregadero', g.x1 - 3.8, g.z0 + 0.7, 0.95, 0, 'Mueble de cocina', 0.5); D('m_nevera_bebidas', g.x1 - 5.2, g.z0 + 0.7, 1.8, 0, 'Nevera', 0.45); D('m_armario', g.x1 - 0.5, g.z0 + 8, 1.95, -Math.PI / 2, 'Armario de madera', 0.45);
+    pcxUpperZ('Hotel Sol de la Cala', 'cm_hotel', (U, DN, G) => { bedrooms(U, G, 8, 5.2); U('m_estanteria', G.xm, G.zs, 1.9, 0, 'Estantería de casa', 0.4); U('m_carrito', G.x1 - 3, G.zs, 1.1, 0, 'Carro de curas', 0.5); }); }
+  for (const [nm, wall] of [['Apartamentos de playa A', 't_fachada_apartamentos'], ['Apartamentos de playa B', 't_fachada_apartamentos']]) { const g = big(nm, wall, 2.2, { floor: 't_hidraulica_azul' }); if (!g) continue;
+    rect(g.x0 - 1, g.z1, g.x1 + 1, g.z1 + 5, 't_adoquin_pueblo', 3, 0.014); slot('m_sofa', g.x0 + 5, g.z1 - 1.0, 0.85, Math.PI, 0.6, 'Salón'); slot('m_mesita', g.x0 + 5, g.z1 - 2.5, 0.45, 0, 0.3); slot('m_sofa', g.x1 - 5, g.z1 - 1.0, 0.85, Math.PI, 0.6, 'Salón'); slot('m_mueble_tv', g.x0 + 0.5, g.z0 + 8, 1.0, Math.PI / 2, 0.4, 'Mueble del salón');
+    for (let i = 0; i < 3; i++) { slot('m_mesa_comedor', g.x0 + 6 + i * 8, g.z0 + 4, 0.78, 0, 0.7, null); slot('m_silla_enea', g.x0 + 6 + i * 8, g.z0 + 5.2, 0.95, Math.PI, 0, null); } slot('m_cocina_moderna', g.x1 - 1.2, g.z0 + 0.7, 0.92, 0, 0.5, 'Cocina'); slot('m_nevera', g.x1 - 2.6, g.z0 + 0.7, 1.75, 0, 0.45, 'Nevera');
+    pcxUpperZ(nm, 'cm_' + nm.slice(-1), (U, DN, G) => { bedrooms(U, G, 6, 4.6); U('m_sofa_moderno', G.xm, G.zs, 0.85, 0, 'Salón', 0.6); }); }
+  const corr = big('Bloque de correos', 't_fachada_colegio', 2.0, { name: 'Oficina de Correos', floor: 't_moqueta' });
+  if (corr) { const g = corr; slot('m_mostrador_recepcion', g.x0 + 8, g.z1 - 4.5, 1.1, Math.PI, 0.9, 'Caja registradora'); slot('m_fotocopiadora', g.x1 - 1, g.z0 + 0.8, 1.2, 0, 0.5, 'Archivador'); wallRow(g, 'W', 'm_archivador', 1.3, 0.35, 'Archivador', 2.2, 5, 1.5);
+    pcxUpperZ('Oficina de Correos', 'cm_correos', (U, DN, G) => { for (let i = 0; i < 4; i++) { U('m_escritorio', G.x0 + 5 + i * 5.2, G.z0 + 1.4, 0.8, 0, i === 1 ? 'Despacho del alcalde' : 'Escritorio', 0.6); U('m_silla_oficina', G.x0 + 5 + i * 5.2, G.z0 + 2.3, 1.0, Math.PI, null, 0); } U('m_estanteria_archivos', G.x1 - 0.5, G.zs, 1.9, -Math.PI / 2, 'Archivo municipal', 0.5); U('m_caja_fuerte', G.x1 - 0.7, G.z1 - 0.8, 0.8, Math.PI, 'Alijo escondido', 0.4); }); }
+  const col = big('Colegio', 't_fachada_colegio', 2.6, { name: 'Colegio de la Cala', floor: 't_parquet_espiga' });
+  if (col) { const g = col; rect(g.x0 - 2, g.z1, g.x1 + 2, g.z1 + 11, 't_pista_roja', 4, 0.014); for (let i = 0; i < 4; i++) slot('m_banco', g.x0 + 6 + i * 10, g.z1 + 9.6, 0.9, 0, 0.5); farola(g.x0 + 2, g.z1 + 5); farola(g.x1 - 2, g.z1 + 5);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) { const x = g.x0 + 8 + c * 6.4, z = g.z0 + 4 + r * 3.4; slot('m_mesa', x, z, 0.78, 0, 0.5, null); slot('m_silla_enea', x, z + 0.9, 0.95, Math.PI, 0, null); }
+    slot('m_escritorio', g.x1 - 3, g.z0 + 1.2, 0.8, 0, 0.6, 'Escritorio'); slot('m_armario', g.x1 - 0.5, g.z0 + 6, 1.95, -Math.PI / 2, 'Armario de madera', 0.45); slot('m_nevera_medica', g.x0 + 3, g.z1 - 0.7, 1.5, Math.PI, 0.5, 'Nevera médica'); slot('m_expendedora', g.x0 + 5.5, g.z1 - 0.8, 1.85, Math.PI, 0.55, 'Nevera de playa');
+    pcxUpperZ('Colegio de la Cala', 'cm_colegio', (U, DN, G) => { for (let i = 0; i < 9; i++) { const x = G.x0 + 4 + i * 4.6; if (x > G.x1 - 2) break; U('m_litera', x, G.z0 + 1.3, 1.9, 0, 'Litera de evacuación', 0.9); U('m_litera', x, G.z1 - 1.3, 1.9, Math.PI, 'Litera de evacuación', 0.9); }
+      for (let i = 0; i < 5; i++) U('m_taquilla', G.x0 + 6 + i * 1.0, G.zs, 1.8, 0, 'Taquilla', 0.3); U('m_camilla', G.x1 - 3, G.zs, 0.8, 0, 'Carro de curas', 0.7); U('m_nevera_medica', G.x1 - 0.7, G.zs + 3, 1.5, -Math.PI / 2, 'Nevera médica', 0.5); }); }
+  const pol = big('Polideportivo', 't_fachada_colegio', 3.2, { name: 'Polideportivo', floor: 't_parquet_deportivo' });
+  if (pol) { const g = pol; wallRow(g, 'W', 'm_taquilla', 1.8, 0.3, 'Taquilla', 1.1, 1.5, 1.5, 0.4); wallRow(g, 'N', 'm_banco', 0.9, 0.5, null, 3.5, 2, 2, 0.6); slot('m_ducha', g.x0 + 1, g.z1 - 1, 2.0, Math.PI / 2, 0.4); slot('m_ducha', g.x0 + 2.4, g.z1 - 0.7, 2.0, Math.PI, 0.4); slot('m_nevera_bebidas', g.x1 - 1, g.z0 + 0.7, 1.8, 0, 0.5, 'Nevera'); }
+  // campo de fútbol con sus líneas y porterías
+  { rect(-117, -150, -71, -119, 't_pista_verde', 6, 0.012); const line = (x0, z0, x1, z1) => rect(x0, z0, x1, z1, 't_blanco', 1, 0.016);
+    const wm = new THREE.MeshBasicMaterial({ color: 0xeeeeee }), ln = (cx, cz, w, d) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.01, d), wm); m.position.set(cx, 0.017, cz); scene.add(m); };
+    ln(-94, -150, 46, 0.14); ln(-94, -119, 46, 0.14); ln(-117, -134.5, 0.14, 31); ln(-71, -134.5, 0.14, 31); ln(-94, -134.5, 0.14, 31); ln(-112, -134.5, 0.14, 12); ln(-76, -134.5, 0.14, 12);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(4.3, 4.45, 28), wm); ring.rotation.x = -Math.PI / 2; ring.position.set(-94, 0.018, -134.5); scene.add(ring);
+    const gm = new THREE.MeshStandardMaterial({ color: 0xdddddd }); for (const gx of [-117.6, -70.4]) for (const gz of [-137.5, -131.5]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.4, 6), gm); p.position.set(gx, 1.2, gz); scene.add(p); } for (const gx of [-117.6, -70.4]) { const cb = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 6), gm); cb.position.set(gx, 2.4, -134.5); scene.add(cb); }
+    for (let i = 0; i < 5; i++) slot('m_banco', -112 + i * 8, -117.2, 0.9, 0, 0.5); }
+  // ---------- polígono El Algarrobo: naves, bomberos y desguace ----------
+  const nave = (nm, wallT = 't_chapa_nave', extra = {}) => { const l = LOTS.find(q => q[6] === nm); if (!l) return null; const [t, x0, z0, x1, z1, door] = l, dw = extra.dw || 3.4;
+    const o = { name: extra.name || nm, x0, z0, x1, z1, h: 6, wall: wallT, floor: 't_hormigon_nave', split: null, roofCol: 0x6f7377, doors: [{ side: door, at: 0.5, w: dw, sprite: 'p_garaje' }, { side: door, at: extra.at2 || 0.15, w: 1.2, sprite: 'p_hierro' }], decals: [] }; building(o);
+    const ys = door === 'S' ? z1 : z0, yy = door === 'S' ? 1 : -1; rect(x0 - 1, door === 'S' ? z1 : z0 - 7, x1 + 1, door === 'S' ? z1 + 7 : z0, 't_hormigon_nave', 5, 0.014); return o; };
+  const coop = nave('Cooperativa agrícola', 't_chapa_nave', { name: 'Cooperativa agrícola (almacén)' });
+  if (coop) { const g = coop; wallRow(g, 'N', 'm_estanteria_taller', 1.9, 0.5, 'Estantería', 3.0, 2, 2); stock(g, [['m_sacos', 0.7, 0.5, 'Sacos de pienso', 9], ['m_pales', 0.5, 0.6, null, 8], ['m_pacas', 1.2, 0.8, null, 6], ['m_carretilla', 0.9, 0.45, 'Carro de herramientas', 2], ['m_arado', 1.0, 0.7, null, 2]]);
+    slot('m_panel_solar', g.x0 + 5, g.z0 - 2, 1.3, 0, 0.5); slot('m_panel_solar', g.x0 + 7.5, g.z0 - 2, 1.3, 0, 0.5, 'Batería del panel solar'); slot('m_generador', g.x1 + 1.4, g.z0 + 4, 0.8, -Math.PI / 2, 0.5, 'Garrafa de gasolina'); slot('m_gallinero', g.x1 + 3, g.z1 - 4, 1.4, 0, 0.8, 'Gallinero'); mkCar(g.x0 + 12, g.z1 + 9, 0); pcxAzotea('Cooperativa agrícola (almacén)', 'cm_az1'); }
+  const alm = nave('Almacén de materiales');
+  if (alm) { const g = alm; wallRow(g, 'N', 'm_estanteria_taller', 1.9, 0.5, 'Soporte de herramientas', 3.0, 2, 2); wallRow(g, 'W', 'm_estante_ferreteria', 1.9, 0.5, 'Ferretería', 3.2, 3, 2); stock(g, [['m_pales', 0.5, 0.6, null, 10], ['m_sacos', 0.7, 0.5, 'Sacos', 6], ['m_bidon_rojo', 0.9, 0.35, 'Garrafa de gasolina', 3], ['m_carro_herramientas', 1.0, 0.5, 'Carro de herramientas', 2], ['m_contenedor_abierto', 2.6, 1.3, 'Contenedor abierto', 1]]); for (let i = 0; i < 4; i++) slot('m_pales', g.x0 + 3 + i * 5, g.z1 + 4.5, 0.5, 0, 0.6); pcxAzotea('Almacén de materiales', 'cm_az2'); }
+  const bom = nave('Parque de bomberos', 't_chapa_nave', { name: 'Parque de bomberos (cochera)', dw: 4.2 });
+  if (bom) { const g = bom; wallRow(g, 'N', 'm_taquilla', 1.8, 0.3, 'Taquilla', 1.1, 2, 3); wallRow(g, 'E', 'm_litera', 1.9, 0.9, 'Litera de evacuación', 3.3, 3, 3); slot('m_banco_trabajo', g.x0 + 8, g.z0 + 1.2, 1.0, 0, 0.7, 'Carro de herramientas'); slot('m_carro_manguera', g.x0 + 14, g.z0 + 1.3, 1.1, 0, 0.7, 'Contenedor abierto'); slot('m_nevera_medica', g.x1 - 0.7, g.z0 + 1.2, 1.5, -Math.PI / 2, 0.5, 'Nevera médica'); slot('m_mesa', g.x0 + 5, g.z0 + 6, 0.78, 0, 0.6, 'Mesa de la cena'); stock(g, [['m_conos', 0.6, 0.3, null, 6], ['m_bidones_militares', 0.9, 0.5, 'Garrafa de gasolina', 2]], 2.2); pcxAzotea('Parque de bomberos (cochera)', 'cm_az3'); }
+  for (const nm of ['Nave 1', 'Nave 2']) { const o = nave(nm, 't_chapa_nave', { name: nm === 'Nave 1' ? 'Taller de chapa y pintura' : 'Almacén frigorífico' }); if (!o) continue;
+    if (nm === 'Nave 1') { wallRow(o, 'S', 'm_banco_trabajo', 1.0, 0.7, 'Carro de herramientas', 5, 3, 3); stock(o, [['m_neumaticos', 0.9, 0.5, null, 6], ['m_compresor', 1.0, 0.5, null, 1], ['m_generador', 0.8, 0.5, 'Garrafa de gasolina', 1], ['m_estanteria_taller', 1.9, 0.5, 'Soporte de herramientas', 3]]); mkCar(o.x0 + 8, o.z0 + 7, 0.3); }
+    else { wallRow(o, 'S', 'm_estanteria_taller', 1.9, 0.5, 'Estantería', 3, 2, 2); stock(o, [['m_pales', 0.5, 0.6, null, 6], ['m_congelador_lab', 1.6, 0.6, 'Arcón congelador', 3], ['m_nevera_grande', 1.9, 0.5, 'Nevera', 2], ['m_cajas', 0.6, 0.5, null, 6]]); } }
+  // desguace: patio vallado con coches, neumáticos y una caseta de oficina
+  { const l = LOTS.find(q => q[6].startsWith('Desguace')); if (l) { const [t, x0, z0, x1, z1] = l; rect(x0, z0, x1, z1, 't_desguace', 6, 0.013);
+      const fence = (ax, az, bx, bz, gap) => { const L = Math.hypot(bx - ax, bz - az), n = Math.floor(L / 2.4); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t; if (gap && Math.abs(x - gap) < 3.2) continue; slot('m_valla', x, z, 1.8, Math.atan2(bx - ax, bz - az) + Math.PI / 2, 0.3); } };
+      fence(x0, z0, x1, z0, (x0 + x1) / 2); fence(x0, z1, x1, z1, 0); fence(x0, z0, x0, z1, 0); fence(x1, z0, x1, z1, 0);
+      building({ name: 'Oficina del desguace', x0: x0 + 3, z0: z0 + 1.5, x1: x0 + 11, z1: z0 + 7.5, h: 3.2, wall: 't_chapa_nave', floor: 't_hormigon_nave', roofCol: 0x6f7377, doors: [{ side: 'N', at: 0.5, w: 1.2, sprite: 'p_hierro' }], decals: [] }); slot('m_escritorio', x0 + 7, z0 + 6.3, 0.8, Math.PI, 0.6, 'Caja registradora'); slot('m_estanteria_taller', x0 + 3.5, z0 + 4.5, 1.9, Math.PI / 2, 0.4, 'Soporte de herramientas');
+      for (let i = 0; i < 26; i++) { const x = rr(x0 + 3, x1 - 3), z = rr(z0 + 10, z1 - 3); if (blockers.some(q => Math.hypot(q.x - x, q.z - z) < q.r + 3)) continue; if (i % 3) { mkCar(x, z, rr(0, 3.14)); blockers.push({ x, z, r: 1.6 }); } else if (i % 2) slot('m_neumaticos', x, z, 0.9, rr(0, 6), 0.6); else slot('m_bidon_rojo', x, z, 0.9, 0, 0.4, 'Garrafa de gasolina'); } } }
+  // ---------- centro comercial La Rotonda (galerías al aire libre) ----------
+  { rect(200, -276, 288, -264, 't_gres_cc', 4, 0.015); rect(195, -251, 292, -204, 't_aparcamiento', 5, 0.013);
+    const unit = (nm, x0, x1, z0, z1, door, wall, shop = true) => { const o = { name: nm, x0, z0, x1, z1, h: 4.6, wall, floor: 't_gres_cc', split: null, roofCol: 0x77797c, doors: [{ side: door, at: 0.5, w: shop ? 2.6 : 1.6, sprite: 'p_cristal' }], decals: [] }; building(o); return o; };
+    const sm = unit('Supermercado La Rotonda', 200, 250, -300, -276, 'S', 't_escaparates_cc'), fa = unit('Farmacia La Rotonda', 250, 262, -300, -276, 'S', 't_escaparates_cc'), fe = unit('Ferretería y bricolaje', 262, 288, -300, -276, 'S', 't_escaparates_cc');
+    unit('Tienda de deportes', 200, 222, -264, -252, 'N', 't_escaparates_cc'); unit('Tienda de ropa', 222, 244, -264, -252, 'N', 't_escaparates_cc'); unit('Tienda de electrónica', 244, 262, -264, -252, 'N', 't_escaparates_cc'); const caf = unit('Cafetería de la galería', 262, 288, -264, -252, 'N', 't_escaparates_cc');
+    for (const o of [sm, fa, fe]) { pcxAzotea(o.name, 'cm_az_' + o.x0); }
+    for (let x = 206; x < 286; x += 16) { slot('m_banco', x, -270, 0.9, 0, 0.5); slot('m_maceta', x + 8, -270, 0.8, 0, 0.35); } slot('m_expendedora', 213, -265.2, 1.85, Math.PI, 0.5, 'Nevera de playa'); slot('m_expendedora', 276, -274.8, 1.85, 0, 0.5, 'Nevera de playa'); slot('m_quiosco', 244, -270, 2.6, 0, 1.2, 'Caja registradora'); for (let i = 0; i < 5; i++) slot('m_carrito', 205 + i * 1.2, -249.2, 1.1, 0.2 * i, 0.4, i % 2 ? 'Carro de herramientas' : null);
+    for (const x of [212, 236, 260, 282]) farola(x, -250); for (const x of [212, 250, 285]) { mkCar(x, -230 + rr(-6, 6), pk([0, Math.PI])); } for (let i = 0; i < 6; i++) mkCar(rr(205, 285), pk([-244, -215]) + rr(-1, 1), pk([0, Math.PI / 2 * 0]));
+    rect(288, -292, 296, -262, 't_hormigon_nave', 5, 0.014); slot('m_contenedores', 292, -286, 2.6, 0, 1.5, 'Contenedor abierto'); slot('m_pales', 292, -276, 0.5, 0, 0.6); slot('m_pales', 292, -272, 0.5, 0.3, 0.6); slot('m_cajas', 291, -267, 0.6, 0, 0.5, 'Caja registradora'); 
+    // dentro de cada unidad, además de lo que pone pcxFill: más género
+    const gon = (o, k, h, kind, n, gp) => wallRow(o, o.doors[0].side === 'S' ? 'N' : 'S', k, h, 0.45, kind, gp, 2, 2, 0.5); gon(fe, 'm_estante_ferreteria', 1.9, 'Ferretería', 3, 3); gon(sm, 'm_estante_super', 1.8, 'Supermercado', 3, 3);
+    stock(sm, [['m_nevera_bebidas', 1.8, 0.5, 'Nevera', 3], ['m_caja_super', 1.0, 0.6, 'Caja registradora', 3], ['m_arcon', 0.8, 0.7, 'Arcón congelador', 2], ['m_estante_super', 1.8, 0.5, 'Supermercado', 7]], 3);
+    stock(fa, [['m_estante_farmacia', 1.8, 0.45, 'Farmacia', 2], ['m_nevera_medica', 1.5, 0.45, 'Nevera médica', 1]], 1.6); }
+  // ---------- tren: vía, apeadero, tren parado, paso a nivel ----------
+  { const rail = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 600), new THREE.MeshStandardMaterial({ map: tex('t_via_tren', 1, 200), roughness: 0.95 })); rail.rotation.order = 'YXZ'; rail.rotation.x = -Math.PI / 2; rail.rotation.y = Math.PI / 2; rail.position.set(0, 0.02, -335); rail.receiveShadow = true; scene.add(rail);
+    rect(-46, -342, 6, -338.2, 't_anden', 3, 0.05); edge(-46, -338.2, 6, -338.2); edge(-46, -342, 6, -342); rect(176, -337.4, 194, -332.6, 't_asfalto', 5, 0.03); slot('m_senal', 179, -339, 2.4, 0, 0.15); slot('m_senal', 191, -331, 2.4, Math.PI, 0.15); slot('m_semaforo', 179.5, -331, 3.4, 0, 0.2);
+    building({ name: 'Estación de Cala Morena', x0: -26, z0: -351, x1: -14, z1: -343, h: 3.8, wall: 't_fachada_estacion', floor: 't_terrazo', roofCol: 0x8a3a2a, doors: [{ side: 'S', at: 0.5, w: 1.6, sprite: 'p_cristal' }], decals: [] });
+    slot('m_mostrador_recepcion', -17, -349.5, 1.1, Math.PI / 2, 0.7, 'Caja registradora'); slot('m_banco_rustico', -24.5, -344.2, 0.9, Math.PI, 0.5); slot('m_expendedora', -14.8, -346, 1.85, -Math.PI / 2, 0.5, 'Nevera de playa'); slot('m_archivador', -25, -350, 1.3, 0, 0.35, 'Archivador');
+    for (const x of [-38, -8]) slot('m_marquesina', x, -340, 2.7, Math.PI, 0.9); slot('m_banco', -22, -339.6, 0.9, Math.PI, 0.5); slot('m_maleta', -30, -340, 0.45, 0.4, 0.3, 'Maleta abandonada'); farola(-44, -340.4); farola(4, -340.4);
+    // tren parado: locomotora + 3 vagones registrables
+    const lm = new THREE.Mesh(new THREE.BoxGeometry(11, 3.6, 3.0), new THREE.MeshStandardMaterial({ color: 0x7a2a22, roughness: 0.7, metalness: 0.2 })); lm.position.set(-165.5, 1.9, -335); lm.castShadow = lm.receiveShadow = true; scene.add(lm); const lc = new THREE.Mesh(new THREE.BoxGeometry(4, 1.2, 2.8), new THREE.MeshStandardMaterial({ color: 0x33363a })); lc.position.set(-169, 4.1, -335); scene.add(lc);
+    for (let s = 0; s < 11; s += 1.5) blockers.push({ x: -171 + s, z: -335, r: 1.7 }); blockers.push({ x: -160.4, z: -335, r: 1.6 });
+    for (let i = 0; i < 3; i++) { const vx0 = -190 - i * 15.5; const o = { name: 'Vagón del tren ' + (i + 1), x0: vx0 - 14, z0: -336.6, x1: vx0, z1: -333.4, h: 3.6, wall: 't_chapa_nave', floor: 't_moqueta', roofCol: 0x555a5e, doors: [{ side: 'N', at: 0.25, w: 1.2, sprite: 'p_hierro' }, { side: 'N', at: 0.75, w: 1.2, sprite: 'p_hierro' }], decals: [] }; building(o);
+      for (let k = 0; k < 4; k++) { slot('m_silla_plegable', vx0 - 12 + k * 3, -335.8, 0.85, 0, 0.25, k === 1 ? 'Maleta abandonada' : null); slot('m_silla_plegable', vx0 - 12 + k * 3, -334.2, 0.85, Math.PI, 0.25, k === 2 ? 'Mochila caída' : null); } } }
+  // ---------- huertas, jardines e invernaderos ----------
+  for (const g of CALA_GARDENS) { const [x0, z0, x1, z1, kd] = g; if (/azotea/.test(kd)) continue; const sc = Math.max(2.5, Math.min(x1 - x0, z1 - z0) / 2.5);
+    if (/invernadero/.test(kd)) continue;
+    rect(x0, z0, x1, z1, /jardín/.test(kd) ? 't_cesped_jardin' : 't_huerto_surcos', sc, 0.016); const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    if (/huert/.test(kd)) { if (Rn() < 0.5) slot('m_espantapajaros', cx, cz, 2.0, rr(0, 6), 0.2); if (Rn() < 0.6) slot('m_compost', x1 + 0.8, z0 + 1, 0.9, 0, 0.45, 'Compostador'); if (Rn() < 0.4) slot('m_regadera', x0 - 0.8, z1 - 1, 0.4, 0, 0, null); }
+    else { if (Rn() < 0.7) slot('m_banco_rustico', cx, z1 + 0.6, 0.9, 0, 0.5); if (Rn() < 0.6) tree3d(pk(['olivo', 'naranjo', 'palmera']), x0 + 1.5, z0 + 1.5, rr(0.8, 1)); } }
+  for (const l of LOTS) { const [t, x0, z0, x1, z1, door, nm] = l; if (t !== 'invernadero') continue;
+    const o = { name: 'Invernadero del vivero ' + (x0 | 0), x0, z0, x1, z1, h: 3.6, wall: 't_plastico_invernadero', floor: 't_huerto_surcos', split: null, roofCol: 0xcfd8d0, doors: [{ side: door, at: 0.5, w: 2.4, sprite: 'p_hierro' }], decals: [] }; building(o);
+    for (let i = 0; i < 4; i++) { slot('m_bancal', x0 + 5 + i * 6.2, (z0 + z1) / 2 - 2.5, 0.5, 0, 1.1, 'Invernadero'); slot('m_bancal', x0 + 5 + i * 6.2, (z0 + z1) / 2 + 3, 0.5, 0, 1.1, i % 2 ? 'Invernadero' : null); } slot('m_aperos', x0 + 0.5, z0 + 2, 1.2, Math.PI / 2, 0.4, 'Soporte de herramientas'); slot('m_compost', x1 + 1, z1 - 2, 0.9, 0, 0.5, 'Compostador'); }
+  // ---------- playa: sombrillas, tumbonas, barcas y un chiringuito ----------
+  for (let i = 0; i < 26; i++) { const x = rr(-285, -100), z = rr(26, 36); if (inLot(x, z, 3) || blockers.some(q => Math.hypot(q.x - x, q.z - z) < q.r + 2.2)) continue; slot('m_sombrilla', x, z, 2.3, rr(0, 6), 0.3); slot('m_tumbona', x - 0.9, z + 0.6, 0.5, rr(-0.3, 0.3), 0.4); if (Rn() < 0.7) slot('m_tumbona', x + 0.9, z + 0.6, 0.5, rr(-0.3, 0.3), 0.4); if (Rn() < 0.35) slot('m_nevera_playa', x + 1.6, z - 0.6, 0.6, 0, 0.35, 'Nevera de playa'); }
+  slot('m_chiringuito', -150, 31, 3.0, 0, 2.2, 'Chiringuito'); slot('m_barca', -240, 40, 1.2, 0.4, 1.6); slot('m_barca', -175, 41, 1.2, -0.3, 1.6); slot('m_barca_motor', -105, 41, 1.4, 0.2, 1.8);
+  for (let x = -280; x < -60; x += 18) tree3d(pk(['palmera', 'palmera_n']), x + rr(-2, 2), 26.5, rr(0.9, 1.1));
+  // ---------- arbolado ----------
+  const plant = (k, x, z, s = 1) => { if (clear(x, z, 2.2)) tree3d(k, x, z, s); };
+  for (let i = 0; i < 52; i++) plant(Rn() < 0.7 ? 'pino' : 'carrasco', rr(-102, -68), rr(-88, 14), rr(0.85, 1.2));                       // pinar del Faro
+  for (let i = 0; i < 12; i++) plant(pk(['romero', 'palmito', 'adelfa']), rr(-102, -68), rr(-88, 14), rr(0.8, 1));
+  for (let t = 0; t < 12; t++) { plant('cipres', 90 + t * 8 + rr(-2, 2), -39 - t * 1.6 - 8.5, 1); plant('cipres', 90 + t * 8 + rr(-2, 2), -39 - t * 1.6 + 8.5, 1); } // cipreses a los lados de la carretera de entrada
+  for (let z = -75; z > -235; z -= 22) { plant('cipres', 176, z, 1); plant('cipres', 194, z + 8, 1); }
+  for (let i = 0; i < 70; i++) { const x = -290 + (i % 24) * 13.5 + rr(-2, 2), z = -310 + Math.floor(i / 24) * 22 + rr(-2, 2); plant(Rn() < 0.55 ? (Rn() < 0.5 ? 'olivo' : 'olivo_n') : (Rn() < 0.5 ? 'algarrobo' : 'algarrobo_n'), x, z, rr(0.9, 1.15)); } // frutales (Q)
+  for (let i = 0; i < 26; i++) plant(pk(['pino', 'carrasco', 'pino']), rr(64, 180), rr(-198, -94), rr(0.85, 1.15));                           // Los Pinos
+  for (let i = 0; i < 30; i++) plant(pk(['pino', 'carrasco', 'algarrobo', 'adelfa_n', 'romero']), rr(200, 296), rr(-235, -60), rr(0.85, 1.15));
+  for (let i = 0; i < 26; i++) plant(pk(['pino', 'carrasco', 'algarrobo', 'olivo']), rr(-296, -270), rr(-235, -95), rr(0.85, 1.15));
+  for (let i = 0; i < 30; i++) plant(pk(['pino', 'carrasco', 'algarrobo_n', 'olivo_n', 'romero']), rr(-296, 296), rr(-414, -350), rr(0.85, 1.15));
+  for (let i = 0; i < 22; i++) plant(pk(['pino', 'carrasco', 'olivo', 'palmito']), rr(100, 296), rr(-38, -24) - Rn() * 6, rr(0.85, 1.1));
+  for (let i = 0; i < 20; i++) plant(pk(['pino', 'carrasco', 'algarrobo']), rr(-296, -190), rr(-95, -60), rr(0.85, 1.15));
+  // aparcados y restos por las calles pequeñas, contenedores, cajas
+  for (const [x, z] of [[-60, -40], [-64, -10], [-58, 8], [66, -160], [58, -196], [-66, -190], [-66, -130]]) slot('m_contenedor_abierto', x, z, 2.6, rr(0, 3), 1.3, 'Contenedor abierto');
+  for (let i = 0; i < 18; i++) { const [ax, az, bx, bz, w] = pk(segs.filter(s => s[4] >= 6)); const t = Rn(), x = ax + (bx - ax) * t, z = az + (bz - az) * t + (Rn() < 0.5 ? -1 : 1) * (w / 2 + 0.6); if (!inLot(x, z, 1)) slot(pk(['m_cajas', 'm_pales', 'm_neumaticos', 'm_bidon_rojo', 'm_sacos']), x, z, 0.7, rr(0, 6), 0.4); }
+  // los árboles viejos del monte (solo en la versión móvil) no se plantan en la PC: ver el bucle de arriba
+}
 let _ladT = 0;
-function pcxEnsure(dt) { if ((_ladT -= dt) > 0 || !models.z1 || !SHIPZ.ladera) return; _ladT = 3; if (player.pos.z > -70) return; // los zombis de la Ladera aparecen cuando te acercas
-  const have = zombies.filter(z => z.zone === 'ladera').length; for (let i = have; i < SHIPZ.ladera[0]; i++) { const zb = spawnZombie(); zb.zone = 'ladera'; const [x, z] = laderaSpot(); zb.pos.set(x, 0, z); if (zb.obj) zb.obj.position.copy(zb.pos); } }
+// zonas de zombis: aparecen cuando te acercas (a menos de ~110 m) y se retiran cuando te alejas (más de 190 m)
+const PCX_ZONES = [
+  { n: 'z_rotonda', r: [195, -312, 292, -205], cnt: 14, vars: [['turista', 0.28], ['vigilante', 0.1]] }, { n: 'z_colegio', r: [-150, -205, -65, -105], cnt: 12, vars: [['evacuado', 0.35]] },
+  { n: 'z_paseo', r: [-290, -40, -100, 40], cnt: 12, vars: [['ahogado', 0.22], ['turista', 0.22]], beach: true }, { n: 'z_barrio', r: [-285, -240, -160, -100], cnt: 9, vars: [['evacuado', 0.1]] },
+  { n: 'z_pinos', r: [45, -200, 178, -92], cnt: 6, vars: [] }, { n: 'z_poligono', r: [125, -45, 290, 40], cnt: 10, vars: [['bombero', 0.18], ['vigilante', 0.15]] },
+  { n: 'z_huertas', r: [-290, -312, 170, -250], cnt: 5, vars: [] }, { n: 'z_tren', r: [-300, -345, 300, -325], cnt: 5, vars: [['turista', 0.2]] }, { n: 'z_carretera', r: [96, -240, 200, -38], cnt: 5, vars: [['vigilante', 0.12]] }];
+function zoneSpot(Z) { const [x0, z0, x1, z1] = Z.r; for (let i = 0; i < 40; i++) { const x = rnd(x0, x1), z = Z.beach && Math.random() < 0.4 ? rnd(24, 38) : rnd(z0, z1); if (Math.hypot(x - player.pos.x, z - player.pos.z) < 14 || inside(x, z, 1)) continue; if (blockers.some(b => Math.abs(b.x - x) < b.r + 0.9 && Math.abs(b.z - z) < b.r + 0.9)) continue; return [x, z]; } return [(x0 + x1) / 2, (z0 + z1) / 2]; }
+function pcxZones() { const px = player.pos.x, pz = player.pos.z;
+  for (const Z of PCX_ZONES) { const [x0, z0, x1, z1] = Z.r, d = Math.hypot(Math.max(x0 - px, 0, px - x1), Math.max(z0 - pz, 0, pz - z1)), mine = zombies.filter(z => z.zone === Z.n);
+    if (d > 190) { for (const z of mine) if (!z.dead || z.dead > 5) { scene.remove(z.obj); zombies.splice(zombies.indexOf(z), 1); } continue; }
+    if (d < 110) { const want = Z.cnt + (isNight() ? 4 : 0); for (let i = mine.length; i < want; i++) { let v = null, r = Math.random(); for (const [k, p] of Z.vars) { if (r < p) { v = k; break; } r -= p; } const zb = spawnZombie(null, null, v); zb.zone = Z.n; const [x, z] = zoneSpot(Z); zb.pos.set(x, 0, z); if (zb.obj) zb.obj.position.copy(zb.pos); } } } }
+function pcxEnsure(dt) { if ((_ladT -= dt) > 0 || !models.z1 || !SHIPZ.ladera) return; _ladT = 3;
+  if (player.pos.z < -70 && player.pos.x > -60 && player.pos.x < 55) { // los zombis de la Ladera aparecen cuando te acercas
+    const have = zombies.filter(z => z.zone === 'ladera').length; for (let i = have; i < SHIPZ.ladera[0]; i++) { const zb = spawnZombie(); zb.zone = 'ladera'; const [x, z] = laderaSpot(); zb.pos.set(x, 0, z); if (zb.obj) zb.obj.position.copy(zb.pos); } }
+  pcxZones(); }
 if (PCX) pcxLadera();
 // lamparita de mesilla hecha con código (pie, tulipa de tela y luz cálida)
 function tableLamp() { const g = new THREE.Group(), base = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.04, 14), M(0x8a6a3a)), st = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.26, 8), M(0xb89a5a));
@@ -6001,17 +6247,18 @@ function pcxUpper(name, rset) { const o = buildings.find(b => b.name === name); 
   upBath(o, rset, 0); /* baño arriba también */
   return o; }
 // Ayuntamiento: planta de arriba con despachos y archivo (escalera en la pared de la izquierda, x0, subiendo hacia el fondo z0; tabique a lo largo de x)
-function pcxUpperZ(name, rset) { const o = buildings.find(b => b.name === name); if (!o || o.up) return; const UP = 3.2, { x0, z0, x1, z1 } = o, W = x1 - x0, D = z1 - z0, xm = (x0 + x1) / 2, zs = (z0 + z1) / 2, hole = 3.5;
+function pcxUpperZ(name, rset, cfg) { const o = buildings.find(b => b.name === name); if (!o || o.up) return; const UP = 3.2, { x0, z0, x1, z1 } = o, W = x1 - x0, D = z1 - z0, xm = (x0 + x1) / 2, zs = (z0 + z1) / 2, hole = 3.5;
   o.up = UP; o.rset = rset; PCX_B.push(o); const upG = new THREE.Group(); upG.visible = false; scene.add(upG); o.upG = upG;
   const slabM = new THREE.MeshStandardMaterial({ map: tex('t_parquet_espiga', W / 2.2, D / 2.2), roughness: 0.9 });
   const sl1 = new THREE.Mesh(new THREE.BoxGeometry(W, 0.2, D - hole), slabM), sl2 = new THREE.Mesh(new THREE.BoxGeometry(W - 1.35, 0.2, hole), slabM);
   sl1.position.set(xm, UP - 0.1, z0 + hole + (D - hole) / 2); sl2.position.set(x0 + 1.35 + (W - 1.35) / 2, UP - 0.1, z0 + hole / 2); for (const m of [sl1, sl2]) { m.receiveShadow = true; o.group.add(m); } o.slab = [sl1, sl2];
   pcxStair(x0 + 0.68, z0, 1); blockers.push({ x: x0 + 0.62, z: z0 + 0.9, r: 0.55 }, { x: x0 + 0.62, z: z0 + 2.1, r: 0.55 }); railRun(upG, x0 + 1.38, z0 + 1.5, x0 + 1.38, z0 + hole, UP); railRun(upG, x0 + 0.05, z0 + hole, x0 + 1.38, z0 + hole, UP);
-  UPRSET[rset] = { h: UP, rects: [[x0 + 1.45, z0 + 0.3, x1 - 0.3, z0 + hole], [x0 + 0.3, z0 + hole, x1 - 0.3, zs - 0.2], [x0 + 0.3, zs + 0.2, x1 - 0.3, z1 - 0.3], [xm - 0.7, zs - 0.6, xm + 0.7, zs + 0.6], [x1 - 2.5, zs - 0.6, x1 - 0.3, zs + 0.6]], planks: [] }; RSETS[rset] = UPRSET[rset];
+  UPRSET[rset] = { h: UP, rects: cfg ? [[x0 + 1.45, z0 + 0.3, x1 - 0.3, z0 + hole], [x0 + 0.3, z0 + hole, x1 - 0.3, z1 - 0.3]] : [[x0 + 1.45, z0 + 0.3, x1 - 0.3, z0 + hole], [x0 + 0.3, z0 + hole, x1 - 0.3, zs - 0.2], [x0 + 0.3, zs + 0.2, x1 - 0.3, z1 - 0.3], [xm - 0.7, zs - 0.6, xm + 0.7, zs + 0.6], [x1 - 2.5, zs - 0.6, x1 - 0.3, zs + 0.6]], planks: [] }; RSETS[rset] = UPRSET[rset];
   const work = (x, z, n, fn, roof = null) => PCX_S.push({ x, z, w: 1.0, d: 1.0, ry: 0, kind: n, mesh: null, done: false, roof, secret: { n, again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: fn } });
   work(x0 + 0.7, z0 + 3.75, 'Subir la escalera', () => { roofGo(rset, x0 + 1.9, z0 + 0.9); player.pos.y = UP; });
   work(x0 + 1.75, z0 + 0.75, 'Bajar la escalera', () => roofDown(x0 + 0.7, z0 + 4.0), rset);
   const U = (key, x, z, h, ry, kind, r = 0.4) => { const box = new THREE.Object3D(); upG.add(box); propSlots.push({ key, x, z, h, ry, y: UP, box, parent: upG }); if (kind) PCX_S.push({ x, z, w: r * 2 + 0.2, d: r * 2 + 0.2, ry: 0, kind, mesh: null, done: false, roof: rset }); };
+  if (cfg) { const DN = (key, x, z, h, ry, kind, r) => { propSlots.push({ key, x, z, h, ry }); blockers.push({ x, z, r }); if (kind) PCX_S.push({ x, z, w: r * 2 + 0.2, d: r * 2 + 0.2, ry: 0, kind, mesh: null, done: false }); }; cfg(U, DN, { x0, z0, x1, z1, xm, zs, W, D }); } else {
   // despacho del alcalde (fondo) y archivo; delante, sala de plenos
   U('m_escritorio', xm + 3, z0 + 2.0, 0.8, 0, 'Despacho del alcalde', 0.6); U('m_silla_oficina', xm + 3, z0 + 1.2, 1.0, 0, null, 0); U('m_estanteria', x1 - 0.45, z0 + 2.5, 1.9, -Math.PI / 2, 'Estantería', 0.4);
   U('m_archivador', xm - 2.5, z0 + 0.5, 1.3, 0, 'Archivador', 0.35); U('m_archivador', xm - 1.6, z0 + 0.5, 1.3, 0, 'Archivador', 0.35); U('m_estanteria_archivos', x0 + 0.5, zs - 1.6, 1.9, Math.PI / 2, 'Archivo municipal', 0.5);
@@ -6024,8 +6271,9 @@ function pcxUpperZ(name, rset) { const o = buildings.find(b => b.name === name);
   [[x0 + 3.0, z0 + 0.4, 0], [x0 + 5.2, z0 + 0.4, 0], [xm + 5.5, z0 + 0.4, 0], [x0 + 3, z1 - 0.4, Math.PI], [xm, z1 - 0.4, Math.PI], [x1 - 0.4, zs + 1.6, -Math.PI / 2], [x1 - 0.4, zs - 1.6, -Math.PI / 2], [x0 + 0.4, zs + 2.4, Math.PI / 2]].forEach(([x, z, ry], i) => { const [k, h, n, r] = wood[i % wood.length]; U(k, x, z, h, ry, n, r); });
   // abajo: pared izquierda (x0) tras la escalera y paredes del fondo y de delante, lejos de la puerta (x1)
   [[x0 + 0.4, z0 + 5.4, Math.PI / 2], [x0 + 0.4, zs + 2.2, Math.PI / 2], [x0 + 0.4, z1 - 1.6, Math.PI / 2], [x0 + 3.4, z1 - 0.4, Math.PI], [xm, z1 - 0.4, Math.PI], [xm - 3, z0 + 0.4, 0]].forEach(([x, z, ry], i) => { const [k, h, n, r] = wood[(i + 2) % wood.length]; DOWN(k, x, z, h, ry, n, r); });
+  }
   upPics(o, [[xm + 1.2, z0 + 0.06, 0], [xm + 3.0, z0 + 0.06, 0, 1.8], [x0 + 4.1, z0 + 0.06, 0], [x1 - 0.06, zs + 4.5, -Math.PI / 2], [x1 - 0.06, z1 - 3.0, -Math.PI / 2], [xm + 2.5, z1 - 0.06, Math.PI]], 9173);
-  upBath(o, rset, 2); /* aseo en la planta de arriba */
+  if (!cfg) upBath(o, rset, 2); /* aseo en la planta de arriba */
   return o; }
 // azoteas: escalera de mano por fuera, en una pared sin puerta. Arriba los zombis no llegan: refugio para descansar, mirar la calle o escapar
 function pcxAzotea(name, rset) { const b = buildings.find(q => q.name === name); if (!b || b.up) return; const top = b.h + 0.35, { x0, z0, x1, z1 } = b, NRM = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
@@ -6126,10 +6374,11 @@ function pcxFill() {
     const n = b.name, R = pcxRng([...n].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) + Math.round(b.x0 * 7 + b.z0 * 13)), geos = [];
     const W = walls.filter(w => Math.max(w.ax, w.bx) > b.x0 - 1 && Math.min(w.ax, w.bx) < b.x1 + 1 && Math.max(w.az, w.bz) > b.z0 - 1 && Math.min(w.az, w.bz) < b.z1 + 1);
     const ds = (b.doors || []).map(d => { const s = { N: [b.x0, b.z0, b.x1, b.z0], S: [b.x0, b.z1, b.x1, b.z1], W: [b.x0, b.z0, b.x0, b.z1], E: [b.x1, b.z0, b.x1, b.z1] }[d.side]; return [s[0] + (s[2] - s[0]) * d.at, s[1] + (s[3] - s[1]) * d.at]; });
+    let _bk = -1, _bl = [], _sk = -1, _sl = []; const nbl = () => { if (_bk !== blockers.length) { _bk = blockers.length; _bl = blockers.filter(q => q.x > b.x0 - 4 && q.x < b.x1 + 4 && q.z > b.z0 - 4 && q.z < b.z1 + 4); } return _bl; }, nsl = () => { const L = searchables.length + PCX_S.length + FILL_S.length; if (_sk !== L) { _sk = L; _sl = searchables.concat(PCX_S, FILL_S).filter(q => q.x > b.x0 - 4 && q.x < b.x1 + 4 && q.z > b.z0 - 4 && q.z < b.z1 + 4); } return _sl; };
     let ignWin = false; const free = (x, z, r, wallOk = 0.1) => { if (x - r < b.x0 + 0.25 || x + r > b.x1 - 0.25 || z - r < b.z0 + 0.25 || z + r > b.z1 - 0.25) return false;
       for (const d of ds) if (Math.hypot(d[0] - x, d[1] - z) < 1.9 + r) return false;
-      for (const q of blockers) if (Math.abs(q.x - x) < q.r + r + 0.35 && Math.abs(q.z - z) < q.r + r + 0.35 && Math.hypot(q.x - x, q.z - z) < q.r + r + 0.35) return false;
-      for (const s of searchables.concat(PCX_S, FILL_S)) if (!s.roof && !(ignWin && s.kind === 'Ventana') && Math.abs(s.x - x) < r + (s.w || 1) / 2 + 0.2 && Math.abs(s.z - z) < r + (s.d || 1) / 2 + 0.2) return false;
+      for (const q of nbl()) if (Math.abs(q.x - x) < q.r + r + 0.35 && Math.abs(q.z - z) < q.r + r + 0.35 && Math.hypot(q.x - x, q.z - z) < q.r + r + 0.35) return false;
+      for (const s of nsl()) if (!s.roof && !(ignWin && s.kind === 'Ventana') && Math.abs(s.x - x) < r + (s.w || 1) / 2 + 0.2 && Math.abs(s.z - z) < r + (s.d || 1) / 2 + 0.2) return false;
       for (const w of W) if (segD(x, z, w) < r + wallOk) return false; return true; };
     const shopT = /Farmacia|Centro de salud|Hospital/.test(n) ? 'farmacia' : /Ferreter|Taller|Nave|Cobertizo/.test(n) ? 'ferreteria' : /Colmado|Supermercado|Tienda|Panader|Mercado|ultramarinos|comestibles|Mercería/.test(n) ? 'comida' : null;
     const blockLine = (x0, z0, x1, z1, r) => { const L = Math.hypot(x1 - x0, z1 - z0), k = Math.max(1, Math.round(L / 0.6)); for (let i = 0; i <= k; i++) blockers.push({ x: x0 + (x1 - x0) * i / k, z: z0 + (z1 - z0) * i / k, r }); };
@@ -6242,6 +6491,7 @@ function pcxDock() { // muelle y alrededores de la lonja: cajas, redes, boyas, p
     if (blockers.some(q => Math.hypot(q.x - x, q.z - z) < q.r + k[2] + 0.6) || walls.some(w => segD(x, z, w) < k[2] + 0.3)) continue;
     if (/agua/.test(surfaceAt(x, z, 0))) continue;
     propSlots.push({ key: k[0], x, z, h: k[1], ry: R() * 6.28, box: null }); blockers.push({ x, z, r: k[2] }); if (k[3]) FILL_S.push({ x, z, w: k[2] * 2 + 0.3, d: k[2] * 2 + 0.3, ry: 0, kind: k[3], mesh: null, done: false }); n++; } }
+if (PCX) pcxCala();
 pcxFill(); pcxDock(); // todas las versiones de la rama pc (también la prueba en el móvil)
 
 // ---------- boot ----------
@@ -6285,7 +6535,7 @@ function pcFace() { const d = pcMouseDir(); if (d != null) player.dir = d; retur
 let pcAtkHint = 0, pcGrabHint = 0;
 // PC: tapones. Grupos de zombis lentos plantados delante de las puertas de los sitios buenos: no te persiguen rápido, pero te cierran el paso y te agarran.
 // Detrás siempre hay algo que vale la pena (un alijo). Se rellenan un poco cada amanecer. Para pasar: silbar (T) para llevártelos, rodear, saltar una valla o abrirte paso.
-const TAPON_SITES = [['Farmacia', 7, 'farmacia'], ['Supermercado Solmar', 9, 'comida'], ['Ayuntamiento', 6, 'oficina'], ['Ferretería', 6, 'herramientas'], ['Colmado', 5, 'comida'], ['Bar La Marina', 5, 'comida'], ['Centro de salud', 7, 'farmacia'], ['Taller mecánico', 6, 'herramientas']];
+const TAPON_SITES = [['Farmacia', 7, 'farmacia'], ['Supermercado Solmar', 9, 'comida'], ['Ayuntamiento', 6, 'oficina'], ['Ferretería', 6, 'herramientas'], ['Colmado', 5, 'comida'], ['Bar La Marina', 5, 'comida'], ['Centro de salud', 7, 'farmacia'], ['Taller mecánico', 6, 'herramientas'], ['Supermercado La Rotonda', 9, 'comida'], ['Farmacia La Rotonda', 6, 'farmacia'], ['Ferretería y bricolaje', 5, 'herramientas'], ['Almacén de materiales', 5, 'herramientas'], ['Hotel Sol de la Cala', 7, 'comida'], ['Bar de playa', 4, 'comida'], ['Clínica veterinaria', 4, 'farmacia'], ['Parque de bomberos (cochera)', 4, 'herramientas']];
 const TAPON_LOOT = { farmacia: [['botiquin', 1], ['venda', 3], ['analgesicos', 2], ['gasas', 2]], comida: [['atun', 3], ['agua', 3], ['galletas', 2], ['fabada', 2]], oficina: [['radio', 1], ['bateria', 1], ['monedas', 6]], herramientas: [['martillo', 1], ['cinta', 2], ['tablas', 3], ['clavos', 6]] };
 const TAPONES = [];
 function taponMake(T, i) { const zb = spawnZombie(); zb.tapon = T; zb.type = 'lento'; zb.T = { ...ZTYPES.lento, chase: 1.0 }; zb.hp = zb.T.hp + (Math.random() < 0.3 ? 1 : 0); zb.speed = rnd(0.6, 0.85);
@@ -6598,7 +6848,7 @@ function edOwn(list) { if (!list.length) return; const pick = (x, z, up) => { le
   for (const s of searchables) { if (s._ed || s.door || s.secret || s.kind === 'Ventana') continue; const o = pick(s.x, s.z, !!s.roof); if (o && Math.abs(s.x - o.orig.x) < 1.6 && Math.abs(s.z - o.orig.z) < 1.6) { s._ed = o; o.sr.push({ s, ox: s.x - o.orig.x, oz: s.z - o.orig.z, w: s.w, d: s.d }); } }
   for (const o of list) if (o.sl.box && o.sl.box.isMesh) o.boxM = o.sl.box; }
 // ---------- aplicar ----------
-function edPut(o) { const c = o.cur, dRy = c.ry - o.orig.ry, cs = Math.cos(dRy), sn = Math.sin(dRy), rot = (ox, oz) => [c.x + (ox * cs + oz * sn) * c.sc, c.z + (-ox * sn + oz * cs) * c.sc];
+function edPut(o) { _wb = null; const c = o.cur, dRy = c.ry - o.orig.ry, cs = Math.cos(dRy), sn = Math.sin(dRy), rot = (ox, oz) => [c.x + (ox * cs + oz * sn) * c.sc, c.z + (-ox * sn + oz * cs) * c.sc];
   if (!c.del && o.gone) { o.gone = false; if (o.t === 'zombi') for (const q of o.zs) { scene.add(q.z.obj); zombies.push(q.z); } else o.P.add(o.root); if (o.prox) scene.add(o.prox); if (o.t === 'puerta') o.D.sx.x = c.x; }
   if (o.t === 'zombi') { for (const q of o.zs) { const [x, z] = rot(q.ox, q.oz); q.z.pos.set(x, 0, z); q.z.obj.position.copy(q.z.pos); if (q.z.anchor) { q.z.anchor[0] = x; q.z.anchor[1] = z; } q.z.dir = c.ry + q.dd; q.z.obj.rotation.y = q.z.dir; }
     o.prox.position.set(c.x, 0.9, c.z); }
@@ -6766,7 +7016,7 @@ addEventListener('blur', () => { ED.k = {}; });
   addEventListener('wheel', e => { if (!ED.on || !onCv(e)) return; e.stopImmediatePropagation(); e.preventDefault(); ED.zoom = Math.max(0.15, Math.min(5, ED.zoom * (e.deltaY > 0 ? 0.9 : 1.11))); }, { capture: true, passive: false });
   addEventListener('contextmenu', e => { if (ED.on) e.preventDefault(); }, true); }
 window.__ED = ED; window.__edf = { edPut, edCreate, edJSON, edToggle, edExit, edPick, edUndo }; // para las pruebas
-window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__BLOOD = BLOOD; window.__cam = camera; window.__setS = v => { searching = v; }; window.__isMxZ = isMxZ; window.__MXA = () => MXA; window.__g = { push, attack, hitZ, useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
+window.__cala = { buildings, walls, blockers, zombies, player, NGY, navPath, spawnZombie, pcxZones, scene, camera, propSlots, PCX_ZONES, collide, treeSpots }; window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__BLOOD = BLOOD; window.__cam = camera; window.__setS = v => { searching = v; }; window.__isMxZ = isMxZ; window.__MXA = () => MXA; window.__g = { push, attack, hitZ, useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
 <script>// los botones de la izquierda van justo debajo de los indicadores, midan lo que midan
