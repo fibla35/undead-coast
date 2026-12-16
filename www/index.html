@@ -2787,6 +2787,7 @@ function updateBuild(dt, moving) {
     else { barring.t += dt; $('prog').firstElementChild.style.width = Math.min(100, barring.t / barring.dur * 100) + '%';
       // los martillazos atraen a los zombis cercanos
       for (const z of zombies) if (!z.dead && Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z) < 22) z.state = 'chase';
+      if ((barring.hm = (barring.hm || 0) - dt) <= 0) { barring.hm = 0.45 + Math.random() * 0.3; sfxR(barring.tools ? 'martillo' : 'tablas', barring.tools ? 6 : 3, 0.85); } /* martillazos */
       if (barring.t >= barring.dur) { const tl = barring.tools; once('tapia1', 'prota', 'aliviado', 'Así está mejor. Esto los frenará un rato.'); if (tl) { inv.tablas -= 2; if (!inv.tablas) delete inv.tablas; } barricade(barring.d, tl ? 100 : 45); missionEvent('bar'); barring = null; progHide(); info(tl ? 'Puerta tapiada' : 'Puerta atrancada (aguanta menos)'); drawInv(); } }
   }
   const inB = inside(player.pos.x, player.pos.z);
@@ -3238,7 +3239,7 @@ function update(dt) {
       z.dead += dt;
       if (z.crawl && isMxZ(z) && MXA.z_crawl) { zp.rotation.set(0, 0, 0); zp.position.y = 0; if (z.obj.visible) { mxApply(z.obj, MXA.z_crawl, 0.3 * MXA.z_crawl.dur); mxLie(z.obj); } if (!z.pool && z.dead > 0.3) { z.pool = 1; bloodSplat(z.pos.x, z.pos.z, 1.0, z.pos.y || 0, true); } }
       else if (isMxZ(z)) { /* muerte con animación: se derrumba de verdad (rodillas, cae, rebota) y deja un charco de sangre; dos muertes distintas */ zp.rotation.set(0, 0, 0); zp.position.y = 0; z.obj.userData.dieFull = 1; if (z.obj.userData.dieAlt === undefined) z.obj.userData.dieAlt = Math.random() < 0.55; if (z.obj.visible) { pose(z.obj, 'zombie', z.walk, 0, 0, 0, 0, Math.max(0.001, Math.min(1, z.dead / (z.dieSp || 1.3)))); mxLie(z.obj); }
-        if (!z.pool && z.dead > 0.75) { sfxR('caida_cuerpo', 3, 0.9, z.pos.x, z.pos.z, 20); z.pool = 1; bloodSplat(z.pos.x + Math.sin(z.dir) * -0.5, z.pos.z + Math.cos(z.dir) * -0.5, 1.0 + Math.random() * 0.4, z.pos.y || 0, true); SFX.hit && SFX.hit(true); } }
+        if (!z.pool && z.dead > 0.75) { (Math.random() < 0.5 ? sfxR('caida', 4, 0.8, z.pos.x, z.pos.z, 20) : sfxR('caida_cuerpo', 3, 0.9, z.pos.x, z.pos.z, 20)); z.pool = 1; bloodSplat(z.pos.x + Math.sin(z.dir) * -0.5, z.pos.z + Math.cos(z.dir) * -0.5, 1.0 + Math.random() * 0.4, z.pos.y || 0, true); SFX.hit && SFX.hit(true); } }
       else { const fall = Math.min(1, z.dead / 0.5); zp.rotation.x = -fall * fall * Math.PI / 2; zp.rotation.z = 0; zp.position.y = 0.03 * fall;
       pose(z.obj, 'zombie', z.walk, 0, 0, 0, 0, Math.min(1, z.dead / 0.45)); }
       const SINK = IS_PC ? 40 : 6; /* en PC los cuerpos se quedan tirados un buen rato */ if (z.dead > SINK) z.obj.position.y = -(z.dead - SINK) * 0.3;
@@ -5166,7 +5167,8 @@ const SND_LIST = [...SURF.flatMap(s => [1, 2, 3, 4].map(i => `paso_${s}_${i}`).c
   'pistola_1', 'pistola_2', 'pistola_3', 'rifle_1', 'rifle_2', 'rifle_3', 'arma_sin_balas', 'palo_aire', 'palo_carne_1', 'palo_carne_2', 'palo_carne_3', 'palo_carne_fuerte', 'silbido',
   /* foley (Kenney, CC0) y crujidos de golpe */ 'puerta_abrir_1', 'puerta_abrir_2', 'puerta_cerrar_1', 'puerta_cerrar_2', 'puerta_cerrar_3', 'cruje_1', 'cruje_2', 'cruje_3', 'pestillo', 'click_metal', 'tela_1', 'tela_2', 'tela_3', 'tela_4', 'papel_1', 'papel_2', 'soltar', 'mochila_1', 'mochila_2', 'mochila_3',
   'cuchillo_sacar', 'cuchillo_carne_1', 'cuchillo_carne_2', 'lata_1', 'lata_2', 'golpe_puerta_1', 'golpe_puerta_2', 'golpe_puerta_3', 'caida_cuerpo_1', 'caida_cuerpo_2', 'caida_cuerpo_3', 'tablas_1', 'tablas_2', 'tablas_3', 'escalera_metal_1', 'escalera_metal_2', 'escalera_metal_3',
-  'cristal_toque_1', 'cristal_toque_2', 'cristal_toque_3', 'empujon_1', 'empujon_2', 'punetazo_1', 'punetazo_2', 'cristal_romper_1', 'cristal_romper_2', 'hueso_1', 'hueso_2', 'hueso_3', 'hueso_4', 'hueso_5'];
+  'cristal_toque_1', 'cristal_toque_2', 'cristal_toque_3', 'empujon_1', 'empujon_2', 'punetazo_1', 'punetazo_2', 'cristal_romper_1', 'cristal_romper_2', 'hueso_1', 'hueso_2', 'hueso_3', 'hueso_4', 'hueso_5',
+  /* packs CC0 de OpenGameArt (rubberduck) y voces de zombi */ 'zombi_voz_1', 'zombi_voz_2', 'zombi_voz_3', 'zombi_voz_4', 'zombi_voz_5', 'zombi_voz_6', 'zombi_voz_7', 'zombi_voz_8', 'zombi_voz_9', 'zombi_voz_10', 'zombi_voz_11', 'zombi_voz_12', 'zombi_voz_13', 'zombi_voz_14', 'zombi_voz_15', 'zombi_voz_16', 'zombi_voz_17', 'zombi_voz_18', 'zombi_voz_19', 'zombi_voz_20', 'zombi_voz_21', 'zombi_voz_22', 'zombi_voz_23', 'zombi_voz_24', 'zombi_vagar', 'zombi_come_1', 'zombi_come_2', 'zombi_come_3', 'zombi_come_4', 'respira', 'tos_1', 'tos_2', 'tos_3', 'porrazo_puerta_1', 'porrazo_puerta_2', 'porrazo_puerta_3', 'porrazo_puerta_4', 'martillo_1', 'martillo_2', 'martillo_3', 'martillo_4', 'martillo_5', 'martillo_6', 'puerta_rota_1', 'puerta_rota_2', 'ventana_cruje_1', 'ventana_cruje_2', 'madera_cerrar_1', 'madera_cerrar_2', 'puerta_abrir_3', 'cerradura', 'llaves_1', 'llaves_2', 'llaves_3', 'cristal_roto_1', 'cristal_roto_2', 'cristal_roto_3', 'cristal_roto_4', 'cristal_roto_5', 'cristal_roto_6', 'caida_1', 'caida_2', 'caida_3', 'caida_4', 'golpe_seco_1', 'golpe_seco_2', 'golpe_seco_3', 'golpe_seco_4', 'golpe_seco_5', 'golpe_seco_6'];
 function sfxR(base, n, vol = 0.8, x, z, maxD = 22) { const nm = base + '_' + (1 + Math.floor(Math.random() * n)), o = { rate: 0.92 + Math.random() * 0.16 }; return x == null ? sndPlay(nm, Object.assign(o, { vol })) : sndAt(nm, x, z, vol, maxD, o); } /* una variante al azar */
 const SND = { buf: {}, loading: false };
 function sndLoad() { if (SND.loading || !actx) return; SND.loading = true;
@@ -5206,7 +5208,7 @@ function stepTick(dt, moving, running) {
   const i = STEP.pair * 2 + 1 + (STEP.alt ^= 1); sndPlay(`paso_${s}_${i}`, { vol: player.cr ? 0.14 : 0.4, rate }); }
 // zombis: gemidos de los cercanos (se oyen antes de verlos y se sabe de qué lado vienen), gruñido o grito al verte, mordisco, muerte y horda
 const ZS = { t: 2, horda: null, arr: 0 };
-function zVoice(z) { return z.type === 'grandullon' ? 'zombi_gemido_grave' : /z9|z14/.test(z.obj?.userData?.key || '') ? 'zombi_hinchado' : pick(['zombi_gemido', 'zombi_gemido', 'zombi_gemido_2', 'zombi_gemido_3']); }
+function zVoice(z) { return z.type === 'grandullon' ? 'zombi_gemido_grave' : /z9|z14/.test(z.obj?.userData?.key || '') ? 'zombi_hinchado' : (Math.random() < 0.6 ? 'zombi_voz_' + (1 + Math.floor(Math.random() * 24)) : pick(['zombi_gemido', 'zombi_gemido', 'zombi_gemido_2', 'zombi_gemido_3', 'zombi_vagar'])); }
 function zombieSoundTick(dt) { if (!actx) return;
   if ((ZS.t -= dt) <= 0) { ZS.t = rnd(2.5, 6); const near = zombies.filter(z => !z.dead && Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z) < 22);
     if (near.length) { const z = pick(near); sndAt(z.down > 0 ? 'zombi_reptante' : zVoice(z), z.pos.x, z.pos.z, 0.55, 24, { rate: rnd(0.9, 1.1) }); } }
@@ -5903,15 +5905,15 @@ function doorSet(D, closed, quiet) { if (D.broken) closed = false; if (D.closed 
   else { const st = L.userData.doorSt; if (st === 'garaje' || st === 'persiana') { /* se enrolla hacia arriba, no gira */ L.position.set(dr.x - D.dr.b.walls.position.x, 2.22, dr.z - D.dr.b.walls.position.z); L.rotation.y = -Math.atan2(dr.uz, dr.ux); L.scale.y = 0.07; }
     else { L.position.copy(D.lp); L.rotation.y = D.lr; } const k = walls.indexOf(D.seg); if (k >= 0) walls.splice(k, 1); }
   zwCache = null; if (!quiet) { try { burst(0.12, closed ? 260 : 420, 1.5, 0.35); } catch (e) {} addLure(dr.x, dr.z, 0.8, 5); } }
-function doorToggle(D) { if (D.broken) return info('La puerta está reventada: ya no cierra'); doorSet(D, !D.closed); if (D.closed) sfxR('puerta_cerrar', 3, 0.75); else { sfxR('puerta_abrir', 2, 0.75); if (Math.random() < 0.4) sfxR('cruje', 3, 0.5); } FLAGS['dro_' + D.i] = D.closed ? 0 : 1; info(D.closed ? 'Cierras la puerta' : 'Abres la puerta'); }
+function doorToggle(D) { if (D.broken) return info('La puerta está reventada: ya no cierra'); doorSet(D, !D.closed); if (D.closed) (Math.random() < 0.5 ? sfxR('madera_cerrar', 2, 0.75) : sfxR('puerta_cerrar', 3, 0.75)); else { sfxR('puerta_abrir', 3, 0.75); if (Math.random() < 0.4) sfxR('cruje', 3, 0.5); } FLAGS['dro_' + D.i] = D.closed ? 0 : 1; info(D.closed ? 'Cierras la puerta' : 'Abres la puerta'); }
 let _drT = 0;
 function doorsTick(dt) { if ((_drT -= dt) > 0 && !PDOORS.some(D => D.bang)) return; _drT = 0.25;
   for (const D of PDOORS) { D.bang = false; if (!D.closed) continue; const dr = D.dr;
     // zombis que te persiguen y se topan con la puerta: la aporrean (se oye y atrae a más) hasta reventarla
     let n = 0; for (const z of zombies) if (!z.dead && z.state === 'chase' && Math.abs(z.pos.x - dr.x) < 1.4 && Math.abs(z.pos.z - dr.z) < 1.4) { n++; z.bangA = 0.6; z.dir = Math.atan2(dr.x - z.pos.x, dr.z - z.pos.z); }
     if (!n) continue; D.bang = true; D.hp -= 0.25 * n * 1.6; D.bangT -= 0.25;
-    if (D.bangT <= 0) { D.bangT = 0.85; if (!D.inner && D.dr.b) siegeStart(D.dr.b, D); if (!sfxR('golpe_puerta', 3, 1, dr.x, dr.z, 30)) try { burst(0.2, 140 + Math.random() * 60, 1.2, 0.55); burst(0.08, 900, 2, 0.18, 0.02); } catch (e) {} addLure(dr.x, dr.z, 3, 16); D.leaf.position.y = 1.15 + (Math.random() - 0.5) * 0.04; }
-    if (D.hp <= 0) { D.broken = true; doorSet(D, false, true); D.leaf.visible = false; FLAGS['dro_' + D.i] = 2; try { burst(0.5, 200, 0.8, 0.8); } catch (e) {} addLure(dr.x, dr.z, 5, 22);
+    if (D.bangT <= 0) { D.bangT = 0.85; if (!D.inner && D.dr.b) siegeStart(D.dr.b, D); if (!(Math.random() < 0.6 ? sfxR('porrazo_puerta', 4, 1, dr.x, dr.z, 32) : sfxR('golpe_puerta', 3, 1, dr.x, dr.z, 30))) try { burst(0.2, 140 + Math.random() * 60, 1.2, 0.55); burst(0.08, 900, 2, 0.18, 0.02); } catch (e) {} addLure(dr.x, dr.z, 3, 16); D.leaf.position.y = 1.15 + (Math.random() - 0.5) * 0.04; }
+    if (D.hp <= 0) { D.broken = true; doorSet(D, false, true); D.leaf.visible = false; FLAGS['dro_' + D.i] = 2; sfxR('puerta_rota', 2, 1, dr.x, dr.z, 40); try { burst(0.5, 200, 0.8, 0.8); } catch (e) {} addLure(dr.x, dr.z, 5, 22);
       if (Math.hypot(player.pos.x - dr.x, player.pos.z - dr.z) < 25) info('¡Han reventado una puerta!'); } } }
 function doorsSync() { for (const D of PDOORS) { const f = FLAGS['dro_' + D.i] || 0; if (f === 2 && !D.broken) { D.broken = true; doorSet(D, false, true); D.leaf.visible = false; } else if (f !== 2) { if (D.broken) { D.broken = false; D.leaf.visible = true; D.hp = 100; } doorSet(D, !f, true); } } }
 function pcxWindows() { WINS.forEach((W, i) => { W.i = i; const hm = new THREE.Mesh(new THREE.BoxGeometry(W.w + 0.1, W.hh + 0.1, WALL_T + 0.14), pcWindow.hit); hm.position.set(W.x, W.y, W.z); hm.rotation.y = -Math.atan2(W.uz, W.ux); scene.add(hm);
@@ -5935,13 +5937,13 @@ function winUse(W) { const out = (player.pos.x - W.x) * W.nx + (player.pos.z - W
   if (W.st === 0 && out) { if (W.jam === undefined) { const mine = WINS.filter(q => q.b === W.b && !q.bars && !q.frost), first = mine[Math.floor(((W.b.x0 * 7 + W.b.z0 * 13) % 97 + 97) % 97 % Math.max(1, mine.length))]; W.jam = W === first ? (Math.random() < 0.5 ? 0 : 1) : 2; } /* desde fuera solo se abre UNA ventana por casa (a veces se atasca); el resto, cerradas por dentro. Desde dentro, todas */
     if (W.jam === 2) { try { burst(0.2, 520, 1.2, 0.2); } catch (e) {} addLure(W.x, W.z, 0.8, 5); return info('No cede: está cerrada por dentro. Tendrás que romper el cristal (X)'); }
     if (W.jam === 1) { W.jam = 0; try { burst(0.3, 480, 1.3, 0.3); } catch (e) {} addLure(W.x, W.z, 1.2, 7); return info('La ventana se atasca y cruje… prueba otra vez'); } }
-  if (W.st === 0) { winSet(W, 1); FLAGS['win_' + W.i] = 1; if (!sfxR('cruje', 3, 0.7)) try { burst(0.25, 700, 1.4, 0.25); } catch (e) {} addLure(W.x, W.z, 1, 6); return info('Abres la ventana'); }
+  if (W.st === 0) { winSet(W, 1); FLAGS['win_' + W.i] = 1; if (!sfxR('ventana_cruje', 2, 0.75)) try { burst(0.25, 700, 1.4, 0.25); } catch (e) {} addLure(W.x, W.z, 1, 6); return info('Abres la ventana'); }
   if (player.st < 12) return info('Estás demasiado cansado para trepar');
   player.st -= 14; const s = out ? -1 : 1; player.pos.x = W.x + W.nx * s * 0.85; player.pos.z = W.z + W.nz * s * 0.85; // al otro lado
   try { burst(0.3, 320, 1, 0.35); burst(0.25, 180, 0.8, 0.3, 0.1); } catch (e) {} addLure(W.x, W.z, 2, 8); if (W.st === 2) winCut();
   info(out ? 'Te cuelas por la ventana' : 'Sales por la ventana'); }
 function winBreak(W) { if (W.bars) return info(W.shut ? 'Primero tendrías que abrir la persiana' : 'Tiene reja: no puedes romperla');
-  if (W.st === 2) return info('El cristal ya está roto'); winSet(W, 2); FLAGS['win_' + W.i] = 2; sfxR('cristal_romper', 2, 1);
+  if (W.st === 2) return info('El cristal ya está roto'); winSet(W, 2); FLAGS['win_' + W.i] = 2; sfxR('cristal_roto', 6, 1);
   try { burst(0.5, 4200, 0.7, 0.7); burst(0.4, 2600, 1, 0.5, 0.05); burst(0.2, 900, 1, 0.4); } catch (e) {} addLure(W.x, W.z, 5, 22); info('¡Rompes el cristal! Se ha oído lejos'); winCut(); saveGame(); }
 function winSync() { for (const W of WINS) { shutSet(W, !!FLAGS['wsh_' + W.i]); const f = FLAGS['win_' + W.i] || 0; if (f !== W.st) winSet(W, f); } }
 function pcxLate() {
@@ -6302,7 +6304,11 @@ function siegeTick(dt) { if ((_sgT -= dt) > 0) return; _sgT = 0.5; const pIn = i
       const c = C[z.sK]; if (Math.hypot(c[0] - z.pos.x, c[1] - z.pos.z) < 1.2) z.sK = (z.sK + z.sDir + 4) % 4; z.tgt = [C[z.sK][0], C[z.sK][1]]; z.t = 3; z.sGo = true;
       for (const W of WINS) { if (W.b !== b || W.st !== 0 || W.bars) continue; const e = Math.hypot(W.x + W.nx * 0.7 - z.pos.x, W.z + W.nz * 0.7 - z.pos.z); if (e > 1.4) continue;
         z.tgt = [W.x + W.nx * 0.6, W.z + W.nz * 0.6]; z.t = 2; W.rat = (W.rat || 0) + 0.5; if (Math.random() < 0.35) { if (!sfxR('cristal_toque', 3, 0.9, W.x, W.z, 26)) try { burst(0.12, 650 + Math.random() * 200, 1.4, 0.25); } catch (e) {} addLure(W.x, W.z, 1, 8); }
-        if (W.rat > 6 + Math.random() * 8 && !W.shut) { W.rat = 0; winSet(W, 2); FLAGS['win_' + W.i] = 2; sfxR('cristal_romper', 2, 1, W.x, W.z, 40); try { burst(0.5, 4200, 0.7, 0.7); } catch (e) {} addLure(W.x, W.z, 4, 20); if (pIn === b) info('¡Han roto el cristal de una ventana!'); } break; } } } }
+        if (W.rat > 6 + Math.random() * 8 && !W.shut) { W.rat = 0; winSet(W, 2); FLAGS['win_' + W.i] = 2; sfxR('cristal_roto', 6, 1, W.x, W.z, 40); try { burst(0.5, 4200, 0.7, 0.7); } catch (e) {} addLure(W.x, W.z, 4, 20); if (pIn === b) info('¡Han roto el cristal de una ventana!'); } break; } } } }
+// sonidos sueltos: zombis comiendo que se oyen al acercarte, y el protagonista jadeando cuando está agotado
+let _ambT = 0, _brT = 0;
+function ambTick(dt) { if ((_ambT -= dt) <= 0) { _ambT = 1.2 + Math.random() * 1.5; const f = zombies.filter(z => z.feed && !z.dead && Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z) < 16); if (f.length) { const z = pick(f); sfxR('zombi_come', 4, 0.75, z.pos.x, z.pos.z, 16); } }
+  if (player.st < 18 && !player.dead && (_brT -= dt) <= 0) { _brT = 2.2 + Math.random(); sndPlay('respira', { vol: 0.5, rate: 0.95 + Math.random() * 0.1 }); } }
 // ---------- rastro de sangre: si sangras vas dejando gotas, y los zombis que las encuentran te siguen ----------
 const TRAIL = []; let _trL = null;
 function trailTick(dt) { const now = performance.now() / 1000; while (TRAIL.length && now - TRAIL[0].t > 90) TRAIL.shift();
@@ -6412,7 +6418,7 @@ function pcAniso() { const a = CFG.q === 'ultra' ? renderer.capabilities.getMaxA
 function pcTick(dt) {
   if (CFG.q === 'ultra' && (_anisoT -= dt) <= 0) { _anisoT = 6; pcAniso(); }
   if (!PC.on) return;
-  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); lpTick(); winZombieTick(dt); if (IS_PC) { bloodTick(dt); siegeTick(dt); trailTick(dt); } if (PDOORS.length) { doorsTick(dt); if ((HOV.dsT = (HOV.dsT || 0) - dt) <= 0) { HOV.dsT = 2; doorsSync(); winSync(); } } if (PCX) { pcxEnsure(dt); grassTick(dt); } bushTick(dt); woundTick(dt);
+  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); lpTick(); winZombieTick(dt); if (IS_PC) { bloodTick(dt); siegeTick(dt); trailTick(dt); ambTick(dt); } if (PDOORS.length) { doorsTick(dt); if ((HOV.dsT = (HOV.dsT || 0) - dt) <= 0) { HOV.dsT = 2; doorsSync(); winSync(); } } if (PCX) { pcxEnsure(dt); grassTick(dt); } bushTick(dt); woundTick(dt);
   if (PC.R && AIM.on && aimOK()) { const d = pcMouseDir(); if (d != null) AIM.dir = d; } // la mira sigue al cursor
   else if (PC.R && AIM.on && !aimOK()) { AIM.on = false; AIM.active = false; if (AIM.cone) AIM.cone.visible = false; }
   if (PC.R && !GUNS[player.weapon] && playing && !modalOpen && !(player.swing > 0)) pcFace(); /* en guardia: mira al cursor */
