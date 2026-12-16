@@ -3337,7 +3337,7 @@ function update(dt) {
       else if (z.blockedLine) { const ng = navGoal(z.pos.x, z.pos.z, gx, gz); if (ng) { gx = ng[0]; gz = ng[1]; } }
       if (z.detT > 0) { z.detT -= dt; gx = z.pos.x + z.det[0] * 3; gz = z.pos.z + z.det[1] * 3; }
       { const ex = gx - z.pos.x, ez = gz - z.pos.z, ed = Math.hypot(ex, ez) || 1; vx = ex / ed; vz = ez / ed; }
-      spd = (z.type === 'corredor' ? z.T.chase * z.speed / 1.2 : z.speed * z.T.chase) * (1 + nightK * 0.15) * (z.lunge > 0 ? 1.9 : 1);
+      spd = (z.type === 'corredor' ? z.T.chase * z.speed / 1.2 : z.speed * z.T.chase) * (1 + nightK * 0.15) * (z.lunge > 0 ? 1.9 : 1) * (IS_PC && !z.tapon ? (z.type === 'corredor' ? 1.55 : z.type === 'grandullon' ? 2.4 : 2.1) : 1); // PC: persiguen más rápido (andando te siguen; los corredores exigen correr)
       if (d < 1.05 && pB === zB) { spd = 0; if (z.cd <= 0) { z.cd = z.T.cd; z.atkT = Z_ATK; z.hitDue = true; if (IS_PC && !player.vault && Math.random() < (z.tapon ? 0.5 : 0.3)) { player.grab = Math.max(player.grab || 0, 1.3); player.grabZ = z; if (!pcGrabHint) { pcGrabHint = 1; info('¡Te han agarrado! Pulsa E para empujar y soltarte'); } } } }
     } else {
       z.t -= dt;
