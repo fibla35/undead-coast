@@ -4508,6 +4508,19 @@ function roofAreas() { const S = RSETS[ROOF.set]; return [...S.rects, ...S.plank
 function roofClamp(p, r) { const A = roofAreas(); if (A.some(([a, b, c, d]) => p.x > a && p.x < c && p.z > b && p.z < d)) { ROOF.last = [p.x, p.z]; return; }
   let best = null, bd = 1e9; for (const [a, b, c, d] of A) { const x = Math.max(a + 0.05, Math.min(c - 0.05, p.x)), z = Math.max(b + 0.05, Math.min(d - 0.05, p.z)), dd = Math.hypot(x - p.x, z - p.z); if (dd < bd) { bd = dd; best = [x, z]; } }
   p.x = best[0]; p.z = best[1]; }
+// escaleras que se suben andando (PC): rampa en el tramo de peldaños; al llegar arriba pasa a la planta alta sin teletransporte
+const STAIRW = [];
+function stairWalk(rset, x, zTop, sg, dxs, UP) { const R = RSETS[rset], z1 = zTop + sg * 3.1, lo = (a, b) => [Math.min(a, b), Math.max(a, b)], [za, zb] = lo(zTop, z1), edge = x + dxs * 0.8, [xa, xb] = lo(x - 0.55, edge), [la, lb] = lo(zTop + sg * 0.05, zTop + sg * 0.55);
+  R.rects.push([x - 0.55, za, x + 0.55, zb], [xa, la, xb, lb]); STAIRW.push({ rset, x, zTop, zFoot: z1, up: UP, act: 0 }); }
+function stairTick(dt) { if (!IS_PC || !playing) return; const p = player.pos;
+  for (const st of STAIRW) { const t = (p.z - st.zFoot) / (st.zTop - st.zFoot), dx = Math.abs(p.x - st.x), on = ROOF.on && ROOF.set === st.rset;
+    if (!ROOF.on) { if (!st.act) { if (t > -0.05 && t < 0.2 && dx < 0.5) st.act = 1; else continue; }
+      if (t < -0.08 || t > 1.02 || (dx > 0.55 && t < 0.3)) { st.act = 0; p.y = 0; continue; }
+      if (dx > 0.5) p.x = st.x + Math.sign(p.x - st.x) * 0.5; const ty = st.up * Math.max(0, Math.min(1, t)); p.y += (ty - p.y) * Math.min(1, dt * 14);
+      if (t >= 0.96) { st.act = 0; ROOF.on = true; ROOF.set = st.rset; ROOF.h = st.up; p.y = st.up * 0.9; for (const zb of zombies) if (zb.state === 'chase') zb.state = 'wander'; }
+      return; }
+    if (on) { if (dx < 0.56 && t > -0.02 && t < 0.9) { if (t < 0.05) { ROOF.on = false; p.y = st.up * 0.05; st.act = 1; return; } p.y += (st.up * t - p.y) * Math.min(1, dt * 14); return; }
+      if (p.y < st.up - 0.02) p.y = Math.min(st.up, p.y + dt * 6); } } }
 function roofGo(set, x, z) { sfxR('escalera_metal', 3, 0.8); setTimeout(() => sfxR('escalera_metal', 3, 0.7), 260); teleport(x, z); ROOF.on = true; ROOF.set = set; ROOF.h = RSETS[set].h; player.pos.y = ROOF.h; if (DOG.on) DOG.pos.set(x, 0, z + 2); for (const zb of zombies) if (zb.state === 'chase') zb.state = 'wander';
   if (!FLAGS.m4roof1 && set === 'ens') { FLAGS.m4roof1 = 1; showModal({ title: 'La ruta de las azoteas', text: 'Desde aquí arriba se cruza todo el Ensanche sin pisar la calle: los zombis no suben. Algunos tablones entre azoteas faltan: con <b>tablas</b> en la mochila puedes tender uno nuevo.<br>Se baja por la escalera de incendios del bloque A1 o por la del C2.' }); } }
 function roofDown(x, z) { sfxR('escalera_metal', 3, 0.8); setTimeout(() => sfxR('escalera_metal', 3, 0.7), 240); ROOF.on = false; teleport(x, z); }
@@ -5758,10 +5771,9 @@ function pcxHouse(lot, i, opt = {}) {
   sl1.position.set((x0 + x1) / 2, UP - 0.1, zb + s * (hole + (D - hole) / 2)); sl2.position.set(x0 + 1.35 + (W - 1.35) / 2, UP - 0.1, zb + s * hole / 2);
   for (const m of [sl1, sl2]) { m.receiveShadow = true; o.group.add(m); } o.slab = [sl1, sl2];
   pcxStair(x0 + 0.68, zb, s); railRun(upG, x0 + 1.38, zb + s * 1.5, x0 + 1.38, zb + s * hole, UP); railRun(upG, x0 + 0.05, zb + s * hole, x0 + 1.38, zb + s * hole, UP);
-  blockers.push({ x: x0 + 0.62, z: zb + s * 0.9, r: 0.55 }, { x: x0 + 0.62, z: zb + s * 2.1, r: 0.55 });
   const zm = (z0 + z1) / 2, xm = (x0 + x1) / 2, fr = dS ? [zm + 0.3, z1 - 0.3] : [z0 + 0.3, zm - 0.3], bk = dS ? [z0 + 0.3, zm - 0.3] : [zm + 0.3, z1 - 0.3]; // arriba el tabique del medio también separa: se pasa por el hueco
   UPRSET[o.rset] = { h: UP, rects: [[x0 + 0.3, fr[0], x1 - 0.3, fr[1]], [x0 + 1.4, bk[0], x1 - 0.3, bk[1]], [xm - 0.7, zm - 0.5, xm + 0.7, zm + 0.5]], planks: [] };
-  RSETS[o.rset] = UPRSET[o.rset];
+  RSETS[o.rset] = UPRSET[o.rset]; stairWalk(o.rset, x0 + 0.68, zb, s, 1, UP);
   const work = (x, z, n, fn, roof = null) => PCX_S.push({ x, z, w: 1.0, d: 1.0, ry: 0, kind: n, mesh: null, done: false, roof, secret: { n, again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: fn } });
   work(x0 + 0.7, zb + s * 3.75, 'Subir la escalera', () => { roofGo(o.rset, x0 + 1.9, zb + s * 0.9); player.pos.y = UP; });
   work(x0 + 1.75, zb + s * 0.75, 'Bajar la escalera', () => roofDown(x0 + 0.7, zb + s * 4.0), o.rset);
@@ -6051,15 +6063,26 @@ function pcxCala() {
   const fenceRun = (ax, az, bx, bz, key, gate) => { const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 2.4)), ry = Math.atan2(bx - ax, bz - az) + Math.PI / 2;
     for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, x = ax + (bx - ax) * (t0 + t1) / 2, z = az + (bz - az) * (t0 + t1) / 2; if (gate && Math.hypot(x - gate[0], z - gate[1]) < gate[2]) continue; propSlots.push({ key, x, z, fitL: L / n + 0.05, ry }); addWallSeg(ax + (bx - ax) * t0, az + (az === bz ? 0 : (bz - az) * t0), ax + (bx - ax) * t1, az + (bz - az) * t1); } };
   const fenceBox = (x0, z0, x1, z1, key, gate, skipSide) => { if (skipSide !== 'N') fenceRun(x0, z0, x1, z0, key, gate); if (skipSide !== 'S') fenceRun(x0, z1, x1, z1, key, gate); fenceRun(x0, z0, x0, z1, key, gate); fenceRun(x1, z0, x1, z1, key, gate); };
+  // valla baja de hierro con puerta de reja (hueco = puerta: se ve la jamba y el dintel, se pasa por ella)
+  const ironM = new THREE.MeshStandardMaterial({ color: 0x23272b, roughness: 0.6, metalness: 0.5 }), barG = new THREE.BoxGeometry(0.03, 0.85, 0.03), railG = new THREE.BoxGeometry(1, 0.04, 0.04), postG = new THREE.BoxGeometry(0.1, 1.05, 0.1);
+  const ironFence = (ax, az, bx, bz, gate) => { const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, gw = gate ? 1.5 : 0, gc = gate ? Math.hypot(gate[0] - ax, gate[1] - az) : -9, ry = -Math.atan2(uz, ux);
+    const pieces = gate ? [[0, gc - gw], [gc + gw, L]] : [[0, L]], bars = [], M4 = new THREE.Matrix4(), Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), S1 = new THREE.Vector3(1, 1, 1);
+    for (const [a, b] of pieces) { if (b - a < 0.3) continue; const m = new THREE.Mesh(railG, ironM); for (const y of [0.15, 0.8]) { const r = m.clone(); r.scale.x = b - a; r.position.set(ax + ux * (a + b) / 2, y, az + uz * (a + b) / 2); r.rotation.y = ry; scene.add(r); }
+      for (let t = a; t <= b + 0.01; t += 0.3) bars.push([ax + ux * t, az + uz * t]); addWallSeg(ax + ux * a, az + uz * a, ax + ux * b, az + uz * b); }
+    const im = new THREE.InstancedMesh(barG, ironM, bars.length + 4); bars.forEach(([x, z], i) => { M4.compose(new THREE.Vector3(x, 0.45, z), Q, S1); im.setMatrixAt(i, M4); }); im.count = bars.length; scene.add(im);
+    for (const t of pieces.flat().filter((v, i, ar) => v > 0 && v < L || true)) { const po = new THREE.Mesh(postG, ironM); po.position.set(ax + ux * t, 0.52, az + uz * t); scene.add(po); }
+    if (gate) { const lx = gate[0], lz = gate[1]; for (const sgn of [-1, 1]) { const pp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.7, 0.14), ironM); pp.position.set(lx + ux * gw * sgn, 0.85, lz + uz * gw * sgn); scene.add(pp); }
+      const lin = new THREE.Mesh(railG, ironM); lin.scale.x = gw * 2; lin.scale.y = 1.6; lin.position.set(lx, 1.7, lz); lin.rotation.y = ry; scene.add(lin); } };
   const rowsA = {}, adj = new Map(); LOTS.forEach(l => { if (l[0] === 'adosado') (rowsA[l[2]] = rowsA[l[2]] || []).push(l); }); for (const r of Object.values(rowsA)) { r.sort((a, b) => a[1] - b[1]); r.forEach((l, j) => adj.set(l, j)); }
   // ---------- casas adosadas y chalets ----------
   const WALLS_H = ['t_pared_encalada', 't_revoque_blanco', 't_estuco_ocre', 't_estuco_rosa', 't_revoque_amarillo', 't_yeso_pastel'];
   let hk = 0, nCh = 0;
   LOTS.forEach((l, k) => { const [t, x0, z0, x1, z1, door, nm, fl, ex] = l;
     if (t === 'adosado') { const j = adj.get(l), st = door === 'S' ? z1 : z0, sg = door === 'S' ? 1 : -1;
-      if (j % 3 === 1) { /* en vez de otra casa igual: jardín con árboles, banco y seto */ const gx0 = x0 - 2, gx1 = x1 + 2; rect(gx0, z0, gx1, z1, 't_cesped_jardin', 3, 0.017); const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+      if (j % 2 === 1) { /* en vez de otra casa igual: jardín con árboles, banco y seto */ const gx0 = x0 - 2, gx1 = x1 + 2; rect(gx0, z0, gx1, z1, 't_cesped_jardin', 3, 0.017); const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
         tree3d(pk(['olivo', 'naranjo', 'palmera', 'algarrobo']), cx + rr(-1, 1), cz + rr(-1.5, 1.5), rr(0.85, 1.05)); slot('m_banco', cx, st - sg * 1.2, 0.9, door === 'S' ? Math.PI : 0, 0.5); slot('m_maceta', gx0 + 0.8, st - sg * 0.8, 0.8, 0, 0.3); slot('m_maceta', gx1 - 0.8, st - sg * 0.8, 0.8, 0, 0.3); if (j % 2) slot('m_limonero', cx + 2, cz - sg * 1.5, 1.3, 0, 0.4);
-        fenceRun(gx0, st - sg * 0.2, gx1, st - sg * 0.2, 'm_seto', [cx, st, 1.6]); return; }
+        { const fz0 = z0 + 0.1, fz1 = z1 - 0.1, front = door === 'S' ? fz1 : fz0, back = door === 'S' ? fz0 : fz1; ironFence(gx0, front, gx1, front, [cx, front]); ironFence(gx0, back, gx1, back); ironFence(gx0, fz0, gx0, fz1); ironFence(gx1, fz0, gx1, fz1);
+          rect(cx - 0.8, Math.min(front, front - sg * 2.2), cx + 0.8, Math.max(front, front - sg * 2.2), 't_losas_piedra', 2, 0.02); } return; }
       const o = pcxHouse([x0, z0, x1, z1, door, false], 1000 + hk++, { name: 'Casa adosada', wall: pk(WALLS_H), roofCol: pk([0xa2492b, 0x9a4a30, 0x8a4a38, 0xb5603a, 0x7a4a3a]) });
       { const bz = door === 'S' ? z0 - 3.2 : z1 + 3.2, hz = door === 'S' ? z0 : z1, key = Rn() < 0.5 ? 'm_valla' : 'm_seto'; fenceRun(x0 - 1, bz, x1 + 1, bz, key); fenceRun(x0 - 1, hz, x0 - 1, bz, key); fenceRun(x1 + 1, hz, x1 + 1, bz, key); if (Rn() < 0.6) tree3d(pk(['limonero', 'naranjo', 'olivo']) === 'limonero' ? 'naranjo' : pk(['naranjo', 'olivo']), (x0 + x1) / 2, (bz + hz) / 2, rr(0.7, 0.9)); }
       if (k % 4 === 0) { const sx = (x0 + x1) / 2, sz = door === 'S' ? z1 + 4.2 : z0 - 4.2; farola(sx - 3.5, sz + (door === 'S' ? 1.3 : -1.3)); } }
@@ -6201,6 +6224,17 @@ function pcxCala() {
   // aparcados y restos por las calles pequeñas, contenedores, cajas
   for (const [x, z] of [[-60, -40], [-64, -10], [-58, 8], [66, -160], [58, -196], [-66, -190], [-66, -130]]) slot('m_contenedor_abierto', x, z, 2.6, rr(0, 3), 1.3, 'Contenedor abierto');
   for (let i = 0; i < 18; i++) { const [ax, az, bx, bz, w] = pk(segs.filter(s => s[4] >= 6)); const t = Rn(), x = ax + (bx - ax) * t, z = az + (bz - az) * t + (Rn() < 0.5 ? -1 : 1) * (w / 2 + 0.6); if (!inLot(x, z, 1)) slot(pk(['m_cajas', 'm_pales', 'm_neumaticos', 'm_bidon_rojo', 'm_sacos']), x, z, 0.7, rr(0, 6), 0.4); }
+  // ---------- parques y calle peatonal en los solares grandes vacíos ----------
+  const bench = (x, z, towardX, towardZ) => { const ry = Math.atan2(towardX, towardZ); slot('m_banco', x, z, 0.9, ry + Math.PI, 0.5); tree3d(pk(['olivo', 'naranjo', 'algarrobo', 'palmera']), x - towardX * 3.0 + rr(-0.8, 0.8), z - towardZ * 3.0 + rr(-0.8, 0.8), rr(0.85, 1.05)); };
+  const parque = (x0, z0, S, pedestre) => { const x1 = x0 + S, z1 = z0 + S, cx = x0 + S / 2, cz = z0 + S / 2; rect(x0, z0, x1, z1, 't_cesped_jardin', S / 3, 0.011);
+    if (pedestre) { rect(x0, cz - 3, x1, cz + 3, 't_losas_piedra', S / 3, 0.016); rect(cx - 6, cz - 6, cx + 6, cz + 6, 't_losas_piedra', 4, 0.019); slot('m_fuente', cx, cz, 1.7, 0, 1.7, 'Fuente');
+      for (let x = x0 + 4; x < x1 - 2; x += 6.5) { if (Math.abs(x - cx) < 8) continue; bench(x, cz - 3.4, 0, 1); bench(x + 3, cz + 3.4, 0, -1); }
+      for (let x = x0 + 3; x < x1; x += 12) { farola(x, cz - 3.3); farola(x + 6, cz + 3.3); } for (const [bx, bz] of [[cx - 4.5, cz - 4.5], [cx + 4.5, cz - 4.5], [cx - 4.5, cz + 4.5], [cx + 4.5, cz + 4.5]]) slot('m_maceta', bx, bz, 0.8, 0, 0.3);
+      for (let i = 0; i < 5; i++) plant(pk(['cipres', 'pino', 'olivo']), x0 + rr(2, S - 2), pk([z0 + rr(1.5, 6), z1 - rr(1.5, 6)]), rr(0.9, 1.15)); }
+    else { rect(x0, cz - 1.6, x1, cz + 1.6, 't_losas_piedra', S / 3, 0.016); rect(cx - 1.6, z0, cx + 1.6, z1, 't_losas_piedra', S / 3, 0.016); rect(cx - 6, cz - 6, cx + 6, cz + 6, 't_losas_piedra', 4, 0.019); slot('m_fuente', cx, cz, 1.7, 0, 1.7, 'Fuente');
+      for (let t = 9; t < S / 2 - 2; t += 6.5) { bench(cx - t, cz - 2.2, 0, 1); bench(cx + t, cz + 2.2, 0, -1); bench(cx - 2.2, cz - t, 1, 0); bench(cx + 2.2, cz + t, -1, 0); }
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { farola(cx + dx * 6.3, cz + dz * 6.3); for (let i = 0; i < 3; i++) plant(pk(['pino', 'olivo', 'naranjo', 'algarrobo']), cx + dx * rr(8, S / 2 - 2.5), cz + dz * rr(8, S / 2 - 2.5), rr(0.9, 1.2)); } } };
+  for (const [px, pz, ps, ped] of [[-156, -144, 36, 0], [258, -84, 42, 1], [204, -354, 48, 0], [54, -354, 42, 1], [-114, -360, 36, 0]]) parque(px, pz, ps, ped);
   // ---------- relleno de las zonas vacías: grupos de árboles y cabañas de madera ----------
   { let nCab = 0; const cell = 20;
     for (let gx = -290; gx < 290; gx += cell) for (let gz = -412; gz < 22; gz += cell) { const x = gx + rr(2, cell - 2), z = gz + rr(2, cell - 2); if (z > 21 || !clear(x, z, 7) || blockers.some(q => Math.hypot(q.x - x, q.z - z) < q.r + 3.5)) continue; const r = Rn();
@@ -6256,8 +6290,8 @@ function pcxUpper(name, rset) { const o = buildings.find(b => b.name === name); 
   const slabM = new THREE.MeshStandardMaterial({ map: tex('t_tarima_pintada', W / 2.2, D / 2.2), roughness: 0.9 }), hole = 3.5;
   const sl1 = new THREE.Mesh(new THREE.BoxGeometry(W, 0.2, D - hole), slabM), sl2 = new THREE.Mesh(new THREE.BoxGeometry(W - 1.35, 0.2, hole), slabM);
   sl1.position.set(xm, UP - 0.1, z0 + hole + (D - hole) / 2); sl2.position.set(x0 + (W - 1.35) / 2, UP - 0.1, z0 + hole / 2); for (const m of [sl1, sl2]) { m.receiveShadow = true; o.group.add(m); } o.slab = [sl1, sl2];
-  pcxStair(x1 - 0.68, z0, 1); blockers.push({ x: x1 - 0.62, z: z0 + 0.9, r: 0.55 }, { x: x1 - 0.62, z: z0 + 2.1, r: 0.55 }); railRun(upG, x1 - 1.38, z0 + 1.5, x1 - 1.38, z0 + hole, UP); railRun(upG, x1 - 1.38, z0 + hole, x1 - 0.05, z0 + hole, UP);
-  UPRSET[rset] = { h: UP, rects: [[x0 + 0.3, z0 + 0.3, xm - 0.2, z1 - 0.3], [xm + 0.2, z0 + hole, x1 - 0.3, z1 - 0.3], [xm + 0.2, z0 + 0.3, x1 - 1.45, z0 + hole], [xm - 0.6, zs - 0.7, xm + 0.6, zs + 0.7], [xm - 0.6, z1 - 2.5, xm + 0.6, z1 - 0.3]], planks: [] }; RSETS[rset] = UPRSET[rset];
+  pcxStair(x1 - 0.68, z0, 1); railRun(upG, x1 - 1.38, z0 + 1.5, x1 - 1.38, z0 + hole, UP); railRun(upG, x1 - 1.38, z0 + hole, x1 - 0.05, z0 + hole, UP);
+  UPRSET[rset] = { h: UP, rects: [[x0 + 0.3, z0 + 0.3, xm - 0.2, z1 - 0.3], [xm + 0.2, z0 + hole, x1 - 0.3, z1 - 0.3], [xm + 0.2, z0 + 0.3, x1 - 1.45, z0 + hole], [xm - 0.6, zs - 0.7, xm + 0.6, zs + 0.7], [xm - 0.6, z1 - 2.5, xm + 0.6, z1 - 0.3]], planks: [] }; RSETS[rset] = UPRSET[rset]; stairWalk(rset, x1 - 0.68, z0, 1, -1, UP);
   const work = (x, z, n, fn, roof = null) => PCX_S.push({ x, z, w: 1.0, d: 1.0, ry: 0, kind: n, mesh: null, done: false, roof, secret: { n, again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: fn } });
   work(x1 - 0.7, z0 + 3.75, 'Subir la escalera', () => { roofGo(rset, x1 - 1.9, z0 + 0.9); player.pos.y = UP; });
   work(x1 - 1.75, z0 + 0.75, 'Bajar la escalera', () => roofDown(x1 - 0.7, z0 + 4.0), rset);
@@ -6278,8 +6312,8 @@ function pcxUpperZ(name, rset, cfg) { const o = buildings.find(b => b.name === n
   const slabM = new THREE.MeshStandardMaterial({ map: tex('t_parquet_espiga', W / 2.2, D / 2.2), roughness: 0.9 });
   const sl1 = new THREE.Mesh(new THREE.BoxGeometry(W, 0.2, D - hole), slabM), sl2 = new THREE.Mesh(new THREE.BoxGeometry(W - 1.35, 0.2, hole), slabM);
   sl1.position.set(xm, UP - 0.1, z0 + hole + (D - hole) / 2); sl2.position.set(x0 + 1.35 + (W - 1.35) / 2, UP - 0.1, z0 + hole / 2); for (const m of [sl1, sl2]) { m.receiveShadow = true; o.group.add(m); } o.slab = [sl1, sl2];
-  pcxStair(x0 + 0.68, z0, 1); blockers.push({ x: x0 + 0.62, z: z0 + 0.9, r: 0.55 }, { x: x0 + 0.62, z: z0 + 2.1, r: 0.55 }); railRun(upG, x0 + 1.38, z0 + 1.5, x0 + 1.38, z0 + hole, UP); railRun(upG, x0 + 0.05, z0 + hole, x0 + 1.38, z0 + hole, UP);
-  UPRSET[rset] = { h: UP, rects: cfg ? [[x0 + 1.45, z0 + 0.3, x1 - 0.3, z0 + hole], [x0 + 0.3, z0 + hole, x1 - 0.3, z1 - 0.3]] : [[x0 + 1.45, z0 + 0.3, x1 - 0.3, z0 + hole], [x0 + 0.3, z0 + hole, x1 - 0.3, zs - 0.2], [x0 + 0.3, zs + 0.2, x1 - 0.3, z1 - 0.3], [xm - 0.7, zs - 0.6, xm + 0.7, zs + 0.6], [x1 - 2.5, zs - 0.6, x1 - 0.3, zs + 0.6]], planks: [] }; RSETS[rset] = UPRSET[rset];
+  pcxStair(x0 + 0.68, z0, 1); railRun(upG, x0 + 1.38, z0 + 1.5, x0 + 1.38, z0 + hole, UP); railRun(upG, x0 + 0.05, z0 + hole, x0 + 1.38, z0 + hole, UP);
+  UPRSET[rset] = { h: UP, rects: cfg ? [[x0 + 1.45, z0 + 0.3, x1 - 0.3, z0 + hole], [x0 + 0.3, z0 + hole, x1 - 0.3, z1 - 0.3]] : [[x0 + 1.45, z0 + 0.3, x1 - 0.3, z0 + hole], [x0 + 0.3, z0 + hole, x1 - 0.3, zs - 0.2], [x0 + 0.3, zs + 0.2, x1 - 0.3, z1 - 0.3], [xm - 0.7, zs - 0.6, xm + 0.7, zs + 0.6], [x1 - 2.5, zs - 0.6, x1 - 0.3, zs + 0.6]], planks: [] }; RSETS[rset] = UPRSET[rset]; stairWalk(rset, x0 + 0.68, z0, 1, 1, UP);
   const work = (x, z, n, fn, roof = null) => PCX_S.push({ x, z, w: 1.0, d: 1.0, ry: 0, kind: n, mesh: null, done: false, roof, secret: { n, again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: fn } });
   work(x0 + 0.7, z0 + 3.75, 'Subir la escalera', () => { roofGo(rset, x0 + 1.9, z0 + 0.9); player.pos.y = UP; });
   work(x0 + 1.75, z0 + 0.75, 'Bajar la escalera', () => roofDown(x0 + 0.7, z0 + 4.0), rset);
@@ -6698,7 +6732,7 @@ function pcAniso() { const a = CFG.q === 'ultra' ? renderer.capabilities.getMaxA
 function pcTick(dt) {
   if (CFG.q === 'ultra' && (_anisoT -= dt) <= 0) { _anisoT = 6; pcAniso(); }
   if (!PC.on) return;
-  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); lpTick(); winZombieTick(dt); if (IS_PC) { bloodTick(dt); siegeTick(dt); trailTick(dt); ambTick(dt); } if (PDOORS.length) { doorsTick(dt); if ((HOV.dsT = (HOV.dsT || 0) - dt) <= 0) { HOV.dsT = 2; doorsSync(); winSync(); } } if (PCX) { pcxCull(dt); pcxEnsure(dt); grassTick(dt); } bushTick(dt); woundTick(dt);
+  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); lpTick(); winZombieTick(dt); if (IS_PC) { bloodTick(dt); siegeTick(dt); trailTick(dt); ambTick(dt); } if (PDOORS.length) { doorsTick(dt); if ((HOV.dsT = (HOV.dsT || 0) - dt) <= 0) { HOV.dsT = 2; doorsSync(); winSync(); } } if (PCX) { stairTick(dt); pcxCull(dt); pcxEnsure(dt); grassTick(dt); } bushTick(dt); woundTick(dt);
   if (PC.R && AIM.on && aimOK()) { const d = pcMouseDir(); if (d != null) AIM.dir = d; } // la mira sigue al cursor
   else if (PC.R && AIM.on && !aimOK()) { AIM.on = false; AIM.active = false; if (AIM.cone) AIM.cone.visible = false; }
   if (PC.R && !GUNS[player.weapon] && playing && !modalOpen && !(player.swing > 0)) pcFace(); /* en guardia: mira al cursor */
@@ -7042,7 +7076,7 @@ addEventListener('blur', () => { ED.k = {}; });
   addEventListener('wheel', e => { if (!ED.on || !onCv(e)) return; e.stopImmediatePropagation(); e.preventDefault(); ED.zoom = Math.max(0.15, Math.min(5, ED.zoom * (e.deltaY > 0 ? 0.9 : 1.11))); }, { capture: true, passive: false });
   addEventListener('contextmenu', e => { if (ED.on) e.preventDefault(); }, true); }
 window.__ED = ED; window.__edf = { edPut, edCreate, edJSON, edToggle, edExit, edPick, edUndo }; // para las pruebas
-window.__cala = { renderer, buildings, walls, blockers, zombies, player, NGY, navPath, spawnZombie, pcxZones, scene, camera, propSlots, PCX_ZONES, collide, treeSpots }; window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__BLOOD = BLOOD; window.__cam = camera; window.__setS = v => { searching = v; }; window.__isMxZ = isMxZ; window.__MXA = () => MXA; window.__g = { push, attack, hitZ, useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
+window.__cala = { stairTick, get playing() { return playing; }, IS_PC, STAIRW, ROOF, renderer, buildings, walls, blockers, zombies, player, NGY, navPath, spawnZombie, pcxZones, scene, camera, propSlots, PCX_ZONES, collide, treeSpots }; window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__BLOOD = BLOOD; window.__cam = camera; window.__setS = v => { searching = v; }; window.__isMxZ = isMxZ; window.__MXA = () => MXA; window.__g = { push, attack, hitZ, useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
 <script>// los botones de la izquierda van justo debajo de los indicadores, midan lo que midan
