@@ -2694,6 +2694,7 @@ function finishSearch(sx) {
   gainXP(2); if (!sx.secret && !sx.items && Math.random() < 1 / 22) setTimeout(findMemento, 1600);
   sx.done = true; if (sx.mesh && sx.mesh.material) { sx.mesh.material = sx.mesh.material.clone(); sx.mesh.material.color.multiplyScalar(0.75); }
   if (sx.ground) { scene.remove(sx.ground); sx.ground = null; }
+  if (sx.corpse) { takeOff(sx.corpse, 'espalda'); sx.corpse = null; }
   missionEvent('search');
   if (sx.items && PC.on && !sx.legacy && !window._lootAll) { sx.done = false; return pcLootPanel(sx); }
   if (sx.items) { const took = [], rest = []; for (const [k, n] of sx.items) { const g = addItem(k, n); if (g) took.push(k); if (g < n) rest.push([k, n - g]); } if (sx.legacy) clearLegacy(); else if (sx.ground) { scene.remove(sx.ground); } if (rest.length) { sx.items = rest; sx.done = false; } // tumba o montón de cosas
@@ -4512,7 +4513,20 @@ function roofClamp(p, r) { const A = roofAreas(); if (A.some(([a, b, c, d]) => p
 const STAIRW = [];
 function stairWalk(rset, x, zTop, sg, dxs, UP) { const R = RSETS[rset], z1 = zTop + sg * 3.1, lo = (a, b) => [Math.min(a, b), Math.max(a, b)], [za, zb] = lo(zTop, z1), edge = x + dxs * 0.8, [xa, xb] = lo(x - 0.55, edge), [la, lb] = lo(zTop + sg * 0.05, zTop + sg * 0.55);
   R.rects.push([x - 0.55, za, x + 0.55, zb], [xa, la, xb, lb]); STAIRW.push({ rset, x, zTop, zFoot: z1, up: UP, act: 0 }); }
-function stairTick(dt) { if (!IS_PC || !playing) return; const p = player.pos;
+// aviso de herida (PC): latido y corazón que palpita al bajar la vida, quejido al herirte; curar = venda, alcohol o yodo desde la mochila
+let _vit = { hb: 0, last: 100, el: null, hint: 0, gr: 0 };
+function pcxVital(dt) { if (!IS_PC || !playing) return; const hp = player.hp, V = _vit;
+  if (!V.el) { const d = document.createElement('div'); d.innerHTML = '<div style="font-size:46px;line-height:1;filter:drop-shadow(0 0 8px #f00)">❤</div><div style="font:600 12px Oswald,sans-serif;color:#ffb0a0;text-align:center;letter-spacing:1px">HERIDO</div>'; d.style.cssText = 'position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:6;pointer-events:none;color:#e0192b;display:none;text-align:center;transition:opacity .3s'; document.body.appendChild(d); V.el = d;
+    const v = document.createElement('div'); v.style.cssText = 'position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;box-shadow:inset 0 0 160px 40px rgba(200,0,0,.65)'; document.body.appendChild(v); V.vg = v; }
+  if (hp < V.last - 4 && hp < 55 && hp > 0) { V.gr = 1; blip(170, 80, 0.45, 'sawtooth', 0.12); burst(0.25, 400, 0.6, 0.25); }  // quejido al recibir daño estando herido
+  V.last = hp > V.last ? hp : Math.max(hp, V.last - dt * 40) * 0 + hp;
+  const low = hp < 45 && hp > 0 && !player.dead;
+  if (low && !V.hint) { V.hint = 1; info('Estás muy herido: abre la mochila y usa venda, alcohol o yodo para curarte'); }
+  if (hp > 70) V.hint = 0;
+  V.el.style.display = low ? 'block' : 'none'; V.vg.style.opacity = '0';
+  if (low) { const rate = 0.8 + (45 - hp) / 45 * 1.6, ph = (V.hb += dt * rate) % 1, k = ph < 0.12 ? 1 + ph * 3 : ph < 0.25 ? 1.36 - (ph - 0.12) * 2.5 : 1; V.el.style.transform = 'translateX(-50%) scale(' + k.toFixed(2) + ')'; V.vg.style.opacity = (0.15 + (45 - hp) / 45 * 0.5) * (ph < 0.3 ? 1 : 0.45);
+    if (V.bt !== Math.floor(V.hb)) { V.bt = Math.floor(V.hb); blip(62, 38, 0.16, 'sine', 0.35); setTimeout(() => blip(55, 34, 0.14, 'sine', 0.26), 170); } } }
+function stairTick(dt) { pcxVital(dt); if (!IS_PC || !playing) return; const p = player.pos;
   for (const st of STAIRW) { const t = (p.z - st.zFoot) / (st.zTop - st.zFoot), dx = Math.abs(p.x - st.x), on = ROOF.on && ROOF.set === st.rset;
     if (!ROOF.on) { if (!st.act) { if (t > -0.05 && t < 0.2 && dx < 0.5) st.act = 1; else continue; }
       if (t < -0.08 || t > 1.02 || (dx > 0.55 && t < 0.3)) { st.act = 0; p.y = 0; continue; }
@@ -5652,6 +5666,7 @@ function onKill(z) { SFX.die && SFX.die(z);
   if (z.toro) { FLAGS.toro = 1; setTimeout(() => story('h8_gasolinera', 'Toro', 'Toro cae junto a los surtidores. Sus hombres huyen monte arriba. En su bolsillo, las llaves de la camioneta: ahora la gasolinera del Cruce es tuya.', null), 900); gainXP(120); }
   gainXP(5); if (z.keyItem) { if (addItem(z.keyItem)) { info('El zombi llevaba algo en el bolsillo: ' + ITEMS[z.keyItem][0]); FLAGS.keyTaken = true; } z.keyItem = null; }
   missionEvent('kill', killQuiet); killQuiet = false;
+  if (z.bag && IS_PC) { searchables.push({ x: z.pos.x, z: z.pos.z, w: 1.4, d: 1.4, ry: 0, kind: 'Zombi muerto con mochila', mesh: null, done: false, bagK: z.bag, corpse: z.obj, exp: performance.now() + 240000 }); info('El zombi llevaba mochila: regístralo'); z.bag = null; return; } // PC: la mochila se queda en el cuerpo y se saquea
   if (z.bag) { takeOff(z.obj, 'espalda'); dropBag(z.pos.x, z.pos.z, z.bag); z.bag = null; }
 }
 function dropBag(x, z, k) { // la mochila del zombi cae al suelo y se puede registrar
@@ -6256,7 +6271,7 @@ function pcxZones() { const px = player.pos.x, pz = player.pos.z;
     if (d > 190) { for (const z of mine) if (!z.dead || z.dead > 5) { scene.remove(z.obj); zombies.splice(zombies.indexOf(z), 1); } continue; }
     if (d < 110) { const want = Z.cnt + (isNight() ? 4 : 0); for (let i = mine.length; i < want; i++) { let v = null, r = Math.random(); for (const [k, p] of Z.vars) { if (r < p) { v = k; break; } r -= p; } const zb = spawnZombie(null, null, v); zb.zone = Z.n; const [x, z] = zoneSpot(Z); zb.pos.set(x, 0, z); if (zb.obj) zb.obj.position.copy(zb.pos); } } } }
 let _cullT = 0;
-function pcxCull(dt) { NAVB.t = 0; if ((_cullT -= dt) > 0 || (typeof ED !== 'undefined' && ED.on)) return; _cullT = 0.35; const px = player.pos.x, pz = player.pos.z, R2 = 95 * 95, S2 = 48 * 48, B2 = 160 * 160;
+function pcxCull(dt) { NAVB.t = 0; { const nw = performance.now(); for (let i = searchables.length - 1; i >= 0; i--) { const q = searchables[i]; if (q.exp && (q.exp < nw || (q.corpse && !q.corpse.parent))) searchables.splice(i, 1); } } if ((_cullT -= dt) > 0 || (typeof ED !== 'undefined' && ED.on)) return; _cullT = 0.35; const px = player.pos.x, pz = player.pos.z, R2 = 95 * 95, S2 = 48 * 48, B2 = 160 * 160;
   const hide = (h, d2) => { if (d2 > R2) { if (h.visible) { h.visible = false; h._far = 1; } } else if (h._far) { h.visible = true; h._far = 0; } };
   for (const sl of propSlots) if (sl.holder) { const dx = sl.x - px, dz = sl.z - pz; hide(sl.holder, dx * dx + dz * dz); }
   for (const k in treeSpots) for (const sp of treeSpots[k]) if (sp.holder) { const dx = sp.x - px, dz = sp.z - pz, d2 = dx * dx + dz * dz; hide(sp.holder, d2); if (!sp.holder._far) { const cs = d2 < S2; if (sp.holder._cs !== cs) { sp.holder._cs = cs; sp.holder.traverse(o => { if (o.isMesh) o.castShadow = cs; }); } } }
