@@ -1255,7 +1255,7 @@ prop3d('m_redes', 8, 38.6, 0.75, 0.4, 0.6, 'Redes'); prop3d('m_redes', -9.5, 39.
 prop3d('m_boya', 3, 40.4, 0.8, 0, 0.4); prop3d('m_boya', 19.5, 40.6, 0.8, 1, 0.4); prop3d('m_boya', -15, 40.5, 0.7, 2, 0.35);
 prop3d('m_chiringuito', -42, 28.5, 3.2, 0, 1.6, 'Quiosco de playa');
 drum(-2.5, 39); drum(-1.7, 39.4, 0x8a3a2a); drum(22, 38); drum(5.8, 31);
-box(26, 34, 2.4, 2.4, 6, 0x9a3b2a); box(29, 34, 2.4, 2.4, 6, 0x2e5f8a); // contenedores marítimos
+shipContainer(26, 34, 0x9a3b2a); shipContainer(29, 34, 0x2e5f8a); // contenedores marítimos (con chapa ondulada)
 box(-28, 34, 1.2, 0.8, 0.8, 0xc87a2a, 0.3);
 // ---- barrios nuevos: props ----
 const canopies = [];
@@ -4526,24 +4526,25 @@ const RAD = { el: null, on: false, items: [], sel: -1, cb: null };
 function radClose() { if (RAD.el) { RAD.el.remove(); RAD.el = null; } RAD.on = false; }
 function radOpen(title, items, cb) { // items: [{k, label, sub, n}]
   radClose(); RAD.on = true; RAD.items = items; RAD.cb = cb; RAD.sel = -1; const R = 112, n = items.length, el = document.createElement('div'); RAD.el = el;
-  el.style.cssText = 'position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.35);cursor:pointer;user-select:none';
+  el.style.cssText = 'position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.18);cursor:pointer;user-select:none'; RAD.t0 = performance.now(); RAD.holdK = false;
   const c = document.createElement('div'); c.style.cssText = 'position:absolute;left:50%;top:50%;width:0;height:0'; el.appendChild(c);
   const mid = document.createElement('div'); mid.style.cssText = 'position:absolute;left:-85px;top:-34px;width:170px;text-align:center;color:#fff;font:600 14px Oswald,sans-serif;pointer-events:none'; mid.innerHTML = '<div style="letter-spacing:1px;color:#ffb0a0">' + title + '</div><div id="radS" style="font:400 12px sans-serif;color:#ddd;margin-top:4px">' + (n ? 'ratón o número · Esc cierra' : 'No tienes nada útil') + '</div>'; c.appendChild(mid);
   items.forEach((it, i) => { const a = -Math.PI / 2 + i / Math.max(1, n) * 2 * Math.PI, d = document.createElement('div'); d.dataset.i = i;
     d.style.cssText = 'position:absolute;width:76px;height:76px;border-radius:50%;background:rgba(30,22,18,.92);border:2px solid #7a5a3a;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font:600 10px Oswald,sans-serif;text-align:center;left:' + (Math.cos(a) * R - 38) + 'px;top:' + (Math.sin(a) * R - 38) + 'px;transition:transform .08s,border-color .08s';
     d.innerHTML = '<img src="' + IC('it_' + it.k) + '" style="width:34px;height:34px;object-fit:contain"><span>' + (i + 1) + ' · ' + it.label + (it.n > 1 ? ' ×' + it.n : '') + '</span>'; c.appendChild(d); it.node = d; });
-  const hi = i => { RAD.sel = i; items.forEach((it, j) => { it.node.style.transform = j === i ? 'scale(1.18)' : ''; it.node.style.borderColor = j === i ? '#ffd27a' : '#7a5a3a'; }); const S = document.getElementById('radS'); if (S) S.textContent = i >= 0 ? (items[i].sub || items[i].label) : 'ratón o número · Esc cierra'; };
+  const hi = i => { RAD.sel = i; items.forEach((it, j) => { it.node.style.transform = j === i ? 'scale(1.18)' : ''; it.node.style.borderColor = j === i ? '#ffd27a' : '#7a5a3a'; }); const S = document.getElementById('radS'); if (S) S.textContent = i >= 0 ? (items[i].sub || items[i].label) : 'ratón o número · suelta K para elegir'; };
   el.addEventListener('mousemove', e => { if (!n) return; const dx = e.clientX - innerWidth / 2, dy = e.clientY - innerHeight / 2; if (Math.hypot(dx, dy) < 40) return hi(-1); let a = Math.atan2(dy, dx) + Math.PI / 2; if (a < 0) a += 2 * Math.PI; hi(Math.round(a / (2 * Math.PI) * n) % n); });
   el.addEventListener('mousedown', e => { e.stopPropagation(); e.preventDefault(); if (e.button === 2 || RAD.sel < 0) return radClose(); const it = RAD.items[RAD.sel]; radClose(); RAD.cb(it); });
   el.addEventListener('contextmenu', e => { e.preventDefault(); radClose(); }); document.body.appendChild(el); }
-addEventListener('keydown', e => { if (!RAD.on) return; e.preventDefault(); e.stopPropagation(); if (e.repeat) return;
-  if (e.code === 'Escape' || e.code === 'KeyK') return radClose(); const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (m) { const it = RAD.items[+m[1] - 1]; if (it) { radClose(); RAD.cb(it); } } }, true);
+addEventListener('keydown', e => { if (!RAD.on) return; const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (e.code !== 'Escape' && e.code !== 'KeyK' && !m) return; /* el resto de teclas (andar, correr) pasan al juego */ e.preventDefault(); e.stopPropagation(); if (e.repeat) return;
+  if (e.code === 'Escape' || e.code === 'KeyK') return radClose(); if (m) { const it = RAD.items[+m[1] - 1]; if (it) { radClose(); RAD.cb(it); } } }, true);
+addEventListener('keyup', e => { if (e.code !== 'KeyK' || !RAD.on || !RAD.holdK) return; RAD.holdK = false; if (performance.now() - RAD.t0 < 280) return; /* toque corto: se queda abierto */ if (RAD.sel >= 0) { const it = RAD.items[RAD.sel]; radClose(); RAD.cb(it); } else radClose(); }, true);
 function pcxHealMenu() { if (!IS_PC || !playing || player.dead || modalOpen) return; const W = player.wound, has = k => inv[k] > 0;
   const Q = { alcohol: ['Desinfectar', 'Alcohol: desinfecta y evita la infección'], yodo: ['Desinfectar', 'Yodo: desinfecta y evita la infección'], botiquin: ['Botiquín', 'Cura muy bien'], venda: ['Vendar', 'Venda limpia: cura bien'], gasas: ['Gasas', 'Gasas: cura básica'], venda_lavada: ['Venda lavada', 'Venda lavada sin jabón: cura regular, riesgo de infección'], analgesicos: ['Analgésico', 'Calma el dolor'] };
   const items = Object.keys(Q).filter(has).map(k => ({ k, label: Q[k][0], sub: Q[k][1] + (W && !W.dis && /alcohol|yodo/.test(k) ? ' · RECOMENDADO primero' : ''), n: inv[k] }));
   if (!items.length) info('No tienes vendas ni desinfectante: busca en baños, farmacias, botiquines o cajones');
   radOpen(W ? 'CURAR HERIDA' : 'CURAS', items, it => useItem(it.k)); }
-addEventListener('keydown', e => { if (IS_PC && e.code === 'KeyK' && !e.repeat && !e.ctrlKey && !RAD.on && !ED.on) pcxHealMenu(); });
+addEventListener('keydown', e => { if (IS_PC && e.code === 'KeyK' && !e.repeat && !e.ctrlKey && !RAD.on && !ED.on) { pcxHealMenu(); if (RAD.on) RAD.holdK = true; } });
 // barra rápida: 1-2 armas; 3 riñonera, 4-5 según la mochila
 const HOT = { k: [null, null, null, null, null], el: null, t: 0 }; try { const sv = JSON.parse(localStorage.getItem('uc_hot') || 'null'); if (Array.isArray(sv)) HOT.k = sv.slice(0, 5); } catch (e) {}
 function hotSlots() { const idx = [0, 1]; if (inv.rinonera) idx.push(2); const w = player.obj && player.obj.userData.wear || {}, bag = w.espalda && w.espalda.k; if (bag) idx.push(3); if (bag === 'mochila_militar') idx.push(4); return idx; }
@@ -6608,7 +6609,7 @@ function pcxFill() {
         if (!W.every(q => segD(x, z, q) > Math.max(w, d) / 2 + 0.1)) continue; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), rugTex[Math.floor(R() * rugTex.length)]); m.rotation.x = -Math.PI / 2; m.rotation.z = R() < 0.5 ? 0 : Math.PI / 2; m.position.set(x, 0.022, z); m.receiveShadow = true; scene.add(m); break; } }
     if (geos.length) { const g = mergeGeometries(geos, false); geos.forEach(q => q.dispose()); const m = new THREE.Mesh(g, fillMat); m.receiveShadow = true; m.castShadow = true; scene.add(m); } } }
 function pcxDock() { // muelle y alrededores de la lonja: cajas, redes, boyas, palés, barcas en tierra
-  const R = pcxRng(777), K = [['m_cajas_pescado', 0.7, 0.45, 'Cajas de pescado'], ['m_cajas_pescado', 0.7, 0.45, null], ['m_redes', 0.6, 0.6, 'Redes'], ['m_boya', 0.8, 0.4, null], ['m_cestas', 0.5, 0.35, null], ['m_pales', 0.3, 0.6, null], ['m_bidon', 0.9, 0.35, null], ['m_nevera_playa', 0.45, 0.35, 'Nevera portátil'], ['m_carretilla', 0.8, 0.5, null], ['m_salvavidas', 0.9, 0.35, null], ['m_canas', 1.4, 0.3, null]];
+  const R = pcxRng(777), K = [['m_cajas_pescado', 0.7, 0.45, 'Cajas de pescado'], ['m_cajas_pescado', 0.7, 0.45, null], ['m_redes', 0.6, 0.6, 'Redes'], ['m_cestas', 0.5, 0.35, null], ['m_pales', 0.3, 0.6, null], ['m_bidon', 0.9, 0.35, null], ['m_nevera_playa', 0.45, 0.35, 'Nevera portátil'], ['m_carretilla', 0.8, 0.5, null], ['m_canas', 1.4, 0.3, null]];
   let n = 0; for (let t = 0; t < 400 && n < 34; t++) { const x = -40 + R() * 62, z = 25 + R() * 18, k = K[Math.floor(R() * K.length)];
     if (inB(x, z) || buildings.some(b => x > b.x0 - 1.2 && x < b.x1 + 1.2 && z > b.z0 - 1.2 && z < b.z1 + 1.2)) continue;
     if (blockers.some(q => Math.hypot(q.x - x, q.z - z) < q.r + k[2] + 0.6) || walls.some(w => segD(x, z, w) < k[2] + 0.3)) continue;
