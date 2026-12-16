@@ -2592,7 +2592,7 @@ function ropaInit(resume) { /* partida nueva: el prota sale vestido; al continua
   for (const k of FLAGS.ropa) if (inv[k] && ROPA[k]) ropaUse(k); FLAGS.ropa = ropaWorn(); drawInv(); }
 // la mochila da más huecos en el inventario
 const BAGCAP = { mochila_escolar: 12, mochila_montana: 18, mochila_militar: 24 };
-const invCap = () => { const w = player.obj && player.obj.userData.wear && player.obj.userData.wear.espalda; return (w ? BAGCAP[w.k] : 8) + (PK.has('bolsillos') ? 4 : 0) + (FLAGS.furgon ? 4 : 0); }; // sin mochila: solo los bolsillos
+const invCap = () => { const w = player.obj && player.obj.userData.wear && player.obj.userData.wear.espalda; return (w ? BAGCAP[w.k] : 8) + (PK.has('bolsillos') ? 4 : 0) + (FLAGS.furgon ? 4 : 0) + (inv.rinonera ? 3 : 0); }; // sin mochila: solo los bolsillos
 // cuántos caben juntos en un hueco: latas de 3 en 3, el agua de una en una, la munición en cajas
 const STACK = { atun: 3, sardinas: 3, fabada: 3, garbanzos: 3, galletas: 3, chocolate: 3, patatas: 2, pan: 2, manzana: 3, naranja: 3, fuet: 2, queso: 2,
   agua: 1, garrafa: 1, refresco: 2, zumo: 1, leche: 1, venda: 5, gasas: 5, tomate: 3, cebolla: 3, patata: 4, arroz: 2, macarrones: 2, conserva: 2, miel: 2, cerveza: 3, lata_vacia: 6, clavos: 20, cuerda: 2, guiso: 2, pasta: 2, filete: 2, dorada: 2, agua_sucia: 2, yodo: 2, alcohol: 2, analgesicos: 4, balas: 30, cartuchos: 12, virotes: 12, bengala: 3, tablas: 4 };
@@ -4523,7 +4523,7 @@ function stairWalk(rset, x, zTop, sg, dxs, UP) { const R = RSETS[rset], z1 = zTo
   R.rects.push([x - 0.55, za, x + 0.55, zb], [xa, la, xb, lb]); STAIRW.push({ rset, x, zTop, zFoot: z1, up: UP, act: 0 }); }
 // aviso de herida (PC): latido y corazón que palpita al bajar la vida, quejido al herirte; curar = venda, alcohol o yodo desde la mochila
 // ---------- menú radial (curas con K, asignar ranuras) y barra rápida 1-5 ----------
-ITEMS.rinonera = ['Riñonera', 'key', 0]; KEYDESC.rinonera = 'te da una ranura rápida más (tecla 3)';
+ITEMS.rinonera = ['Riñonera', 'key', 0]; KEYDESC.rinonera = 'riñonera: +3 huecos en la mochila y en la barra';
 for (const r of LOOT) if (/Chalet|Dormitorio|Ferreter|Camping|Maleta|coche|Caseta/.test(String(r[0]))) { r[1].push('rinonera'); }
 const RAD = { el: null, on: false, items: [], sel: -1, cb: null };
 function radClose() { if (RAD.el) { RAD.el.remove(); RAD.el = null; } RAD.on = false; }
@@ -4555,10 +4555,9 @@ const isWpn = k => ITEMS[k] && (ITEMS[k][1] === 'weapon' || ITEMS[k][1] === 'gun
 function hotAssign(i) { const wpn = i < 2, items = Object.keys(inv).filter(k => inv[k] > 0 && ITEMS[k] && (wpn ? isWpn(k) : (isWpn(k) || ['heal', 'food', 'drink', 'throw'].includes(ITEMS[k][1])))).slice(0, 11).map(k => ({ k, label: ITEMS[k][0], sub: ITEMS[k][0], n: inv[k] }));
   if (!items.length) return info('No tienes nada para esta ranura'); radOpen('RANURA ' + (i + 1), items, it => { HOT.k[i] = it.k; try { localStorage.setItem('uc_hot', JSON.stringify(HOT.k)); } catch (e) {} hotDraw(true); }); }
 function hotUse(i) { if (!hotSlots().includes(i)) return info(i === 2 ? 'Ranura 3: necesitas una riñonera' : i === 3 ? 'Ranura 4: necesitas una mochila' : 'Ranura 5: necesitas una mochila militar'); const k = HOT.k[i]; if (!k || !inv[k]) return hotAssign(i); useItem(k); hotDraw(true); }
-function hotDraw(force) { if (!IS_PC) return; if (!HOT.el) { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:4;display:flex;gap:6px;pointer-events:none'; document.body.appendChild(d); HOT.el = d; }
+function hotDraw(force) { return; if (!IS_PC) return; if (!HOT.el) { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:4;display:flex;gap:6px;pointer-events:none'; document.body.appendChild(d); HOT.el = d; }
   const open = hotSlots(), sig = open.join() + '|' + HOT.k.map(k => (k || '') + (k ? inv[k] || 0 : '')).join() + '|' + player.weapon; if (!force && sig === HOT.sig) return; HOT.sig = sig;
   HOT.el.innerHTML = [0, 1, 2, 3, 4].map(i => { const k = HOT.k[i], ok = open.includes(i), has = k && inv[k] > 0, act = has && k === player.weapon; return '<div style="width:52px;height:52px;border-radius:8px;position:relative;background:rgba(20,15,12,' + (ok ? .85 : .45) + ');border:2px solid ' + (act ? '#ffd27a' : ok ? '#7a5a3a' : '#3a3028') + ';opacity:' + (ok ? 1 : .5) + ';display:flex;align-items:center;justify-content:center">' + (has ? '<img src="' + IC('it_' + k) + '" style="width:36px;height:36px;object-fit:contain">' + ((inv[k] > 1 && !isWpn(k)) ? '<b style="position:absolute;right:3px;bottom:1px;color:#fff;font:600 11px Oswald,sans-serif">' + inv[k] + '</b>' : '') : ok ? '' : '<span style="color:#8a7a6a;font-size:16px">🔒</span>') + '<b style="position:absolute;left:4px;top:1px;color:#e8d9b8;font:600 11px Oswald,sans-serif">' + (i + 1) + '</b></div>'; }).join(''); }
-addEventListener('keydown', e => { if (!IS_PC || !playing || RAD.on || modalOpen || ED.on || e.repeat) return; const m = /^Digit([1-5])$/.exec(e.code); if (!m) return; const i = +m[1] - 1; e.preventDefault(); if (e.ctrlKey && hotSlots().includes(i)) hotAssign(i); else hotUse(i); });
 function pcxHeal() { if (!IS_PC || !playing || player.dead) return; const W = player.wound, has = k => inv[k] > 0;
   const dis = ['alcohol', 'yodo'].find(has), band = ['venda', 'gasas', 'venda_lavada', 'botiquin'].find(has);
   if (W && !W.dis && dis) return useItem(dis); // primero desinfectar la herida
@@ -5570,7 +5569,7 @@ function rollWeather() { const r = Math.random(); WX.k = world.day <= 1 ? 'despe
   applyWeather();
   if (WX.k !== 'despejado') info({ calor: 'Hoy hace mucho calor: tendrás más sed', niebla: 'Niebla: ves menos… y ellos también', lluvia: 'Día nublado: hoy lloverá a ratos. Buen día para llenar el recolector de lluvia', tormenta: 'Se acerca una tormenta: la lluvia tapará tus pasos' }[WX.k]); }
 function applyWeather() {
-  const wet = WX.rain; scene.fog.near = WX.k === 'niebla' ? 8 : WX.k === 'tormenta' && wet ? 42 : wet ? 55 : 70; scene.fog.far = WX.k === 'niebla' ? 45 : WX.k === 'tormenta' && wet ? 115 : wet ? 140 : 150;
+  const wet = WX.rain; scene.fog.near = WX.k === 'niebla' ? 82 : WX.k === 'tormenta' && wet ? 42 : wet ? 55 : 70; scene.fog.far = WX.k === 'niebla' ? 135 : WX.k === 'tormenta' && wet ? 115 : wet ? 140 : 150;
   if (wet && !rainPts) { const n = 1800, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { pos[i * 3] = rnd(-30, 30); pos[i * 3 + 1] = rnd(0, 25); pos[i * 3 + 2] = rnd(-30, 30); }
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); rainPts = new THREE.Points(gg, new THREE.PointsMaterial({ color: 0xc8d6e2, size: 0.13, transparent: true, opacity: 0.6, depthWrite: false })); scene.add(rainPts); }
   if (rainPts) { rainPts.visible = wet; rainPts.material.opacity = WX.k === 'tormenta' ? 0.65 : 0.38; rainPts.geometry.setDrawRange(0, WX.k === 'tormenta' ? 1800 : 900); }
