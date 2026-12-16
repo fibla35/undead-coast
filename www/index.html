@@ -864,7 +864,7 @@ function building(o) {
   if (o._wg || o._glass || o._wins) pcWindowsFinish(o, wallsG);
   // furniture placeholders
   for (const f of o.furn || []) {
-    const [x, z, w, d, fh, color] = f;
+    let [x, z, w, d, fh, color] = f; if (IS_PC && !f[6] && fh <= 1.3 && Math.max(w, d) > 4.4) { if (w >= d) w = 4.4; else d = 4.4; } // PC: mostradores largos más cortos, se pueden rodear
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, fh, d), new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
     m.position.set(x, fh / 2, z); m.castShadow = m.receiveShadow = true; g.add(m); if (color < 0) m.visible = false; // caja invisible: solo colisión y registro
     if (IS_PC && !f[6] && color >= 0) { const bx = (o.x0 + o.x1) / 2, bz = (o.z0 + o.z1) / 2, ry0 = f[7] !== undefined ? f[7] : Math.abs(x - bx) > Math.abs(z - bz) ? (bx > x ? Math.PI / 2 : -Math.PI / 2) : (bz > z ? 0 : Math.PI), R = (color >> 16) & 255, Gc = (color >> 8) & 255, B = color & 255, white = R > 0xb0 && Gc > 0xb0 && B > 0xa0, cool = B >= R, big = Math.max(w, d) >= 3.5 && fh <= 1.3;
@@ -886,7 +886,7 @@ function pcxLook(m, kind, w, d, fh, ry, col) { const fx = Math.sin(ry), fz = Mat
     if (kind === 'wood' && fh > 1.4) for (const sg of [-1, 1]) { const h = new THREE.Mesh(new THREE.BoxGeometry(ax ? 0.04 : 0.05, ax ? 0.05 : 0.2, ax ? 0.2 : 0.05), new THREE.MeshStandardMaterial({ color: 0x2a2018, metalness: 0.5, roughness: 0.4 })); h.position.set(fx * (w / 2 + 0.02) + (ax ? 0 : sg * 0.12), 0, fz * (d / 2 + 0.02) + (ax ? sg * 0.12 : 0)); m.add(h); } return; } // armarios: dos tiradores
   if (kind === 'bed') { m.material = new THREE.MeshStandardMaterial({ color: 0xe9e4d6, roughness: 0.9 }); const lw = w >= d, L = lw ? w : d, Wd = lw ? d : w, bl = new THREE.Mesh(new THREE.BoxGeometry(lw ? L * 0.62 : Wd + 0.04, fh + 0.04, lw ? Wd + 0.04 : L * 0.62), new THREE.MeshStandardMaterial({ color: new THREE.Color(col).multiplyScalar(0.55).lerp(new THREE.Color(0x4a6a8a), 0.55), roughness: 1 })); bl.position.set(lw ? L * 0.19 : 0, 0.01, lw ? 0 : L * 0.19); m.add(bl); const pl = new THREE.Mesh(new THREE.BoxGeometry(lw ? 0.3 : Wd * 0.7, 0.12, lw ? Wd * 0.7 : 0.3), new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 1 })); pl.position.set(lw ? -L / 2 + 0.25 : 0, fh / 2 + 0.06, lw ? 0 : -L / 2 + 0.25); m.add(pl); return; }
   if (kind === 'barra') { const t = tex('t_madera_tablones', 1, 1); m.material = new THREE.MeshStandardMaterial({ map: t, color: 0xa87a52, roughness: 0.75 });
-    const top = new THREE.Mesh(new THREE.BoxGeometry(w + 0.22, 0.07, d + 0.02), new THREE.MeshStandardMaterial({ color: 0xb9bcbe, roughness: 0.3, metalness: 0.7 })); top.position.y = fh / 2 + 0.035; m.add(top);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(w + 0.22, 0.07, d + 0.02), new THREE.MeshStandardMaterial({ color: 0x8c8f91, roughness: 0.45, metalness: 0.5 })); top.position.y = fh / 2 + 0.035; m.add(top);
     const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, d), new THREE.MeshStandardMaterial({ color: 0xc7a24a, roughness: 0.3, metalness: 0.8 })); rail.position.set(ax ? 0 : -Math.sign(fx || 1) * 0, -fh / 2 + 0.2, 0); rail.position.x = -(w / 2 + 0.06); m.add(rail); return; }
   if (!_lookTex) { const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#16212a'; g.fillRect(0, 0, 128, 256); const cols = ['#c8372d', '#3f8f4a', '#d9a62e', '#2f6fb0', '#e9e4d2', '#8a4fa0'];
     for (let r = 0; r < 5; r++) { g.fillStyle = '#9aa3a8'; g.fillRect(6, 50 + r * 40, 116, 3); for (let i = 0; i < 8; i++) { g.fillStyle = cols[(r * 3 + i) % cols.length]; g.fillRect(10 + i * 14, 18 + r * 40 + 4, 9, 28); g.fillStyle = '#d8d8d8'; g.fillRect(12 + i * 14, 14 + r * 40 + 4, 5, 6); } }
@@ -968,7 +968,7 @@ building({ name: 'Casa Ocre', x0: -18, z0: 20, x1: -8, z1: 27, h: H2, wall: 't_e
 prop3d('m_mesita_noche', -14.2, 20.45, 0.95, 0, 0.3, 'Mesita de noche'); prop3d('m_inodoro', -17.5, 26.45, 0.8, Math.PI, 0.3); prop3d('m_lavabo', -13.6, 26.65, 1.7, Math.PI, 0.3, 'Lavabo');
 building({ name: 'Bar La Marina', x0: 8, z0: -3, x1: 18, z1: 8, h: H1, wall: 't_estuco_rosa', floor: 't_damero',
   doors: [{ side: 'W', at: 0.45, w: 1.8, sprite: 'p_cristal' }], decals: [['W', 0.45, 2.9, 3, 1.1, 'b_toldo_rojo'], winV('W', 0.12, 1.5, 'v_alu'), winV('W', 0.82, 1.5, 'v_alu'), winV('S', 0.5, 1.55, 'v_verde_ab')],
-  furn: [[14.5, 0.6, 1, 1.9, 1.1, 0x4a2f1d, 'm_barra', -Math.PI / 2], [14.5, 2.5, 1, 1.9, 1.1, 0x4a2f1d, 'm_barra', -Math.PI / 2], [14.5, 4.4, 1, 1.9, 1.1, 0x4a2f1d, 'm_barra', -Math.PI / 2],
+  furn: [[14.5, 0.6, 1, 1.9, 1.1, 0x4a2f1d, 'm_barra', -Math.PI / 2], [14.5, 2.5, 1, 1.9, 1.1, 0x4a2f1d, 'm_barra', -Math.PI / 2],
          [11, -1, 1.4, 1.4, 0.95, 0x8a8a8a, 'm_terraza', 0.3], [11, 5.5, 1.4, 1.4, 0.95, 0x8a8a8a, 'm_terraza', -0.4], [17.55, 6.6, 0.7, 0.8, 1.85, 0xdedad0, 'm_nevera_bebidas', -Math.PI / 2], [17.3, 2.1, 0.6, 0.9, 1.8, 0x5a3b25, 'm_botellero', -Math.PI / 2]] });
 for (const z of [0.2, 1.5, 2.8, 4.1]) prop3d('m_taburete', 13.4, z, 0.78, 0, 0.25);
 building({ name: 'Colmado', x0: 8, z0: 10, x1: 18, z1: 18, h: H1, wall: 't_pared_encalada', floor: 't_barro_cocido',
@@ -6349,15 +6349,15 @@ function pcxCala() {
   // ---------- parques y calle peatonal en los solares grandes vacíos ----------
   const bench = (x, z, towardX, towardZ) => { const ry = Math.atan2(towardX, towardZ); slot('m_banco', x, z, 0.9, ry + Math.PI, 0.5); tree3d(pk(['olivo', 'naranjo', 'algarrobo', 'palmera']), x - towardX * 3.0 + rr(-0.8, 0.8), z - towardZ * 3.0 + rr(-0.8, 0.8), rr(0.85, 1.05)); };
   const curb = (x0, z0, x1, z1) => { const mt = new THREE.MeshStandardMaterial({ color: 0xa8a8a2, roughness: 0.9 }); for (const [a, b, c, d] of [[x0, z0, x1, z0 + 0.35], [x0, z1 - 0.35, x1, z1], [x0, z0, x0 + 0.35, z1], [x1 - 0.35, z0, x1, z1]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(c - a, 0.16, d - b), mt); m.position.set((a + c) / 2, 0.08, (b + d) / 2); m.receiveShadow = true; scene.add(m); } }; // bordillo
-  const parque = (x0, z0, S, pedestre) => { const x1 = x0 + S, z1 = z0 + S, cx = x0 + S / 2, cz = z0 + S / 2; rect(x0, z0, x1, z1, 't_cesped_jardin', S / 3, 0.011); curb(x0, z0, x1, z1);
-    if (pedestre) { rect(x0, cz - 3, x1, cz + 3, 't_losas_piedra', S / 3, 0.016); rect(cx - 6, cz - 6, cx + 6, cz + 6, 't_losas_piedra', 4, 0.019); slot('m_fuente', cx, cz, 1.7, 0, 1.7, 'Fuente');
-      for (let x = x0 + 4; x < x1 - 2; x += 6.5) { if (Math.abs(x - cx) < 8) continue; bench(x, cz - 3.4, 0, 1); bench(x + 3, cz + 3.4, 0, -1); }
-      for (let x = x0 + 3; x < x1; x += 12) { farola(x, cz - 3.3); farola(x + 6, cz + 3.3); } for (const [bx, bz] of [[cx - 4.5, cz - 4.5], [cx + 4.5, cz - 4.5], [cx - 4.5, cz + 4.5], [cx + 4.5, cz + 4.5]]) slot('m_maceta', bx, bz, 0.8, 0, 0.3);
-      for (let i = 0; i < 5; i++) plant(pk(['cipres', 'pino', 'olivo']), x0 + rr(2, S - 2), pk([z0 + rr(1.5, 6), z1 - rr(1.5, 6)]), rr(0.9, 1.15)); }
-    else { rect(x0, cz - 1.6, x1, cz + 1.6, 't_losas_piedra', S / 3, 0.016); rect(cx - 1.6, z0, cx + 1.6, z1, 't_losas_piedra', S / 3, 0.016); rect(cx - 6, cz - 6, cx + 6, cz + 6, 't_losas_piedra', 4, 0.019); slot('m_fuente', cx, cz, 1.7, 0, 1.7, 'Fuente');
-      for (let t = 9; t < S / 2 - 2; t += 6.5) { bench(cx - t, cz - 2.2, 0, 1); bench(cx + t, cz + 2.2, 0, -1); bench(cx - 2.2, cz - t, 1, 0); bench(cx + 2.2, cz + t, -1, 0); }
-      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { farola(cx + dx * 6.3, cz + dz * 6.3); for (let i = 0; i < 3; i++) plant(pk(['pino', 'olivo', 'naranjo', 'algarrobo']), cx + dx * rr(8, S / 2 - 2.5), cz + dz * rr(8, S / 2 - 2.5), rr(0.9, 1.2)); } } };
-  for (const [px, pz, ps, ped] of [[-156, -144, 36, 0], [250, -84, 42, 1], [192, -400, 44, 0], [4, -324, 34, 1], [-140, -326, 36, 0]]) parque(px, pz, ps, ped);
+  const parque = (x0, z0, x1, z1) => { const W = x1 - x0, D = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, sc = Math.max(W, D) / 3;
+    rect(x0, z0, x1, z1, 't_cesped_jardin', sc, 0.011); curb(x0, z0, x1, z1);
+    rect(x0, cz - 1.8, x1, cz + 1.8, 't_losas_piedra', sc, 0.016); rect(cx - 1.8, z0, cx + 1.8, z1, 't_losas_piedra', sc, 0.016); rect(cx - 7, cz - 7, cx + 7, cz + 7, 't_losas_piedra', 4, 0.019); slot('m_fuente', cx, cz, 1.7, 0, 1.7, 'Fuente'); // césped hasta el bordillo y los dos caminos llegan hasta el borde
+    for (let t = 10; t < W / 2 - 2; t += 7.5) { bench(cx - t, cz - 2.7, 0, 1); bench(cx + t, cz + 2.7, 0, -1); }
+    for (let t = 10; t < D / 2 - 2; t += 7.5) { bench(cx - 2.7, cz - t, 1, 0); bench(cx + 2.7, cz + t, -1, 0); }
+    for (let t = 14; t < W / 2; t += 14) for (const sg of [-1, 1]) farola(cx + sg * t, cz + 2.3); for (let t = 14; t < D / 2; t += 14) for (const sg of [-1, 1]) farola(cx + 2.3, cz + sg * t);
+    for (const [bx, bz] of [[cx - 5.5, cz - 5.5], [cx + 5.5, cz - 5.5], [cx - 5.5, cz + 5.5], [cx + 5.5, cz + 5.5]]) slot('m_maceta', bx, bz, 0.8, 0, 0.3);
+    for (let i = 0, n = Math.floor(W * D / 120), tries = 0; i < n && tries < n * 6; tries++) { const x = rr(x0 + 2, x1 - 2), z = rr(z0 + 2, z1 - 2); if (Math.abs(x - cx) < 4.5 || Math.abs(z - cz) < 4.5 || blockers.some(q => Math.hypot(q.x - x, q.z - z) < q.r + 1.8)) continue; plant(pk(['pino', 'olivo', 'naranjo', 'algarrobo', 'cipres', 'palmera']), x, z, rr(0.9, 1.2)); i++; } };
+  for (const q of [[-156, -144, -120, -108], [248, -98, 292, -44], [191, -412, 236, -348], [0, -328, 39, -250], [-156, -328, -98, -250]]) parque(...q);
   // ---------- zonas abiertas: segundo desguace, aparcamiento abandonado y patio de contenedores ----------
   { const vfence = (ax, az, bx, bz, gap) => { const L = Math.hypot(bx - ax, bz - az), n = Math.floor(L / 2.4); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t; if (gap != null && Math.abs((Math.abs(bx - ax) > Math.abs(bz - az) ? x : z) - gap) < 3.2) continue; slot('m_valla', x, z, 1.8, Math.atan2(bx - ax, bz - az) + Math.PI / 2, 0.3); } };
     // desguace de la carretera del este
