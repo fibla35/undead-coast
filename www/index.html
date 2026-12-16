@@ -2278,6 +2278,8 @@ const ITEMS = {
   venda: ['Venda', 'heal', 15], venda_lavada: ['Venda lavada sin jabón', 'heal', 10], venda_sucia: ['Venda sucia', 'mat', 0], jabon: ['Jabón', 'mat', 0], yodo: ['Yodo', 'heal', 8], alcohol: ['Alcohol desinfectante', 'heal', 8], gasas: ['Gasas', 'heal', 10], analgesicos: ['Analgésicos', 'heal', 25], botiquin: ['Botiquín', 'heal', 50],
 };
 const LOOT = [ // [patrón del sitio, objetos posibles, probabilidad de encontrar algo]
+  [/^Cajas de pescado/, ['dorada', 'dorada', 'sardinas', 'sardinas', 'dorada', 'agua'], 0.8], [/^Redes$/, ['cuerda', 'cuerda', 'cuerda', 'sardinas', 'dorada'], 0.65], [/Gallinero/, ['huevo', 'huevo', 'huevo', 'huevo', 'pienso'], 0.85],
+  [/Nevera portátil/, ['agua', 'refresco', 'cerveza', 'zumo', 'agua', 'queso'], 0.7],
   [/Armario de madera|Aparador|Vitrina|Mueble bajo|Despacho del alcalde|Archivo municipal|Sala de plenos/, ['monedas', 'monedas', 'bateria', 'venda', 'cinta_americana', 'bengala', 'agua', 'chocolate', 'radio'], 0.6],
   [/Alijo escondido|Trastos de la azotea/, ['agua', 'venda'], 1],
   [/Caja registradora/, ['monedas', 'monedas', 'chocolate', 'refresco'], 0.6],
@@ -2736,6 +2738,7 @@ $('bagp').addEventListener('click', e => { const a = e.target.dataset && e.targe
     P.querySelector('small').textContent = 'Dentro había: ' + inside.map(k => ITEMS[k][0]).join(', ') + (nofit.length ? ' · no te cabe: ' + nofit.map(k => ITEMS[k][0]).join(', ') + ' (ponte la mochila)' : ''); e.target.style.display = 'none'; drawInv(); return; }
   if (a === 'poner') { wearOn(player.obj, bagK); for (const k of bagLeft) addItem(k, AMMO_N[k] || 1); bagLeft = []; info('Te pones: ' + ITEMS[bagK][0] + ' · ' + BAGCAP[bagK] + ' huecos'); drawInv(); }
   P.style.display = 'none'; bagK = null; });
+function isTalk(sx) { return !!sx.secret && NPCS.some(o => o.userData && Math.hypot(o.position.x - sx.x, o.position.z - sx.z) < 2.4); } // un personaje: se habla con él, no se registra
 function useItem(k) {
   if (!playing || !inv[k]) return; const [name, type, v] = ITEMS[k];
   if (k === 'martillo' || type === 'gun') { setWeapon(player.weapon === k ? null : k); info(player.weapon ? 'Equipado: ' + name + (type === 'gun' && GUNS[k].ammo ? ' · ' + ITEMS[GUNS[k].ammo][0].toLowerCase() + ': ' + (inv[GUNS[k].ammo] || 0) : type === 'gun' ? ' · dispara piedras' : '') : 'Guardas: ' + name); drawInv(); return; }
@@ -2780,7 +2783,7 @@ function updateNeeds(dt, moving, running) {
   // buscar el mueble más cercano sin registrar
   nearS = null; let bd = 1.0;
   for (const sx of searchables) { if (sx.done || (sx.roof || null) !== (ROOF.on ? ROOF.set : null) || (sx._src && !sx._src.done)) continue; const d = distToBox(sx, player.pos) + (sx.lowP ? 0.55 : 0); if (d < bd) { bd = d; nearS = sx; } } // el compañero no le quita el sitio a lo que hay que registrar
-  $('bSearch').style.display = nearS && !searching ? 'block' : 'none'; { const ap = nearS && APT_KIND.has(nearS.kind); $('bSearch').dataset.lbl = ap ? 'Apartar' : 'Registrar'; $('bSearch').classList.toggle('apt', !!ap); } aptSync();
+  $('bSearch').style.display = nearS && !searching ? 'block' : 'none'; { const ap = nearS && APT_KIND.has(nearS.kind); $('bSearch').dataset.lbl = ap ? 'Apartar' : nearS && isTalk(nearS) ? 'Hablar' : 'Registrar'; $('bSearch').classList.toggle('apt', !!ap); } aptSync();
   if (searching) {
     if (moving || player.hurt > 0 || distToBox(searching.s, player.pos) > (searching.reach || 1.3)) { searching = null; progHide(); info('Registro interrumpido'); }
     else if (IS_PC && zombies.some(z => !z.dead && !z.sleep && z.state === 'chase' && Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z) < 2.4)) { searching = null; progHide(); info('¡Un zombi encima! Dejas de registrar'); }
@@ -6885,7 +6888,7 @@ function pcHover(dt) {
   else if (st === 'vacio') t += ' · <span style="opacity:.7">vacío</span>' + (canBreak ? ` · ${k('X')} Romper` : '');
   else if (sx.win) { const W = sx.win; t = `<b>Ventana</b> · ` + (W.bars ? (W.shut ? 'persiana cerrada' : 'con reja') : W.st === 0 ? `${k('F')} Abrir · ${k('X')} Romper` : `${k('F')} Colarse` + (W.st === 2 ? ' (cristales)' : '')); }
   else if (sx.door) t = `<b>Puerta</b> · ${k('F')} ${sx.door.broken ? 'reventada' : sx.door.closed ? 'Abrir' : 'Cerrar'}`;
-  else t += ` · ${k('F')} ${ap ? 'Apartar' : sx.secret ? 'Usar' : 'Registrar'}` + (canBreak ? ` · ${k('X')} Romper` : '');
+  else t += ` · ${k('F')} ${ap ? 'Apartar' : isTalk(sx) ? 'Hablar' : sx.secret ? 'Usar' : 'Registrar'}` + (canBreak ? ` · ${k('X')} Romper` : '');
   if (HOV.brk) t = `<b>${I.name}</b> · rompiendo…`;
   pcTip.innerHTML = t; pcTip.style.left = PC.mx + 'px'; pcTip.style.top = PC.my + 'px'; pcTip.style.display = 'block'; }
 // romper un mueble de madera: tarda, hace ruido y da tablas; lo que tenía dentro te lo quedas
