@@ -497,6 +497,7 @@ const NG9 = { x0: -52, z0: 2203, w: 104, h: 72, b: null, out: (x, z) => !(FARO_F
 const NG7 = { x0: -20, z0: 1900, w: 40, h: 24, b: null, out: () => false }; // sótano del hospital
 const NG6 = { x0: -100, z0: 1600, w: 200, h: 164, b: null, out: (x, z) => m4out(x, z) }; // rejilla de Puerto Alto
 const NGX = { x0: -58, z0: -209, w: 112, h: 125, b: null, out: (x, z) => !PCX || x < -57 || x > 52 || z < -207 }; // Ladera (PC)
+const NAVB = { t: 0 }; // ms gastados en caminos en este fotograma
 const NGY = { x0: -300, z0: -420, w: 600, h: 465, b: null, out: (x, z) => x < -296 || x > 296 || z < -416 || (z > (x < -35 ? 45 : 41.2) && !(x > 9.6 && x < 13.4 && z < 60)) }; // Cala Morena entera (PC)
 const gridOf = (x, z) => PCX && z < 200 ? NGY : z < 200 ? NG : z > 2190 ? NG9 : z > 1960 ? NG8 : z > 1880 ? NG7 : z > 1550 ? NG6 : z > 1250 ? NG5 : z > 900 ? NG4 : x > 20 ? NG3 : NG2;
 function buildNavGrid() { if (PCX) buildGrid(NGY); else buildGrid(NG); buildGrid(NG2); buildGrid(NG3); buildGrid(NG4); buildGrid(NG5); buildGrid(NG6); buildGrid(NG7); buildGrid(NG8); buildGrid(NG9); }
@@ -527,10 +528,10 @@ function navPath(sx, sz, gx, gz) {
   const gi = g0 % w, gj = (g0 / w) | 0; if (!NGx._G) { NGx._G = new Float32Array(w * h).fill(1e9); NGx._P = new Int32Array(w * h).fill(-1); } const G = NGx._G, P = NGx._P, touched = [], heap = [[0, s0]]; G[s0] = 0; touched.push(s0); let n = 0;
   const push = it => { heap.push(it); let i = heap.length - 1; while (i > 0) { const pa = (i - 1) >> 1; if (heap[pa][0] <= heap[i][0]) break; [heap[pa], heap[i]] = [heap[i], heap[pa]]; i = pa; } };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
-  while (heap.length && n++ < 14000) { const [, k] = pop(); if (k === g0) break; const i = k % w, j = (k / w) | 0;
+  if (PCX && NAVB.t > 7) { G[s0] = 1e9; return null; } const _t0 = performance.now(); while (heap.length && n++ < 6000) { const [, k] = pop(); if (k === g0) break; const i = k % w, j = (k / w) | 0;
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!di && !dj) continue; const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= w || jj >= h) continue; const k2 = jj * w + ii; if (b[k2]) continue;
       if (di && dj && (b[j * w + ii] || b[jj * w + i])) continue; const g = G[k] + (di && dj ? 1.414 : 1); if (g < G[k2]) { if (G[k2] > 1e8) touched.push(k2); G[k2] = g; P[k2] = k; push([g + Math.hypot(ii - gi, jj - gj), k2]); } } }
-  let res; if (P[g0] < 0 && g0 !== s0) res = null; else { const path = []; for (let k = g0; k >= 0 && k !== s0; k = P[k]) path.push([x0 + (k % w) + 0.5, z0 + ((k / w) | 0) + 0.5]); res = path.reverse(); }
+  NAVB.t += performance.now() - _t0; let res; if (P[g0] < 0 && g0 !== s0) res = null; else { const path = []; for (let k = g0; k >= 0 && k !== s0; k = P[k]) path.push([x0 + (k % w) + 0.5, z0 + ((k / w) | 0) + 0.5]); res = path.reverse(); }
   for (const k of touched) { G[k] = 1e9; P[k] = -1; } return res;
 }
 let navBudget = 0;
@@ -768,7 +769,7 @@ function interiorWallTex(kind) { if (_iwt[kind]) return _iwt[kind]; const W = 25
 const IN_DIM = { k: 0, b: null, light: new THREE.PointLight(0xffd8a8, 0, 10, 1.3) }; scene.add(IN_DIM.light);
 const INK_OK = b => !/Nave|Taller|Cobertizo|Granero|Bodega|Sótano|faro|Camarote|Puente de mando/i.test(b.name || '');
 function interiorKind(name) { const R = ((n => { let s = [...n].reduce((a, c) => a * 31 + c.charCodeAt(0), 11) >>> 0; return () => (s = (s * 16807) % 2147483647) / 2147483647; })(name));
-  if (/Nave|Taller|Cobertizo|Granero|Caseta|Almac|Lonja|Bodega|Sótano|faro|Camarote|Puente de mando|bomberos|Vag[oó]n|Invernadero|desguace/i.test(name)) return null;
+  if (/Nave|Taller|Cobertizo|Granero|Caseta|Almac|Lonja|Bodega|Sótano|faro|Camarote|Puente de mando|bomberos|Vag[oó]n|Invernadero|desguace|Caba[ñn]a/i.test(name)) return null;
   if (/Farmacia|Centro de salud|Hospital/.test(name)) return 'azulejo|#eef0ea|#9cc4b8';
   if (/Bar|Chiringuito|Cafe|Panader|Colmado|Tienda|Super|Mercer|Ferreter/.test(name)) return ['azulejo|#efe6cf|#3f7a9a', 'liso|#efe4c8|', 'azulejo|#f2ead6|#b8542f'][Math.floor(R() * 3)];
   if (/Ayuntamiento|Correos|Oficina|Cuartel|Comisar|Iglesia|Ermita/.test(name)) return 'liso|#e8e2d2|';
@@ -5238,11 +5239,11 @@ function stepTick(dt, moving, running) {
   if ((STEP.sT -= 1) <= 0) { STEP.sT = 2; STEP.surf = surfaceAt(player.pos.x, player.pos.z, player.pos.y); } // el suelo se mira cada 2 pasos
   const s = STEP.surf, rate = rnd(0.96, 1.04);
   const P = PISADA[s]; if (P) { let i; do i = 1 + Math.floor(Math.random() * P[0]); while (i === STEP.last && P[0] > 1); STEP.last = i;
-    if (sndPlay(`pisada_${s}_${i}`, { vol: P[1] * (running ? 1.35 : player.cr ? 0.35 : 1), rate: rate * (running ? 1.06 : player.cr ? 0.94 : 1) })) return; }
+    if (sndPlay(`pisada_${s}_${i}`, { vol: P[1] * 0.45 * (running ? 1.35 : player.cr ? 0.35 : 1), rate: rate * (running ? 1.06 : player.cr ? 0.94 : 1) })) return; }
   if (s === 'baldosa') { STEP.surf = 'asfalto'; } // sin la nueva cargada: el de siempre
-  if (running) { const i = STEP.r++ % 6; sndPlay('correr_' + s, { off: i * 0.3, dur: 0.3, vol: 0.6, rate }); return; }
+  if (running) { const i = STEP.r++ % 6; sndPlay('correr_' + s, { off: i * 0.3, dur: 0.3, vol: 0.3, rate }); return; }
   if (STEP.n++ % 8 === 0) STEP.pair = Math.random() < 0.5 ? 0 : 1; // pareja 1-2 o 3-4
-  const i = STEP.pair * 2 + 1 + (STEP.alt ^= 1); sndPlay(`paso_${s}_${i}`, { vol: player.cr ? 0.14 : 0.4, rate }); }
+  const i = STEP.pair * 2 + 1 + (STEP.alt ^= 1); sndPlay(`paso_${s}_${i}`, { vol: player.cr ? 0.07 : 0.2, rate }); }
 // zombis: gemidos de los cercanos (se oyen antes de verlos y se sabe de qué lado vienen), gruñido o grito al verte, mordisco, muerte y horda
 const ZS = { t: 2, horda: null, arr: 0 };
 function zVoice(z) { return z.type === 'grandullon' ? 'zombi_gemido_grave' : /z9|z14/.test(z.obj?.userData?.key || '') ? 'zombi_hinchado' : (Math.random() < 0.6 ? 'zombi_voz_' + (1 + Math.floor(Math.random() * 24)) : pick(['zombi_gemido', 'zombi_gemido', 'zombi_gemido_2', 'zombi_gemido_3', 'zombi_vagar'])); }
@@ -5890,15 +5891,17 @@ function pcxTaps() { // cada fregadero y lavabo es también un grifo (después d
     const t = { x: sx.x, z: sx.z + 0.001, w: sx.w, d: sx.d, ry: 0, kind: 'Grifo', mesh: sx.mesh, _sl: sl, done: false, roof: sx.roof || null, secret: { n: 'Grifo', again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: tapUse } };
     t._src = sx; sx._tap = t; PCX_S.push(t); } }
 // arbustos grandes: se pueden atravesar despacio, suenan y te delatan
-let _bushLX = 0, _bushLZ = 0, _bushS = 0;
+let _bushLX = 0, _bushLZ = 0, _bushS = 0, _bushK = 1;
 function bushTick(dt) { const px = player.pos.x, pz = player.pos.z, mv = Math.hypot(px - _bushLX, pz - _bushLZ);
   let inB = null; if (!ROOF.on) for (const b of BUSHES) if (Math.abs(b.x - px) < b.r && Math.abs(b.z - pz) < b.r && Math.hypot(b.x - px, b.z - pz) < b.r) { inB = b; break; }
-  if (inB && mv > 0.005 && mv < 1) { player.pos.x = _bushLX + (px - _bushLX) * 0.55; player.pos.z = _bushLZ + (pz - _bushLZ) * 0.55; // dentro del arbusto vas despacio
+  _bushK += ((inB ? 0.6 : 1) - _bushK) * Math.min(1, dt * 6); // el frenado entra y sale suave (sin tirones de cámara)
+  if (_bushK < 0.985 && mv > 0.005 && mv < 1) { player.pos.x = _bushLX + (px - _bushLX) * _bushK; player.pos.z = _bushLZ + (pz - _bushLZ) * _bushK; } // dentro del arbusto vas despacio
+  if (inB && mv > 0.005 && mv < 1) {
     if ((_bushS -= dt) <= 0) { _bushS = 0.3; burst(0.28 + Math.random() * 0.12, 1500 + Math.random() * 1500, 0.55, 0.2, 0, 'bandpass'); addLure(px, pz, 2, 10); } }
   if (inB && mv > 0.005) inB.sh = 1; // el arbusto se sacude y se aparta hacia el lado contrario
   const tt = performance.now() / 1000;
   for (const b of BUSHES) { if (!(b.sh > 0.001) || !b.sp.holder) continue; const H = b.sp.holder, dx = b.x - player.pos.x, dz = b.z - player.pos.z, dl = Math.hypot(dx, dz) || 1;
-    const lean = inB === b ? 0.16 : 0, w = Math.sin(tt * 17 + b.x) * 0.07 * b.sh;
+    const lean = inB === b ? 0.1 : 0, w = Math.sin(tt * 11 + b.x) * 0.035 * b.sh;
     H.rotation.set(0, 0, 0); H.rotateOnWorldAxis(new THREE.Vector3(dz / dl, 0, -dx / dl), lean + w); H.rotateY(b.sp.ry);
     if (inB !== b) { b.sh *= Math.pow(0.04, dt); if (b.sh < 0.002) { b.sh = 0; H.rotation.set(0, b.sp.ry, 0); } } }
   _bushLX = player.pos.x; _bushLZ = player.pos.z; }
@@ -5939,7 +5942,7 @@ function doorSet(D, closed, quiet) { if (D.broken) closed = false; if (D.closed 
   else { const st = L.userData.doorSt; if (st === 'garaje' || st === 'persiana') { /* se enrolla hacia arriba, no gira */ L.position.set(dr.x - D.dr.b.walls.position.x, 2.22, dr.z - D.dr.b.walls.position.z); L.rotation.y = -Math.atan2(dr.uz, dr.ux); L.scale.y = 0.07; }
     else { L.position.copy(D.lp); L.rotation.y = D.lr; } const k = walls.indexOf(D.seg); if (k >= 0) walls.splice(k, 1); }
   zwCache = null; if (!quiet) { try { burst(0.12, closed ? 260 : 420, 1.5, 0.35); } catch (e) {} addLure(dr.x, dr.z, 0.8, 5); } }
-function doorToggle(D) { if (D.broken) return info('La puerta está reventada: ya no cierra'); doorSet(D, !D.closed); if (D.closed) (Math.random() < 0.5 ? sfxR('madera_cerrar', 2, 0.75) : sfxR('puerta_cerrar', 3, 0.75)); else { sfxR('puerta_abrir', 3, 0.75); if (Math.random() < 0.4) sfxR('cruje', 3, 0.5); } FLAGS['dro_' + D.i] = D.closed ? 0 : 1; info(D.closed ? 'Cierras la puerta' : 'Abres la puerta'); }
+function doorToggle(D) { if (D.broken) return info('La puerta está reventada: ya no cierra'); doorSet(D, !D.closed); if (D.closed) (Math.random() < 0.5 ? sfxR('madera_cerrar', 2, 0.4) : sfxR('puerta_cerrar', 3, 0.4)); else { sfxR('puerta_abrir', 3, 0.4); if (Math.random() < 0.4) sfxR('cruje', 3, 0.25); } FLAGS['dro_' + D.i] = D.closed ? 0 : 1; info(D.closed ? 'Cierras la puerta' : 'Abres la puerta'); }
 let _drT = 0;
 function doorsTick(dt) { if ((_drT -= dt) > 0 && !PDOORS.some(D => D.bang)) return; _drT = 0.25;
   for (const D of PDOORS) { D.bang = false; if (!D.closed) continue; const dr = D.dr;
@@ -6044,14 +6047,25 @@ function pcxCala() {
   for (const [ax, az, bx, bz, w] of segs) { if (w < 6) continue; const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L; let side = 1;
     for (let t = 14; t < L - 6; t += 34) { side = -side; const x = ax + ux * t - uz * (w / 2 + 2.3) * side, z = az + uz * t + ux * (w / 2 + 2.3) * side; if (!inLot(x, z, 1.5) && !inGarden(x, z, 1)) farola(x, z); } }
   for (const [x, z, ry] of [[96, -22, 1.57], [120, -45, 0.2], [150, -50, 0.25], [185, -90, 0], [187, -130, 0.1], [183, -200, 0], [188, -290, 0], [185, -380, 0], [-90, 20.5, 1.57], [-170, 21, 1.55], [-220, 21.5, 1.57], [130, 1.5, 1.57], [240, -1.5, 1.57], [150, -240, 1.57], [20, -241, 1.57], [-120, -241, 1.57], [-190, -131, 1.57], [-62, -150, 0], [62, -140, 0], [110, -116, 1.57]]) mkCar(x, z, ry);
+  // vallas y setos: dibujo (por tramos) + pared de choque; gate = [x, z, radio] deja un hueco
+  const fenceRun = (ax, az, bx, bz, key, gate) => { const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 2.4)), ry = Math.atan2(bx - ax, bz - az) + Math.PI / 2;
+    for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, x = ax + (bx - ax) * (t0 + t1) / 2, z = az + (bz - az) * (t0 + t1) / 2; if (gate && Math.hypot(x - gate[0], z - gate[1]) < gate[2]) continue; propSlots.push({ key, x, z, fitL: L / n + 0.05, ry }); addWallSeg(ax + (bx - ax) * t0, az + (az === bz ? 0 : (bz - az) * t0), ax + (bx - ax) * t1, az + (bz - az) * t1); } };
+  const fenceBox = (x0, z0, x1, z1, key, gate, skipSide) => { if (skipSide !== 'N') fenceRun(x0, z0, x1, z0, key, gate); if (skipSide !== 'S') fenceRun(x0, z1, x1, z1, key, gate); fenceRun(x0, z0, x0, z1, key, gate); fenceRun(x1, z0, x1, z1, key, gate); };
+  const rowsA = {}, adj = new Map(); LOTS.forEach(l => { if (l[0] === 'adosado') (rowsA[l[2]] = rowsA[l[2]] || []).push(l); }); for (const r of Object.values(rowsA)) { r.sort((a, b) => a[1] - b[1]); r.forEach((l, j) => adj.set(l, j)); }
   // ---------- casas adosadas y chalets ----------
   const WALLS_H = ['t_pared_encalada', 't_revoque_blanco', 't_estuco_ocre', 't_estuco_rosa', 't_revoque_amarillo', 't_yeso_pastel'];
   let hk = 0, nCh = 0;
   LOTS.forEach((l, k) => { const [t, x0, z0, x1, z1, door, nm, fl, ex] = l;
-    if (t === 'adosado') { const o = pcxHouse([x0, z0, x1, z1, door, false], 1000 + hk++, { name: 'Casa adosada', wall: WALLS_H[(k >> 2) % WALLS_H.length], roofCol: [0xa2492b, 0x9a4a30, 0x8a4a38][k % 3] });
+    if (t === 'adosado') { const j = adj.get(l), st = door === 'S' ? z1 : z0, sg = door === 'S' ? 1 : -1;
+      if (j % 3 === 1) { /* en vez de otra casa igual: jardín con árboles, banco y seto */ const gx0 = x0 - 2, gx1 = x1 + 2; rect(gx0, z0, gx1, z1, 't_cesped_jardin', 3, 0.017); const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+        tree3d(pk(['olivo', 'naranjo', 'palmera', 'algarrobo']), cx + rr(-1, 1), cz + rr(-1.5, 1.5), rr(0.85, 1.05)); slot('m_banco', cx, st - sg * 1.2, 0.9, door === 'S' ? Math.PI : 0, 0.5); slot('m_maceta', gx0 + 0.8, st - sg * 0.8, 0.8, 0, 0.3); slot('m_maceta', gx1 - 0.8, st - sg * 0.8, 0.8, 0, 0.3); if (j % 2) slot('m_limonero', cx + 2, cz - sg * 1.5, 1.3, 0, 0.4);
+        fenceRun(gx0, st - sg * 0.2, gx1, st - sg * 0.2, 'm_seto', [cx, st, 1.6]); return; }
+      const o = pcxHouse([x0, z0, x1, z1, door, false], 1000 + hk++, { name: 'Casa adosada', wall: pk(WALLS_H), roofCol: pk([0xa2492b, 0x9a4a30, 0x8a4a38, 0xb5603a, 0x7a4a3a]) });
+      { const bz = door === 'S' ? z0 - 3.2 : z1 + 3.2, hz = door === 'S' ? z0 : z1, key = Rn() < 0.5 ? 'm_valla' : 'm_seto'; fenceRun(x0 - 1, bz, x1 + 1, bz, key); fenceRun(x0 - 1, hz, x0 - 1, bz, key); fenceRun(x1 + 1, hz, x1 + 1, bz, key); if (Rn() < 0.6) tree3d(pk(['limonero', 'naranjo', 'olivo']) === 'limonero' ? 'naranjo' : pk(['naranjo', 'olivo']), (x0 + x1) / 2, (bz + hz) / 2, rr(0.7, 0.9)); }
       if (k % 4 === 0) { const sx = (x0 + x1) / 2, sz = door === 'S' ? z1 + 4.2 : z0 - 4.2; farola(sx - 3.5, sz + (door === 'S' ? 1.3 : -1.3)); } }
     else if (t === 'chalet') { nCh++; const o = pcxHouse([x0, z0, x1, z1, door, false], 1000 + hk++, { name: 'Casa chalet ' + nCh, wall: pk(['t_revoque_blanco', 't_estuco_ocre', 't_yeso_pastel', 't_estuco_rosa']), roofCol: pk([0xa2492b, 0x7a3a2a, 0x5a5a5e]) });
       const back = door === 'N' ? 1 : -1, bz = back > 0 ? z1 : z0;   // jardín detrás de la casa
+      { const fz = door === 'N' ? z0 - 3.5 : z1 + 3.5, bz2 = back > 0 ? z1 + 9.5 : z0 - 9.5; fenceBox(x0 - 3.2, Math.min(fz, bz2), x1 + 3.2, Math.max(fz, bz2), 'm_valla', [(x0 + x1) / 2, fz, 4.6], null); } /* el hueco de la puerta se hace abajo */
       if (ex.includes('P')) { const px0 = x0 + 2.2, px1 = x1 - 2.2, pz0 = back > 0 ? bz + 1.6 : bz - 1.6 - 3.4, pz1 = pz0 + 3.4; rect(px0, pz0, px1, pz1, 't_piscina', 3, 0.02); edge(px0, pz0, px1, pz0); edge(px0, pz1, px1, pz1); edge(px0, pz0, px0, pz1); edge(px1, pz0, px1, pz1);
         const az = back > 0 ? pz1 + 0.9 : pz0 - 0.9; slot('m_tumbona', px0 + 1.2, az, 0.5, back > 0 ? Math.PI : 0, 0.4); slot('m_tumbona', px0 + 2.6, az, 0.5, back > 0 ? Math.PI : 0, 0.4); slot('m_sombrilla', px1 - 1.2, az, 2.3, 0, 0.3); slot('m_barbacoa', x0 + 1.0, back > 0 ? bz + 1.2 : bz - 1.2, 1.9, back > 0 ? Math.PI : 0, 0.4, 'Barbacoa'); }
       if (ex.includes('S')) { slot('m_panel_solar', x1 + 1.2, (z0 + z1) / 2 - 1, 1.3, -Math.PI / 2, 0.5); slot('m_panel_solar', x1 + 1.2, (z0 + z1) / 2 + 1, 1.3, -Math.PI / 2, 0.5, 'Batería del panel solar'); }
@@ -6187,6 +6201,12 @@ function pcxCala() {
   // aparcados y restos por las calles pequeñas, contenedores, cajas
   for (const [x, z] of [[-60, -40], [-64, -10], [-58, 8], [66, -160], [58, -196], [-66, -190], [-66, -130]]) slot('m_contenedor_abierto', x, z, 2.6, rr(0, 3), 1.3, 'Contenedor abierto');
   for (let i = 0; i < 18; i++) { const [ax, az, bx, bz, w] = pk(segs.filter(s => s[4] >= 6)); const t = Rn(), x = ax + (bx - ax) * t, z = az + (bz - az) * t + (Rn() < 0.5 ? -1 : 1) * (w / 2 + 0.6); if (!inLot(x, z, 1)) slot(pk(['m_cajas', 'm_pales', 'm_neumaticos', 'm_bidon_rojo', 'm_sacos']), x, z, 0.7, rr(0, 6), 0.4); }
+  // ---------- relleno de las zonas vacías: grupos de árboles y cabañas de madera ----------
+  { let nCab = 0; const cell = 20;
+    for (let gx = -290; gx < 290; gx += cell) for (let gz = -412; gz < 22; gz += cell) { const x = gx + rr(2, cell - 2), z = gz + rr(2, cell - 2); if (z > 21 || !clear(x, z, 7) || blockers.some(q => Math.hypot(q.x - x, q.z - z) < q.r + 3.5)) continue; const r = Rn();
+      if (r < 0.34) { const n = 2 + Math.floor(Rn() * 2); for (let i = 0; i < n; i++) plant(pk(['pino', 'carrasco', 'algarrobo', 'olivo', 'pino', 'cipres', 'adelfa']), x + rr(-5, 5), z + rr(-5, 5), rr(0.85, 1.15)); }
+      else if (r < 0.42 && nCab < 38) { nCab++; const w = rr(3.6, 4.8), d = rr(3.2, 4), door = pk(['N', 'S', 'E', 'W']), o = { name: 'Cabaña de madera', x0: x - w / 2, z0: z - d / 2, x1: x + w / 2, z1: z + d / 2, h: 3.0, wall: 't_madera_tablones', floor: 't_madera_tablones', split: null, roofCol: pk([0x6b4a2f, 0x5a3b25, 0x7a5232]), doors: [{ side: door, at: 0.5, w: 1.1, sprite: 'p_marron' }], decals: [[{ N: 'S', S: 'N', E: 'W', W: 'E' }[door], 0.5, 1.5, 0.8, 0.8, 'v_reja']] }; building(o);
+        wallRow(o, { N: 'S', S: 'N', E: 'W', W: 'E' }[door], pk(['m_estanteria_taller', 'm_aperos', 'm_litera']), 1.5, 0.45, 'Cabaña', 99, 1.3, 1.3, 0.5); slot('m_cajas', x + rr(-1, 1), z + rr(-0.6, 0.6), 0.6, rr(0, 6), 0.4, 'Caja'); slot('m_compost', door === 'E' ? o.x1 + 1.2 : door === 'W' ? o.x0 - 1.2 : o.x1 + 1.2, door === 'N' ? o.z0 - 1.2 : o.z1 + 1.2, 0.9, 0, 0.45, 'Compostador'); tree3d(pk(['pino', 'olivo']), x + pk([-1, 1]) * (w / 2 + 3.2), z + rr(-2, 2), rr(0.9, 1.1)); } } }
   // los árboles viejos del monte (solo en la versión móvil) no se plantan en la PC: ver el bucle de arriba
 }
 let _ladT = 0;
@@ -6201,6 +6221,12 @@ function pcxZones() { const px = player.pos.x, pz = player.pos.z;
   for (const Z of PCX_ZONES) { const [x0, z0, x1, z1] = Z.r, d = Math.hypot(Math.max(x0 - px, 0, px - x1), Math.max(z0 - pz, 0, pz - z1)), mine = zombies.filter(z => z.zone === Z.n);
     if (d > 190) { for (const z of mine) if (!z.dead || z.dead > 5) { scene.remove(z.obj); zombies.splice(zombies.indexOf(z), 1); } continue; }
     if (d < 110) { const want = Z.cnt + (isNight() ? 4 : 0); for (let i = mine.length; i < want; i++) { let v = null, r = Math.random(); for (const [k, p] of Z.vars) { if (r < p) { v = k; break; } r -= p; } const zb = spawnZombie(null, null, v); zb.zone = Z.n; const [x, z] = zoneSpot(Z); zb.pos.set(x, 0, z); if (zb.obj) zb.obj.position.copy(zb.pos); } } } }
+let _cullT = 0;
+function pcxCull(dt) { NAVB.t = 0; if ((_cullT -= dt) > 0 || (typeof ED !== 'undefined' && ED.on)) return; _cullT = 0.35; const px = player.pos.x, pz = player.pos.z, R2 = 95 * 95, S2 = 48 * 48, B2 = 160 * 160;
+  const hide = (h, d2) => { if (d2 > R2) { if (h.visible) { h.visible = false; h._far = 1; } } else if (h._far) { h.visible = true; h._far = 0; } };
+  for (const sl of propSlots) if (sl.holder) { const dx = sl.x - px, dz = sl.z - pz; hide(sl.holder, dx * dx + dz * dz); }
+  for (const k in treeSpots) for (const sp of treeSpots[k]) if (sp.holder) { const dx = sp.x - px, dz = sp.z - pz, d2 = dx * dx + dz * dz; hide(sp.holder, d2); if (!sp.holder._far) { const cs = d2 < S2; if (sp.holder._cs !== cs) { sp.holder._cs = cs; sp.holder.traverse(o => { if (o.isMesh) o.castShadow = cs; }); } } }
+  for (const b of buildings) if (b.group && !b.group.userData.keep) { const dx = (b.x0 + b.x1) / 2 - px, dz = (b.z0 + b.z1) / 2 - pz, d2 = dx * dx + dz * dz - Math.pow(Math.max(b.x1 - b.x0, b.z1 - b.z0) / 2, 2); if (d2 > B2) { if (b.group.visible) { b.group.visible = false; b.group._far = 1; } } else if (b.group._far) { b.group.visible = true; b.group._far = 0; } } }
 function pcxEnsure(dt) { if ((_ladT -= dt) > 0 || !models.z1 || !SHIPZ.ladera) return; _ladT = 3;
   if (player.pos.z < -70 && player.pos.x > -60 && player.pos.x < 55) { // los zombis de la Ladera aparecen cuando te acercas
     const have = zombies.filter(z => z.zone === 'ladera').length; for (let i = have; i < SHIPZ.ladera[0]; i++) { const zb = spawnZombie(); zb.zone = 'ladera'; const [x, z] = laderaSpot(); zb.pos.set(x, 0, z); if (zb.obj) zb.obj.position.copy(zb.pos); } }
@@ -6672,7 +6698,7 @@ function pcAniso() { const a = CFG.q === 'ultra' ? renderer.capabilities.getMaxA
 function pcTick(dt) {
   if (CFG.q === 'ultra' && (_anisoT -= dt) <= 0) { _anisoT = 6; pcAniso(); }
   if (!PC.on) return;
-  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); lpTick(); winZombieTick(dt); if (IS_PC) { bloodTick(dt); siegeTick(dt); trailTick(dt); ambTick(dt); } if (PDOORS.length) { doorsTick(dt); if ((HOV.dsT = (HOV.dsT || 0) - dt) <= 0) { HOV.dsT = 2; doorsSync(); winSync(); } } if (PCX) { pcxEnsure(dt); grassTick(dt); } bushTick(dt); woundTick(dt);
+  pcHover(dt); pcBreakTick(dt); pcBrokenSync(dt); lpTick(); winZombieTick(dt); if (IS_PC) { bloodTick(dt); siegeTick(dt); trailTick(dt); ambTick(dt); } if (PDOORS.length) { doorsTick(dt); if ((HOV.dsT = (HOV.dsT || 0) - dt) <= 0) { HOV.dsT = 2; doorsSync(); winSync(); } } if (PCX) { pcxCull(dt); pcxEnsure(dt); grassTick(dt); } bushTick(dt); woundTick(dt);
   if (PC.R && AIM.on && aimOK()) { const d = pcMouseDir(); if (d != null) AIM.dir = d; } // la mira sigue al cursor
   else if (PC.R && AIM.on && !aimOK()) { AIM.on = false; AIM.active = false; if (AIM.cone) AIM.cone.visible = false; }
   if (PC.R && !GUNS[player.weapon] && playing && !modalOpen && !(player.swing > 0)) pcFace(); /* en guardia: mira al cursor */
@@ -7016,7 +7042,7 @@ addEventListener('blur', () => { ED.k = {}; });
   addEventListener('wheel', e => { if (!ED.on || !onCv(e)) return; e.stopImmediatePropagation(); e.preventDefault(); ED.zoom = Math.max(0.15, Math.min(5, ED.zoom * (e.deltaY > 0 ? 0.9 : 1.11))); }, { capture: true, passive: false });
   addEventListener('contextmenu', e => { if (ED.on) e.preventDefault(); }, true); }
 window.__ED = ED; window.__edf = { edPut, edCreate, edJSON, edToggle, edExit, edPick, edUndo }; // para las pruebas
-window.__cala = { buildings, walls, blockers, zombies, player, NGY, navPath, spawnZombie, pcxZones, scene, camera, propSlots, PCX_ZONES, collide, treeSpots }; window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__BLOOD = BLOOD; window.__cam = camera; window.__setS = v => { searching = v; }; window.__isMxZ = isMxZ; window.__MXA = () => MXA; window.__g = { push, attack, hitZ, useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
+window.__cala = { renderer, buildings, walls, blockers, zombies, player, NGY, navPath, spawnZombie, pcxZones, scene, camera, propSlots, PCX_ZONES, collide, treeSpots }; window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__BLOOD = BLOOD; window.__cam = camera; window.__setS = v => { searching = v; }; window.__isMxZ = isMxZ; window.__MXA = () => MXA; window.__g = { push, attack, hitZ, useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
 <script>// los botones de la izquierda van justo debajo de los indicadores, midan lo que midan
