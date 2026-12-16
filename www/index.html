@@ -2143,7 +2143,7 @@ function bloodBody(z, n) { z.obj.traverse(m => { if (!m.isMesh || !m.material.ma
     m.material.map.needsUpdate = true; }); }
 function bloodClean(z) { z.obj.traverse(m => { if (m.isMesh && m.userData.bmap0) { m.material.map.dispose(); m.material.map = m.userData.bmap0; m.userData.bmap0 = null; m.userData.bcv = null; m.material.needsUpdate = true; } }); z.pool = 0; }
 // un golpe a un zombi: chorro de sangre que sale hacia atrás, gotas en el suelo y manchas en la ropa
-function bloodHit(z, ux, uz, heavy) { if (!IS_PC) return; const y0 = z.pos.y || 0; bloodSpray(z.pos.x + ux * 0.15, y0 + 1.3 + Math.random() * 0.25, z.pos.z + uz * 0.15, ux, uz, heavy ? 16 : 9, y0); bloodSplat(z.pos.x + ux * (0.4 + Math.random() * 0.5), z.pos.z + uz * (0.4 + Math.random() * 0.5), heavy ? 0.6 : 0.42, y0); bloodBody(z, heavy ? 3 : 2); }
+function bloodHit(z, ux, uz, heavy) { if (!IS_PC) return; if (heavy || Math.random() < 0.35) sfxR('hueso', 5, heavy ? 0.75 : 0.5, z.pos.x, z.pos.z, 18); const y0 = z.pos.y || 0; bloodSpray(z.pos.x + ux * 0.15, y0 + 1.3 + Math.random() * 0.25, z.pos.z + uz * 0.15, ux, uz, heavy ? 16 : 9, y0); bloodSplat(z.pos.x + ux * (0.4 + Math.random() * 0.5), z.pos.z + uz * (0.4 + Math.random() * 0.5), heavy ? 0.6 : 0.42, y0); bloodBody(z, heavy ? 3 : 2); }
 function isMxZ(z) { return IS_PC && MXA && MX_Z && !z.human && z.obj.userData.mesh && z.obj.userData.mesh.userData.rdir && z.obj.userData.mxOn !== false; }
 // tumbado con animación grabada: baja la cadera hasta que el hueso más bajo toque el suelo (las animaciones no traen la bajada)
 const _lv = new THREE.Vector3();
@@ -2744,7 +2744,7 @@ function updateNeeds(dt, moving, running) {
     if (moving || player.hurt > 0 || distToBox(searching.s, player.pos) > (searching.reach || 1.3)) { searching = null; progHide(); info('Registro interrumpido'); }
     else if (IS_PC && zombies.some(z => !z.dead && !z.sleep && z.state === 'chase' && Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z) < 2.4)) { searching = null; progHide(); info('¡Un zombi encima! Dejas de registrar'); }
     else { if (IS_PC) { const sx = searching.s, want = Math.atan2(sx.x - player.pos.x, sx.z - player.pos.z); let dd = want - player.dir; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); player.dir += dd * Math.min(1, dt * 8);
-        if ((searching.nz = (searching.nz || 0) - dt) <= 0) { searching.nz = 1.1; addLure(player.pos.x, player.pos.z, 0.8, sx.kind === 'coche' ? 7 : 4.5); try { burst(0.1, 300 + Math.random() * 500, 1.5, 0.12); } catch (e) {} } } /* rebuscar hace ruido: los que estén cerca lo oyen */
+        if ((searching.nz = (searching.nz || 0) - dt) <= 0) { searching.nz = 0.9 + Math.random() * 0.4; addLure(player.pos.x, player.pos.z, 0.8, sx.kind === 'coche' ? 7 : 4.5); const r = Math.random(); if (!(r < 0.45 ? sfxR('tela', 4, 0.6) : r < 0.65 ? sfxR('papel', 2, 0.55) : r < 0.85 ? sfxR('mochila', 3, 0.6) : sfxR('lata', 2, 0.45))) try { burst(0.1, 300 + Math.random() * 500, 1.5, 0.12); } catch (e) {} } } /* rebuscar hace ruido: los que estén cerca lo oyen */
       searching.t += dt; $('prog').firstElementChild.style.width = Math.min(100, searching.t / searching.dur * 100) + '%';
       if (searching.t >= searching.dur) { const sx = searching.s; searching = null; progHide(); finishSearch(sx); } }
   }
@@ -3120,7 +3120,7 @@ function doHit() {
 }
 function push() {
   if (!playing || player.pushCd > 0 || player.st < 12) return;
-  player.pushCd = 0.9; player.st -= 12; player.pushT = 0.5; SFX.push(); let pushed = false; player.grab = 0;
+  player.pushCd = 0.9; player.st -= 12; player.pushT = 0.5; if (!sfxR('empujon', 2, 0.8)) SFX.push(); let pushed = false; player.grab = 0;
   for (const z of zombies) {
     if (z.dead) continue;
     const dx = z.pos.x - player.pos.x, dz = z.pos.z - player.pos.z, d = Math.hypot(dx, dz);
@@ -3238,7 +3238,7 @@ function update(dt) {
       z.dead += dt;
       if (z.crawl && isMxZ(z) && MXA.z_crawl) { zp.rotation.set(0, 0, 0); zp.position.y = 0; if (z.obj.visible) { mxApply(z.obj, MXA.z_crawl, 0.3 * MXA.z_crawl.dur); mxLie(z.obj); } if (!z.pool && z.dead > 0.3) { z.pool = 1; bloodSplat(z.pos.x, z.pos.z, 1.0, z.pos.y || 0, true); } }
       else if (isMxZ(z)) { /* muerte con animación: se derrumba de verdad (rodillas, cae, rebota) y deja un charco de sangre; dos muertes distintas */ zp.rotation.set(0, 0, 0); zp.position.y = 0; z.obj.userData.dieFull = 1; if (z.obj.userData.dieAlt === undefined) z.obj.userData.dieAlt = Math.random() < 0.55; if (z.obj.visible) { pose(z.obj, 'zombie', z.walk, 0, 0, 0, 0, Math.max(0.001, Math.min(1, z.dead / (z.dieSp || 1.3)))); mxLie(z.obj); }
-        if (!z.pool && z.dead > 0.75) { z.pool = 1; bloodSplat(z.pos.x + Math.sin(z.dir) * -0.5, z.pos.z + Math.cos(z.dir) * -0.5, 1.0 + Math.random() * 0.4, z.pos.y || 0, true); SFX.hit && SFX.hit(true); } }
+        if (!z.pool && z.dead > 0.75) { sfxR('caida_cuerpo', 3, 0.9, z.pos.x, z.pos.z, 20); z.pool = 1; bloodSplat(z.pos.x + Math.sin(z.dir) * -0.5, z.pos.z + Math.cos(z.dir) * -0.5, 1.0 + Math.random() * 0.4, z.pos.y || 0, true); SFX.hit && SFX.hit(true); } }
       else { const fall = Math.min(1, z.dead / 0.5); zp.rotation.x = -fall * fall * Math.PI / 2; zp.rotation.z = 0; zp.position.y = 0.03 * fall;
       pose(z.obj, 'zombie', z.walk, 0, 0, 0, 0, Math.min(1, z.dead / 0.45)); }
       const SINK = IS_PC ? 40 : 6; /* en PC los cuerpos se quedan tirados un buen rato */ if (z.dead > SINK) z.obj.position.y = -(z.dead - SINK) * 0.3;
@@ -3269,7 +3269,7 @@ function update(dt) {
     const fd = z.feed && z.state !== 'chase' ? 0.45 : 1; /* comiendo: casi ni se entera */
     const seen = d < sight * (z.see || 1) * fd && (Math.sin(z.dir) * dx + Math.cos(z.dir) * dz) / (d || 1) > 0.35;
     const was = z.state, knows = d < noise * (z.ear || 1) * fd || seen || d < (z.feed ? 2.2 : 4) || (z.prey && d < 8);
-    if (knows) { if (z.feed && z.state !== 'chase') { z.stun = 0.5; SFX.groan(d, z); } if (IS_PC && z.state !== 'chase' && !z.crawl && !(z.scrCd > 0) && d > 3 && Math.random() < 0.3 && MXA && MXA.z_scream) { z.scream = 1.4; z.scrCd = 40; SFX.groan(Math.max(1, d * 0.5), z); addLure(z.pos.x, z.pos.z, 4, 18); } /* algunos chillan al verte y llaman a los demás */ z.state = 'chase'; z.lost = 0; z.last = [TX, TZ]; z.feed = null; }
+    if (knows) { if (z.feed && z.state !== 'chase') { z.stun = 0.5; SFX.groan(d, z); } if (IS_PC && z.state !== 'chase' && !z.crawl && !(z.scrCd > 0) && d > 3 && Math.random() < 0.3 && MXA && MXA.z_scream) { z.scream = 1.4; z.scrCd = 40; if (!sndAt(pick(['zombi_grito', 'zombi_grito_2']), z.pos.x, z.pos.z, 1, 40, { rate: rnd(0.9, 1.05) })) SFX.groan(Math.max(1, d * 0.5), z); addLure(z.pos.x, z.pos.z, 4, 18); } /* algunos chillan al verte y llaman a los demás */ z.state = 'chase'; z.lost = 0; z.last = [TX, TZ]; z.feed = null; }
     else if (z.state === 'chase') { z.lost = (z.lost || 0) + dt; // te ha perdido: va a donde te vio por última vez, busca un rato y se rinde
       if (z.lost > 2.5 && z.last) { z.state = 'wander'; z.tgt = [z.last[0] + rnd(-1.5, 1.5), z.last[1] + rnd(-1.5, 1.5)]; z.t = 7; z.srch = 1; } }
     if (d > 26) z.state = 'wander';
@@ -3334,7 +3334,7 @@ function update(dt) {
     z.ch = (z.ch || 0) + ((z.state === 'chase' ? 1 : 0) - (z.ch || 0)) * Math.min(1, dt * 3);
     const sprint = !z.crawl && z.type === 'corredor' && z.state === 'chase' && spd > 2 && za === 0;
     if (vis) { z.obj.userData.zomb = !z.human; if (sprint) { pose(z.obj, 'walk', z.walk, 1.35); const B = z.obj.userData.bones; B.chest.rotation.x += 0.3; B.head.rotation.x -= 0.2; B.upperArmL.rotation.x -= 0.5; B.upperArmR.rotation.x -= 0.5; } else if (z.human) pose(z.obj, 'walk', z.walk, z.k, za, 0); else { z.obj.userData.stun = z.stun; if (IS_PC) { const dd = Math.hypot(z.pos.x - player.pos.x, z.pos.z - player.pos.z), tg = dd < 4.5 && (z.ch || 0) > 0.2 ? Math.min(1, (4.5 - dd) / 2) : 0; z.rc = (z.rc || 0) + (tg - (z.rc || 0)) * Math.min(1, dt * 5); z.obj.userData.reach = z.rc; } if (window.__CLIPZ && __CLIPZ.z === z && MXA[__CLIPZ.k]) { const c = MXA[__CLIPZ.k]; z.obj.rotation.y = __CLIPZ.ry || 0; mxApply(z.obj, c, __CLIPZ.f * c.dur * 0.99); mxLie(z.obj); } /* solo para pruebas */
-      else if (z.crawl && isMxZ(z) && MXA.z_crawl) { const c = MXA.z_crawl; z.cph = (z.cph || 0) + Math.max(0.15, spd) * dt * 0.55; mxApply(z.obj, c, (z.cph % 1) * c.dur * 0.99); mxLie(z.obj); /* se arrastra por el suelo */ }
+      else if (z.crawl && isMxZ(z) && MXA.z_crawl) { if (Math.random() < dt * 0.25) sndAt(Math.random() < 0.5 ? 'zombi_reptante' : 'zombi_arrastre', z.pos.x, z.pos.z, 0.7, 18, { rate: rnd(0.9, 1.1) }); const c = MXA.z_crawl; z.cph = (z.cph || 0) + Math.max(0.15, spd) * dt * 0.55; mxApply(z.obj, c, (z.cph % 1) * c.dur * 0.99); mxLie(z.obj); /* se arrastra por el suelo */ }
       else if (z.scream > 0 && isMxZ(z) && MXA.z_scream) { const c = MXA.z_scream; mxApply(z.obj, c, (1 - z.scream / 1.4) * c.dur * 0.95); mxGround(z.obj, false); /* chilla llamando a los demás */ }
       else if (z.bangA > 0 && isMxZ(z) && MXA.z_bang2) { const c = MXA.z_bang2, tt = performance.now() / 1000 + z.obj.id * 0.37; mxApply(z.obj, c, (tt / c.dur % 1) * c.dur); mxGround(z.obj, false); /* aporrea la puerta */ }
       else if (z.feed && isMxZ(z) && (MXA.z_eat || MXA.z_eat2)) { const o = z.obj, tt = performance.now() / 1000 + o.id * 1.7; if (o.id % 3 === 0 && MXA.z_eat2) { const c = MXA.z_eat2, q = 0.32 + (tt * 0.12 % 1) * 0.3; mxApply(o, c, q * c.dur); } else { const c = MXA.z_eat || MXA.z_eat2; mxApply(o, c, (tt / c.dur % 1) * c.dur); } mxLie(o); /* tirado sobre el cuerpo, comiendo */ }
@@ -4469,9 +4469,9 @@ function roofAreas() { const S = RSETS[ROOF.set]; return [...S.rects, ...S.plank
 function roofClamp(p, r) { const A = roofAreas(); if (A.some(([a, b, c, d]) => p.x > a && p.x < c && p.z > b && p.z < d)) { ROOF.last = [p.x, p.z]; return; }
   let best = null, bd = 1e9; for (const [a, b, c, d] of A) { const x = Math.max(a + 0.05, Math.min(c - 0.05, p.x)), z = Math.max(b + 0.05, Math.min(d - 0.05, p.z)), dd = Math.hypot(x - p.x, z - p.z); if (dd < bd) { bd = dd; best = [x, z]; } }
   p.x = best[0]; p.z = best[1]; }
-function roofGo(set, x, z) { teleport(x, z); ROOF.on = true; ROOF.set = set; ROOF.h = RSETS[set].h; player.pos.y = ROOF.h; if (DOG.on) DOG.pos.set(x, 0, z + 2); for (const zb of zombies) if (zb.state === 'chase') zb.state = 'wander';
+function roofGo(set, x, z) { sfxR('escalera_metal', 3, 0.8); setTimeout(() => sfxR('escalera_metal', 3, 0.7), 260); teleport(x, z); ROOF.on = true; ROOF.set = set; ROOF.h = RSETS[set].h; player.pos.y = ROOF.h; if (DOG.on) DOG.pos.set(x, 0, z + 2); for (const zb of zombies) if (zb.state === 'chase') zb.state = 'wander';
   if (!FLAGS.m4roof1 && set === 'ens') { FLAGS.m4roof1 = 1; showModal({ title: 'La ruta de las azoteas', text: 'Desde aquí arriba se cruza todo el Ensanche sin pisar la calle: los zombis no suben. Algunos tablones entre azoteas faltan: con <b>tablas</b> en la mochila puedes tender uno nuevo.<br>Se baja por la escalera de incendios del bloque A1 o por la del C2.' }); } }
-function roofDown(x, z) { ROOF.on = false; teleport(x, z); }
+function roofDown(x, z) { sfxR('escalera_metal', 3, 0.8); setTimeout(() => sfxR('escalera_metal', 3, 0.7), 240); ROOF.on = false; teleport(x, z); }
 function m4Roofs() { // tablones, cosas de las azoteas y su registro (solo se ve desde arriba)
   const wood = new THREE.MeshStandardMaterial({ map: tex('t_madera_tablones', 1, 3), color: 0xb8a07a });
   for (const k of RSETS.ens.planks) { const [a, b, c, d] = k.r, m = new THREE.Mesh(new THREE.BoxGeometry(c - a - (c - a > 3 ? 1.2 : 0.4), 0.12, d - b - (d - b > 3 ? 1.2 : 0.4)), wood); m.position.set((a + c) / 2, RSETS.ens.h + 0.06, (b + d) / 2); m.castShadow = true; scene.add(m); k.mesh = m; m.visible = plankOn(k); }
@@ -5163,7 +5163,11 @@ const SURF = ['tierra', 'gravilla', 'madera', 'asfalto', 'arena', 'agua', 'hierb
 const PISADA = { asfalto: [9, 0.5], gravilla: [10, 0.42], hierba: [9, 0.38], madera: [9, 0.42], agua: [5, 0.45], baldosa: [9, 0.4] };
 const SND_LIST = [...SURF.flatMap(s => [1, 2, 3, 4].map(i => `paso_${s}_${i}`).concat('correr_' + s)), ...Object.entries(PISADA).flatMap(([s, [n]]) => Array.from({ length: n }, (_, i) => `pisada_${s}_${i + 1}`)),
   'zombi_gemido', 'zombi_gemido_grave', 'zombi_grunido', 'zombi_grito', 'zombi_ataque', 'zombi_muerte', 'zombi_hinchado', 'zombi_reptante', 'zombi_arrastre', 'zombi_horda', 'zombi_gemido_2', 'zombi_gemido_3', 'zombi_grunido_2', 'zombi_grito_2',
-  'pistola_1', 'pistola_2', 'pistola_3', 'rifle_1', 'rifle_2', 'rifle_3', 'arma_sin_balas', 'palo_aire', 'palo_carne_1', 'palo_carne_2', 'palo_carne_3', 'palo_carne_fuerte', 'silbido'];
+  'pistola_1', 'pistola_2', 'pistola_3', 'rifle_1', 'rifle_2', 'rifle_3', 'arma_sin_balas', 'palo_aire', 'palo_carne_1', 'palo_carne_2', 'palo_carne_3', 'palo_carne_fuerte', 'silbido',
+  /* foley (Kenney, CC0) y crujidos de golpe */ 'puerta_abrir_1', 'puerta_abrir_2', 'puerta_cerrar_1', 'puerta_cerrar_2', 'puerta_cerrar_3', 'cruje_1', 'cruje_2', 'cruje_3', 'pestillo', 'click_metal', 'tela_1', 'tela_2', 'tela_3', 'tela_4', 'papel_1', 'papel_2', 'soltar', 'mochila_1', 'mochila_2', 'mochila_3',
+  'cuchillo_sacar', 'cuchillo_carne_1', 'cuchillo_carne_2', 'lata_1', 'lata_2', 'golpe_puerta_1', 'golpe_puerta_2', 'golpe_puerta_3', 'caida_cuerpo_1', 'caida_cuerpo_2', 'caida_cuerpo_3', 'tablas_1', 'tablas_2', 'tablas_3', 'escalera_metal_1', 'escalera_metal_2', 'escalera_metal_3',
+  'cristal_toque_1', 'cristal_toque_2', 'cristal_toque_3', 'empujon_1', 'empujon_2', 'punetazo_1', 'punetazo_2', 'cristal_romper_1', 'cristal_romper_2', 'hueso_1', 'hueso_2', 'hueso_3', 'hueso_4', 'hueso_5'];
+function sfxR(base, n, vol = 0.8, x, z, maxD = 22) { const nm = base + '_' + (1 + Math.floor(Math.random() * n)), o = { rate: 0.92 + Math.random() * 0.16 }; return x == null ? sndPlay(nm, Object.assign(o, { vol })) : sndAt(nm, x, z, vol, maxD, o); } /* una variante al azar */
 const SND = { buf: {}, loading: false };
 function sndLoad() { if (SND.loading || !actx) return; SND.loading = true;
   for (const n of SND_LIST) fetch('a/snd/' + n + '.mp3').then(r => r.arrayBuffer()).then(b => new Promise((ok, ko) => actx.decodeAudioData(b, ok, ko))).then(d => { SND.buf[n] = d; }).catch(() => {}); }
@@ -5899,14 +5903,14 @@ function doorSet(D, closed, quiet) { if (D.broken) closed = false; if (D.closed 
   else { const st = L.userData.doorSt; if (st === 'garaje' || st === 'persiana') { /* se enrolla hacia arriba, no gira */ L.position.set(dr.x - D.dr.b.walls.position.x, 2.22, dr.z - D.dr.b.walls.position.z); L.rotation.y = -Math.atan2(dr.uz, dr.ux); L.scale.y = 0.07; }
     else { L.position.copy(D.lp); L.rotation.y = D.lr; } const k = walls.indexOf(D.seg); if (k >= 0) walls.splice(k, 1); }
   zwCache = null; if (!quiet) { try { burst(0.12, closed ? 260 : 420, 1.5, 0.35); } catch (e) {} addLure(dr.x, dr.z, 0.8, 5); } }
-function doorToggle(D) { if (D.broken) return info('La puerta está reventada: ya no cierra'); doorSet(D, !D.closed); FLAGS['dro_' + D.i] = D.closed ? 0 : 1; info(D.closed ? 'Cierras la puerta' : 'Abres la puerta'); }
+function doorToggle(D) { if (D.broken) return info('La puerta está reventada: ya no cierra'); doorSet(D, !D.closed); if (D.closed) sfxR('puerta_cerrar', 3, 0.75); else { sfxR('puerta_abrir', 2, 0.75); if (Math.random() < 0.4) sfxR('cruje', 3, 0.5); } FLAGS['dro_' + D.i] = D.closed ? 0 : 1; info(D.closed ? 'Cierras la puerta' : 'Abres la puerta'); }
 let _drT = 0;
 function doorsTick(dt) { if ((_drT -= dt) > 0 && !PDOORS.some(D => D.bang)) return; _drT = 0.25;
   for (const D of PDOORS) { D.bang = false; if (!D.closed) continue; const dr = D.dr;
     // zombis que te persiguen y se topan con la puerta: la aporrean (se oye y atrae a más) hasta reventarla
     let n = 0; for (const z of zombies) if (!z.dead && z.state === 'chase' && Math.abs(z.pos.x - dr.x) < 1.4 && Math.abs(z.pos.z - dr.z) < 1.4) { n++; z.bangA = 0.6; z.dir = Math.atan2(dr.x - z.pos.x, dr.z - z.pos.z); }
     if (!n) continue; D.bang = true; D.hp -= 0.25 * n * 1.6; D.bangT -= 0.25;
-    if (D.bangT <= 0) { D.bangT = 0.85; if (!D.inner && D.dr.b) siegeStart(D.dr.b, D); try { burst(0.2, 140 + Math.random() * 60, 1.2, 0.55); burst(0.08, 900, 2, 0.18, 0.02); } catch (e) {} addLure(dr.x, dr.z, 3, 16); D.leaf.position.y = 1.15 + (Math.random() - 0.5) * 0.04; }
+    if (D.bangT <= 0) { D.bangT = 0.85; if (!D.inner && D.dr.b) siegeStart(D.dr.b, D); if (!sfxR('golpe_puerta', 3, 1, dr.x, dr.z, 30)) try { burst(0.2, 140 + Math.random() * 60, 1.2, 0.55); burst(0.08, 900, 2, 0.18, 0.02); } catch (e) {} addLure(dr.x, dr.z, 3, 16); D.leaf.position.y = 1.15 + (Math.random() - 0.5) * 0.04; }
     if (D.hp <= 0) { D.broken = true; doorSet(D, false, true); D.leaf.visible = false; FLAGS['dro_' + D.i] = 2; try { burst(0.5, 200, 0.8, 0.8); } catch (e) {} addLure(dr.x, dr.z, 5, 22);
       if (Math.hypot(player.pos.x - dr.x, player.pos.z - dr.z) < 25) info('¡Han reventado una puerta!'); } } }
 function doorsSync() { for (const D of PDOORS) { const f = FLAGS['dro_' + D.i] || 0; if (f === 2 && !D.broken) { D.broken = true; doorSet(D, false, true); D.leaf.visible = false; } else if (f !== 2) { if (D.broken) { D.broken = false; D.leaf.visible = true; D.hp = 100; } doorSet(D, !f, true); } } }
@@ -5931,13 +5935,13 @@ function winUse(W) { const out = (player.pos.x - W.x) * W.nx + (player.pos.z - W
   if (W.st === 0 && out) { if (W.jam === undefined) { const mine = WINS.filter(q => q.b === W.b && !q.bars && !q.frost), first = mine[Math.floor(((W.b.x0 * 7 + W.b.z0 * 13) % 97 + 97) % 97 % Math.max(1, mine.length))]; W.jam = W === first ? (Math.random() < 0.5 ? 0 : 1) : 2; } /* desde fuera solo se abre UNA ventana por casa (a veces se atasca); el resto, cerradas por dentro. Desde dentro, todas */
     if (W.jam === 2) { try { burst(0.2, 520, 1.2, 0.2); } catch (e) {} addLure(W.x, W.z, 0.8, 5); return info('No cede: está cerrada por dentro. Tendrás que romper el cristal (X)'); }
     if (W.jam === 1) { W.jam = 0; try { burst(0.3, 480, 1.3, 0.3); } catch (e) {} addLure(W.x, W.z, 1.2, 7); return info('La ventana se atasca y cruje… prueba otra vez'); } }
-  if (W.st === 0) { winSet(W, 1); FLAGS['win_' + W.i] = 1; try { burst(0.25, 700, 1.4, 0.25); } catch (e) {} addLure(W.x, W.z, 1, 6); return info('Abres la ventana'); }
+  if (W.st === 0) { winSet(W, 1); FLAGS['win_' + W.i] = 1; if (!sfxR('cruje', 3, 0.7)) try { burst(0.25, 700, 1.4, 0.25); } catch (e) {} addLure(W.x, W.z, 1, 6); return info('Abres la ventana'); }
   if (player.st < 12) return info('Estás demasiado cansado para trepar');
   player.st -= 14; const s = out ? -1 : 1; player.pos.x = W.x + W.nx * s * 0.85; player.pos.z = W.z + W.nz * s * 0.85; // al otro lado
   try { burst(0.3, 320, 1, 0.35); burst(0.25, 180, 0.8, 0.3, 0.1); } catch (e) {} addLure(W.x, W.z, 2, 8); if (W.st === 2) winCut();
   info(out ? 'Te cuelas por la ventana' : 'Sales por la ventana'); }
 function winBreak(W) { if (W.bars) return info(W.shut ? 'Primero tendrías que abrir la persiana' : 'Tiene reja: no puedes romperla');
-  if (W.st === 2) return info('El cristal ya está roto'); winSet(W, 2); FLAGS['win_' + W.i] = 2;
+  if (W.st === 2) return info('El cristal ya está roto'); winSet(W, 2); FLAGS['win_' + W.i] = 2; sfxR('cristal_romper', 2, 1);
   try { burst(0.5, 4200, 0.7, 0.7); burst(0.4, 2600, 1, 0.5, 0.05); burst(0.2, 900, 1, 0.4); } catch (e) {} addLure(W.x, W.z, 5, 22); info('¡Rompes el cristal! Se ha oído lejos'); winCut(); saveGame(); }
 function winSync() { for (const W of WINS) { shutSet(W, !!FLAGS['wsh_' + W.i]); const f = FLAGS['win_' + W.i] || 0; if (f !== W.st) winSet(W, f); } }
 function pcxLate() {
@@ -6297,8 +6301,8 @@ function siegeTick(dt) { if ((_sgT -= dt) > 0) return; _sgT = 0.5; const pIn = i
       if (z.sK < 0) { let bk = 0, bd = 1e9; C.forEach((c, k) => { const e = Math.hypot(c[0] - z.pos.x, c[1] - z.pos.z); if (e < bd) { bd = e; bk = k; } }); z.sK = bk; }
       const c = C[z.sK]; if (Math.hypot(c[0] - z.pos.x, c[1] - z.pos.z) < 1.2) z.sK = (z.sK + z.sDir + 4) % 4; z.tgt = [C[z.sK][0], C[z.sK][1]]; z.t = 3; z.sGo = true;
       for (const W of WINS) { if (W.b !== b || W.st !== 0 || W.bars) continue; const e = Math.hypot(W.x + W.nx * 0.7 - z.pos.x, W.z + W.nz * 0.7 - z.pos.z); if (e > 1.4) continue;
-        z.tgt = [W.x + W.nx * 0.6, W.z + W.nz * 0.6]; z.t = 2; W.rat = (W.rat || 0) + 0.5; if (Math.random() < 0.35) { try { burst(0.12, 650 + Math.random() * 200, 1.4, 0.25); } catch (e) {} addLure(W.x, W.z, 1, 8); }
-        if (W.rat > 6 + Math.random() * 8 && !W.shut) { W.rat = 0; winSet(W, 2); FLAGS['win_' + W.i] = 2; try { burst(0.5, 4200, 0.7, 0.7); } catch (e) {} addLure(W.x, W.z, 4, 20); if (pIn === b) info('¡Han roto el cristal de una ventana!'); } break; } } } }
+        z.tgt = [W.x + W.nx * 0.6, W.z + W.nz * 0.6]; z.t = 2; W.rat = (W.rat || 0) + 0.5; if (Math.random() < 0.35) { if (!sfxR('cristal_toque', 3, 0.9, W.x, W.z, 26)) try { burst(0.12, 650 + Math.random() * 200, 1.4, 0.25); } catch (e) {} addLure(W.x, W.z, 1, 8); }
+        if (W.rat > 6 + Math.random() * 8 && !W.shut) { W.rat = 0; winSet(W, 2); FLAGS['win_' + W.i] = 2; sfxR('cristal_romper', 2, 1, W.x, W.z, 40); try { burst(0.5, 4200, 0.7, 0.7); } catch (e) {} addLure(W.x, W.z, 4, 20); if (pIn === b) info('¡Han roto el cristal de una ventana!'); } break; } } } }
 // ---------- rastro de sangre: si sangras vas dejando gotas, y los zombis que las encuentran te siguen ----------
 const TRAIL = []; let _trL = null;
 function trailTick(dt) { const now = performance.now() / 1000; while (TRAIL.length && now - TRAIL[0].t > 90) TRAIL.shift();
