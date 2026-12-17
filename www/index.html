@@ -832,7 +832,7 @@ function building(o) {
   }
   // floor
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshStandardMaterial({ map: tex(o.floor, (x1 - x0) / 2.2, (z1 - z0) / 2.2) }));
-  fl.rotation.x = -Math.PI / 2; fl.position.set((x0 + x1) / 2, 0.035, (z0 + z1) / 2); fl.receiveShadow = true; g.add(fl);
+  fl.rotation.x = -Math.PI / 2; fl.position.set((x0 + x1) / 2, 0.035, (z0 + z1) / 2); fl.receiveShadow = true; g.add(fl); o._fl = fl;
   // roof
   const rt = roofTex.clone(); rt.needsUpdate = true; rt.repeat.set((x1 - x0) / 2.5, (z1 - z0) / 2.5);
   const roof = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 0.6, 0.35, z1 - z0 + 0.6), [
@@ -6991,7 +6991,7 @@ window.__WINS = WINS; window.__PCXS = PCX_S; window.__PS = propSlots; window.__w
 // El archivo solo guarda lo que cambia respecto al juego: «cambios» (por id de cada cosa original) y «nuevos» (lo que se añade).
 // =====================================================================
 var ED = { on: false, ready: false, text: null, data: null, objs: [], byId: {}, sel: null, drag: null, cam: null, undo: [], dirty: false, touched: new Set(),
-  tx: 0, tz: 0, yaw: Math.PI / 4, pitch: 0.95, zoom: 0.9, low: true, floor: 0, snap: true, gs: 0.5, mode: 'obj', sh: {}, bsel: null, bbox: null, bhov: null, grid: null, k: {}, mx: 0, my: 0, ui: null, light: null, help: null, bT: null };
+  tx: 0, tz: 0, yaw: Math.PI / 4, pitch: 0.95, zoom: 0.9, low: true, floor: 0, snap: true, gs: 0.5, mode: 'obj', sh: {}, tex: {}, txSel: 't_losas_piedra', br: 2, bsel: null, bbox: null, bhov: null, grid: null, k: {}, mx: 0, my: 0, ui: null, light: null, help: null, bT: null };
 const ED_TIPOS = [['lento', 'Zombi lento'], ['corredor', 'Corredor'], ['grandullon', 'Grandullón'], ['chillon', 'Chillón'], ['arrastra', 'Se arrastra'], ['falso', 'Cadáver que se levanta'], ['comiendo', 'Comiendo un cuerpo']];
 const _edV = new THREE.Vector3(), _edRay = new THREE.Raycaster(), _edNdc = new THREE.Vector2(), _edPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const edR2 = v => Math.round(v * 100) / 100, edR1 = v => Math.round(v * 10) / 10;
@@ -7006,8 +7006,9 @@ function edJSON() { const cambios = { ...((ED.data && ED.data.cambios) || {}) },
     const d = {}, c = o.cur, g = o.orig; if (c.del) d.del = 1;
     else { for (const k of ['x', 'y', 'z']) if (Math.abs(c[k] - g[k]) > 0.004) d[k] = edR2(c[k]); if (Math.abs(c.ry - g.ry) > 0.002) d.ry = Math.round(c.ry * 1000) / 1000; if (Math.abs(c.sc - g.sc) > 0.004) d.sc = edR2(c.sc); if (o.t === 'tabique' && Math.abs(c.len - g.len) > 0.004) d.len = edR2(c.len); }
     if (Object.keys(d).length) cambios[o.id] = d; else delete cambios[o.id]; }
+  const texturas = {}; for (const k in ED.tex) if (Object.keys(ED.tex[k]).length) texturas[k] = ED.tex[k];
   const edificios = {}; for (const k in ED.sh) if (Math.abs(ED.sh[k].dx) > 1e-6 || Math.abs(ED.sh[k].dz) > 1e-6) edificios[k] = { dx: edR2(ED.sh[k].dx), dz: edR2(ED.sh[k].dz) };
-  return JSON.stringify({ version: 1, fecha: new Date().toISOString(), cambios, nuevos, edificios }, null, 1); }
+  return JSON.stringify({ version: 1, fecha: new Date().toISOString(), cambios, nuevos, edificios, texturas }, null, 1); }
 async function edSave(silent) { const t = edJSON(); let where = '';
   try { if (window.ucDesktop && ucDesktop.layoutSave) where = await ucDesktop.layoutSave(t); else { localStorage.setItem('uc_layout', t); where = 'el navegador'; if (!silent) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'application/json' })); a.download = 'disposicion.json'; a.click(); } } }
   catch (e) { edMsg('No se ha podido guardar: ' + e.message); return; }
@@ -7094,9 +7095,38 @@ function edBInfo() { const e = document.getElementById('edBinfo'); if (!e) retur
 <div class="r"><button data-a="bm:-1,0">◀ oeste</button><button data-a="bm:1,0">este ▶</button><button data-a="bm:0,-1">▲ norte</button><button data-a="bm:0,1">sur ▼</button></div>`; }
 function edBStep(b, dx, dz) { if (b.up) return edMsg('Este edificio tiene planta de arriba y no se puede mover entero'); const s = Math.max(ED.gs || 1, 0.5); edMoveB(b, dx * s, dz * s); ED.undo.push({ bld: b, dx: dx * s, dz: dz * s }); edSelB(b); }
 function edMode(m) { if (ED.drag && ED.drag.placing) edCancelPlace(); ED.drag = null; if (ED.mode === 'edif' && m !== 'edif') { edSelB(null); ED.bhov = edKill(ED.bhov); } ED.mode = m; if (m === 'edif') { ED.low = false; edSelect(null); edSelB(null); } else if (m === 'suelo') edSelect(null);
-  edMsg(m === 'edif' ? 'Edificios: clic y arrastra para moverlo entero' : m === 'suelo' ? 'Suelos: arrastra en el mapa para pintar un rectángulo' : 'Objetos: clic para elegir y arrastrar'); edInfo(); }
+  edMsg(m === 'edif' ? 'Edificios: clic y arrastra para moverlo entero' : m === 'suelo' ? (ED.br ? 'Pincel: clic pega la textura, arrastra para pintar, Mayús borra' : 'Suelos: arrastra en el mapa para pintar un rectángulo') : m === 'tex' ? 'Textura: clic en un suelo pintado o en suelo, fachada, paredes de dentro o techo de un edificio. Mayús: volver al original' : 'Objetos: clic para elegir y arrastrar'); edInfo(); }
 function edGridMake() { if (ED.grid) { scene.remove(ED.grid); ED.grid.geometry.dispose(); ED.grid = null; } if (!ED.gs) return;
   const g = new THREE.GridHelper(80, Math.round(80 / ED.gs), 0xffffff, 0xbfd4e6); for (const m of [].concat(g.material)) { m.transparent = true; m.opacity = ED.gs < 0.5 ? 0.14 : 0.3; m.depthWrite = false; } g.renderOrder = 8; scene.add(g); ED.grid = g; }
+// ---------- texturas: se cambian solo en la pieza elegida (el material se copia, así que no afecta a nada más) ----------
+const ED_TEX = ['t_losas_piedra', 't_camino_tierra', 't_grava_blanca', 't_cesped_jardin', 't_hierba_verde', 't_hierba_seca', 't_hormigon_puerto', 't_hormigon_nave', 't_asfalto', 't_adoquin', 't_adoquin_pueblo', 't_panot', 't_arena', 't_barro_cocido', 't_barro_seco', 't_tierra_roja', 't_tierra_arada', 't_huerto_surcos', 't_tarima_pintada', 't_parquet_espiga', 't_madera_tablones', 't_moqueta', 't_linoleo', 't_terrazo', 't_azulejo_verde', 't_baldosa_hospital', 't_hidraulica_azul', 't_damero', 't_gres_cc', 't_cantos', 't_guijarros', 't_piedra_seca', 't_ladrillo', 't_ladrillo_bloque', 't_caravista', 't_bloque_hormigon', 't_pared_encalada', 't_revoque_blanco', 't_revoque_amarillo', 't_estuco_ocre', 't_estuco_rosa', 't_yeso_pastel', 't_sillares', 't_mamposteria', 't_muro_piedra', 't_chapa_nave', 't_chapa_estriada', 't_azotea_grava', 't_paja', 't_suelo_camping', 't_pista_roja', 't_pista_verde', 't_rejilla', 't_muelle', 't_anden'];
+const edTexName = k => k.replace(/^t_/, '').replace(/_/g, ' ');
+function edSnapB(b) { if (b._tsnap) return b._tsnap; const sn = { fl: b._fl && b._fl.material, roof: b.roof && b.roof.material, m: (b.meshes || []).map(m => Array.isArray(m.material) ? m.material.slice() : m.material) }; return (b._tsnap = sn); }
+function edApplyTex(b) { const sn = edSnapB(b), T = ED.tex[edBKey(b)] || {}; const retex = (m, nm, rx, ry) => { const c = m.clone(), t = tex(nm, rx, ry); c.map = t; c.color && c.color.set(0xffffff); c.needsUpdate = true; return c; };
+  if (b._fl) b._fl.material = T.floor ? retex(sn.fl, T.floor, (b.x1 - b.x0) / 2.2, (b.z1 - b.z0) / 2.2) : sn.fl;
+  if (b.roof) { if (T.roof && Array.isArray(sn.roof)) { const a = sn.roof.slice(), i = a.length > 2 && sn.roof[2] !== sn.roof[0] ? 2 : 0, r = sn.roof[i].map ? sn.roof[i].map.repeat : { x: 1, y: 1 }; a[i] = retex(sn.roof[i], T.roof, r.x, r.y); b.roof.material = a; } else if (T.roof) { const r = sn.roof.map ? sn.roof.map.repeat : { x: 1, y: 1 }; b.roof.material = retex(sn.roof, T.roof, r.x, r.y); } else b.roof.material = sn.roof; }
+  (b.meshes || []).forEach((m, i) => { const o = sn.m[i]; let ext = null, inn = null; const cache = new Map(), re = (mat, nm) => { if (!cache.has(mat)) { const r = mat.map ? mat.map.repeat : { x: 1, y: 1 }; cache.set(mat, retex(mat, nm, r.x, r.y)); } return cache.get(mat); };
+    if (Array.isArray(o)) { const e0 = o[0]; m.material = o.map(q => q === e0 ? (T.wall ? re(q, T.wall) : q) : (T.int ? re(q, T.int) : q)); } else m.material = T.wall ? re(o, T.wall) : o; }); }
+function edRetex(b, part, name) { const k = edBKey(b), t = ED.tex[k] || (ED.tex[k] = {}), prev = t[part] || null; if (name) t[part] = name; else delete t[part]; edApplyTex(b); ED.dirty = true; return prev; }
+function edSetTex(o, name) { const prev = o.tex; o.tex = name; o.tx = tex(name, 1, 1); o.root.material.map = o.tx; o.root.material.needsUpdate = true; edPut(o); ED.dirty = true; return prev; }
+function edTexAt(shift) { const near = buildings.filter(q => Math.abs((q.x0 + q.x1) / 2 - ED.tx) < 90 && Math.abs((q.z0 + q.z1) / 2 - ED.tz) < 90).map(q => q.group), roots = ED.objs.filter(o => o.t === 'suelo' && !o.gone).map(o => o.root);
+  const hits = edRayAt(ED.mx, ED.my).intersectObjects(near.concat(roots), true), nm = shift ? null : ED.txSel;
+  for (const h of hits) { let v = h.object, ok = true; while (v) { if (!v.visible) { ok = false; break; } v = v.parent; } if (!ok) continue; let n = h.object; while (n && !(n.userData && (n.userData.b || n.userData.edId))) n = n.parent; if (!n) continue;
+    const so = n.userData.edId && ED.byId[n.userData.edId]; if (so && so.t === 'suelo') { const pr = edSetTex(so, nm || so.orig.tex || ED.txSel); ED.undo.push({ stex: so, prev: pr }); return edMsg('Textura cambiada en este suelo'); }
+    const b = n.userData.b; if (!b) continue; let part = null, ob = h.object;
+    if (ob === b._fl) part = 'floor'; else if (ob === b.roof) part = 'roof'; else { const i = (b.meshes || []).indexOf(ob); if (i >= 0) { const sn = edSnapB(b).m[i]; part = Array.isArray(sn) && h.face && h.face.materialIndex >= 4 && sn[h.face.materialIndex] !== sn[0] ? 'int' : 'wall'; } }
+    if (!part) return edMsg('Eso no se puede re-texturar (muebles y objetos 3D llevan su propia textura). Pinta un suelo encima si quieres cubrir el terreno.');
+    const pr = edRetex(b, part, nm); ED.undo.push({ rtx: b, part, prev: pr }); edMsg((shift ? 'Original recuperado: ' : 'Textura cambiada: ') + { floor: 'suelo', roof: 'techo', wall: 'fachada', int: 'paredes de dentro' }[part] + ' de ' + (b.name || 'edificio')); return; }
+  edMsg('No hay nada que re-texturar ahí'); }
+function edStamp(wx, wz, erase) { const B = ED.br, cx = (Math.floor(wx / B) + 0.5) * B, cz = (Math.floor(wz / B) + 0.5) * B, key = cx + ',' + cz; if (ED.stroke && ED.stroke.has(key)) return; ED.stroke && ED.stroke.add(key);
+  const ex = ED.objs.find(o => o.t === 'suelo' && !o.cur.del && Math.abs(o.cur.x - cx) < 0.02 && Math.abs(o.cur.z - cz) < 0.02 && Math.abs(o.cur.len - B) < 0.02 && Math.abs(o.cur.dep - B) < 0.02);
+  if (erase) { if (ex) { edBefore(ex); ex.cur.del = 1; edPut(ex); } return; }
+  if (ex) { if (ex.tex !== ED.txSel) { const pr = edSetTex(ex, ED.txSel); ED.undo.push({ stex: ex, prev: pr }); } return; }
+  const o = edCreate({ t: 'suelo', x: cx, z: cz, w: B, d: B, tex: ED.txSel }); if (o) { ED.undo.push({ o, st: { ...o.cur, del: 1 } }); ED.dirty = true; } }
+function edTxUI() { const g = document.getElementById('edTxG'); if (!g || g.children.length) return;
+  g.innerHTML = ED_TEX.map(k => `<img data-tx="${k}" src="a/${k}.webp" title="${edTexName(k)}" style="width:100%;aspect-ratio:1;object-fit:cover;border:2px solid transparent;border-radius:4px;cursor:pointer">`).join('');
+  g.addEventListener('click', e => { const k = e.target.dataset && e.target.dataset.tx; if (k) edTxPick(k); }); edTxPick(ED.txSel); }
+function edTxPick(k) { ED.txSel = k; const g = document.getElementById('edTxG'); if (g) for (const i of g.children) i.style.borderColor = i.dataset.tx === k ? '#e0b33a' : 'transparent'; const n = document.getElementById('edTxN'); if (n) n.textContent = edTexName(k); }
 // ---------- crear lo nuevo ----------
 function edFloorOf(x, z, y) { const b = inside(x, z); return { b, up: !!(b && b.up && b.upG && y > 2.6) }; }
 function edWallMat(b) { const t = interiorWallTex(b ? interiorKind(b.name) || 'liso|#efe2c4|' : 'liso|#e8e2d4|').clone(); t.needsUpdate = true; return [t, new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 })]; }
@@ -7128,7 +7158,7 @@ function edCreate(it) { const x = it.x, z = it.z, ry = it.ry || 0, { b, up } = e
 // ---------- al cargar ----------
 function edBoot() { if (!IS_PC) return; try { ED.data = ED.text ? JSON.parse(ED.text) : null; } catch (e) { console.warn('disposicion.json no se entiende', e); ED.data = null; }
   if (!ED.data) ED.data = { version: 1, cambios: {}, nuevos: [] }; ED.data.cambios = ED.data.cambios || {}; ED.ready = true;
-  { const L = edScan(); edApplyShifts(); edApplyMods(L); ED.dirty = false; } for (const it of ED.data.nuevos || []) try { edCreate(it); } catch (e) { console.warn('editor: no se pudo poner', it, e); }
+  { const L = edScan(); edApplyShifts(); edApplyMods(L); const T = ED.data.texturas || {}; for (const b of buildings) { const t = T[edBKey(b)]; if (t) { ED.tex[edBKey(b)] = { ...t }; edApplyTex(b); } } ED.dirty = false; } for (const it of ED.data.nuevos || []) try { edCreate(it); } catch (e) { console.warn('editor: no se pudo poner', it, e); }
   if (ED.touched.size) { for (const G of ED.touched) if (G && G.b) buildGrid(G); ED.touched.clear(); } }
 function edApplyMods(list) { const C = (ED.data && ED.data.cambios) || {}; for (const o of list) { const m = C[o.id]; if (!m) continue; Object.assign(o.cur, m); o.cur.del = m.del ? 1 : 0; edPut(o); } }
 function edLate(sl) { if (!ED || !ED.ready || sl._new || sl._ed) return; const o = edRegSlot(sl); if (o) { edOwn([o]); edApplyMods([o]); } } // muebles que se colocan más tarde (otros mapas)
@@ -7159,6 +7189,7 @@ function edPick() { const up = !!ED.floor, roots = []; for (const o of ED.objs) 
   const hits = edRayAt(ED.mx, ED.my).intersectObjects(roots, true); for (const h of hits) { let n = h.object; while (n && !n.userData.edId) n = n.parent; if (n) return ED.byId[n.userData.edId]; } return null; }
 function edSnap(v) { return ED.gs ? Math.round(v / ED.gs) * ED.gs : v; }
 function edDragTo() { const D = ED.drag;
+  if (D.brush) { const g = edGround(0); if (g) edStamp(g.x, g.z, D.erase); return; }
   if (D.bld) { const g = edGround(0); if (!g) return; const s = ED.gs || 1, tx = Math.round((g.x - D.gx) / s) * s, tz = Math.round((g.z - D.gz) / s) * s; if (tx === D.ax && tz === D.az) return;
     edMoveB(D.bld, tx - D.ax, tz - D.az); D.ax = tx; D.az = tz; D.moved = true; edSelB(D.bld); return; }
   if (D.paint) { const g = edGround(0); if (!g) return; const s = ED.gs || 0.5, ex = Math.round(g.x / s) * s, ez = Math.round(g.z / s) * s, c = D.o.cur;
@@ -7172,8 +7203,8 @@ function edDragTo() { const D = ED.drag;
   o.cur.x = x; o.cur.z = z; D.moved = true; edPut(o); ED.dirty = true; edInfo(); }
 function edSelBox() { if (ED.box) { scene.remove(ED.box); ED.box = null; } const o = ED.sel; if (!o || o.gone) return; ED.box = new THREE.BoxHelper(o.root, 0xffd040); ED.box.material.depthTest = false; ED.box.renderOrder = 9; scene.add(ED.box); }
 function edSelect(o) { ED.sel = o; edSelBox(); edInfo(); }
-function edBefore(o) { ED.undo.push({ o, st: { ...o.cur } }); if (ED.undo.length > 200) ED.undo.shift(); ED.dirty = true; }
-function edUndo() { const u = ED.undo.pop(); if (!u) return edMsg('Nada que deshacer'); if (u.bld) { edMoveB(u.bld, -u.dx, -u.dz); edSelB(u.bld); return edMsg('Deshecho'); } u.o.cur = { ...u.st }; edPut(u.o); if (u.o.gone && ED.sel === u.o) edSelect(null); else edSelect(u.o); edMsg('Deshecho'); }
+function edBefore(o) { ED.undo.push({ o, st: { ...o.cur } }); if (ED.undo.length > 3000) ED.undo.shift(); ED.dirty = true; }
+function edUndo() { const u = ED.undo.pop(); if (!u) return edMsg('Nada que deshacer'); if (u.bld) { edMoveB(u.bld, -u.dx, -u.dz); edSelB(u.bld); return edMsg('Deshecho'); } if (u.stex) { edSetTex(u.stex, u.prev); return edMsg('Deshecho'); } if (u.rtx) { edRetex(u.rtx, u.part, u.prev); return edMsg('Deshecho'); } u.o.cur = { ...u.st }; edPut(u.o); if (u.o.gone && ED.sel === u.o) edSelect(null); else edSelect(u.o); edMsg('Deshecho'); }
 function edStartPlace(it) { if (ED.drag && ED.drag.placing) edCancelPlace(); const g = edGround(ED.floor && ED.bT ? ED.bT.up : 0) || new THREE.Vector3(ED.tx, 0, ED.tz);
   it.x = g.x; it.z = g.z; if (ED.floor && ED.bT) it.y = ED.bT.up + (it.t === 'cuadro' || it.t === 'reloj' ? 1.6 : 0); else if (it.t === 'cuadro') it.y = it.y || 1.6; else if (it.t === 'reloj') it.y = it.y || 2.05;
   const o = edCreate(it); if (!o) return edMsg(it.t === 'puerta' ? 'La puerta tiene que ir dentro de un edificio, en la planta baja' : 'No se ha podido poner'); ED.undo.push({ o, st: { ...o.cur, del: 1 } }); ED.dirty = true;
@@ -7200,16 +7231,19 @@ function edUI() { if (ED.ui) return; const st = document.createElement('style');
 <b>Pared</b><div class="r"><button data-a="cuadro">Cuadro</button><button data-a="reloj">Reloj</button><button data-a="tabique">Tabique</button><button data-a="puerta">Puerta</button></div>
 <b>Zombi</b><select id="edZ">${ED_TIPOS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><div class="r"><button data-a="zombi">Poner zombi</button></div>
 <div id="edSel"></div>
-<b>Suelo / camino</b><select id="edTx">${[['t_losas_piedra', 'Losas de piedra'], ['t_camino_tierra', 'Camino de tierra'], ['t_grava_blanca', 'Grava blanca'], ['t_cesped_jardin', 'Césped'], ['t_hormigon_puerto', 'Hormigón'], ['t_asfalto', 'Asfalto'], ['t_adoquin', 'Adoquín'], ['t_panot', 'Panot'], ['t_arena', 'Arena'], ['t_barro_cocido', 'Barro cocido'], ['t_huerto_surcos', 'Huerto'], ['t_tarima_pintada', 'Tarima']].map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
-<div class="r"><button data-a="m:suelo">Pintar suelo</button><button data-a="m:obj" class="alt">Objetos</button><button data-a="m:edif" class="alt">Mover edificios</button></div>
+<b>Texturas</b> <span id="edTxN" style="opacity:.8"></span>
+<div id="edTxG" style="display:grid;grid-template-columns:repeat(5,1fr);gap:3px;max-height:175px;overflow:auto;margin:4px 0"></div>
+<label>Pincel <select id="edBr" style="width:auto"><option value="0">Rectángulo (arrastrar)</option><option value="1">1 m</option><option value="2" selected>2 m</option><option value="3">3 m</option><option value="4">4 m</option></select></label>
+<div class="r"><button data-a="m:suelo">Pintar suelo</button><button data-a="m:tex" class="alt">Cambiar textura</button></div>
+<div class="r"><button data-a="m:obj" class="alt">Objetos</button><button data-a="m:edif" class="alt">Mover edificios</button></div>
 <div id="edBinfo"></div>
 <div class="r" style="margin-top:8px"><button data-a="guardar">Guardar</button><button data-a="deshacer" class="alt">Deshacer</button>${window.ucDesktop && ucDesktop.layoutShow ? '<button data-a="carpeta" class="alt">Ver archivo</button>' : ''}<button data-a="salir" class="alt">Salir</button></div>
 <div id="edMsg"></div>
 <div class="hl"><b>Cámara:</b> WASD mover · rueda zoom · botón derecho arrastrar: girar · botón central: desplazar · Z/C girar 45°<br>
 <b>Objeto:</b> clic para elegir y arrastrar · Q/E girar 15° (Mayús 90°, Alt 1°) · R/F subir/bajar · +/− tamaño (tabique: largo) · Supr borrar · Ctrl+D duplicar · Inicio: dejarlo como estaba<br>
 <b>Vista:</b> T paredes altas/bajas · P planta de arriba/abajo · G rejilla 25 cm<br>
-<b>Rejilla:</b> G cambia el tamaño (0,5 · 1 · 2 · 0,25 m · sin rejilla) · B modo edificios · N modo suelos · O modo objetos<br>Suelos: arrastra un rectángulo · [ ] ancho · − + fondo<br>Ctrl+Z deshacer · Ctrl+S guardar · F2/Esc salir</div>`;
-  d.querySelector('#edF').addEventListener('input', edList);
+<b>Texturas:</b> elige una arriba · N pincel de suelo (clic pega, arrastra pinta, Mayús borra) · X cambiar la textura de un suelo, fachada o techo<br><b>Rejilla:</b> G cambia el tamaño (0,5 · 1 · 2 · 0,25 m · sin rejilla) · B modo edificios · N modo suelos · O modo objetos<br>Suelos: arrastra un rectángulo · [ ] ancho · − + fondo<br>Ctrl+Z deshacer · Ctrl+S guardar · F2/Esc salir</div>`;
+  d.querySelector('#edF').addEventListener('input', edList); edTxUI(); d.querySelector('#edBr').addEventListener('change', e => { ED.br = +e.target.value; e.target.blur(); });
   d.addEventListener('click', e => { const a = e.target.dataset && e.target.dataset.a; if (!a) return; e.target.blur(); edAct(a); });
   d.querySelector('#edM').addEventListener('dblclick', () => edAct('mueble')); }
 function edList() { const f = (document.getElementById('edF').value || '').toLowerCase(), s = document.getElementById('edM'), cur = s.value;
@@ -7222,7 +7256,7 @@ function edAct(a) { const T = ED.sel; if (a.startsWith('m:')) return edMode(a.sl
   else if (a === 'guardar') edSave(); else if (a === 'deshacer') edUndo(); else if (a === 'salir') edExit(); else if (a === 'carpeta') ucDesktop.layoutShow();
   else if (a === 'borrar') edDelete(); else if (a === 'duplicar') edDup(); else if (a === 'restaurar' && T) { edBefore(T); T.cur = { ...T.orig }; edPut(T); edInfo(); } }
 function edInfo() { const e = document.getElementById('edSel'); if (!e) return; const o = ED.sel, b = ED.bT;
-  const top = `<div style="opacity:.8">${b ? b.name : 'Calle'}${b && b.up ? ' · ' + (ED.floor ? 'planta de arriba' : 'planta baja') : ''} · paredes ${ED.low ? 'bajas' : 'altas'} · ${ED.gs ? 'rejilla ' + ED.gs + ' m' : 'sin rejilla'} · modo ${{ obj: 'objetos', edif: 'edificios', suelo: 'suelos' }[ED.mode]}</div>`;
+  const top = `<div style="opacity:.8">${b ? b.name : 'Calle'}${b && b.up ? ' · ' + (ED.floor ? 'planta de arriba' : 'planta baja') : ''} · paredes ${ED.low ? 'bajas' : 'altas'} · ${ED.gs ? 'rejilla ' + ED.gs + ' m' : 'sin rejilla'} · modo ${{ obj: 'objetos', edif: 'edificios', suelo: 'suelos', tex: 'texturas' }[ED.mode]}</div>`;
   if (!o) { e.innerHTML = top + '<div style="opacity:.6">Nada elegido</div>'; return; } const c = o.cur;
   const nm = o.t === 'suelo' ? 'Suelo (' + edName('m_' + o.tex.replace(/^t_/, '')) + ')' : o.t === 'mueble' ? edName(o.key) : o.t === 'zombi' ? (ED_TIPOS.find(q => q[0] === o.tipo) || [0, 'Zombi'])[1] : o.t;
   e.innerHTML = top + `<b>${nm}</b>${o.added ? ' <small>(nuevo)</small>' : ''}<br>x ${c.x.toFixed(2)} · z ${c.z.toFixed(2)} · alto ${c.y.toFixed(2)}<br>giro ${Math.round(c.ry * 180 / Math.PI)}°${o.t === 'suelo' ? ' · ' + c.len.toFixed(1) + ' × ' + c.dep.toFixed(1) + ' m' : o.t === 'tabique' ? ' · largo ' + c.len.toFixed(2) + ' m' : o.t === 'mueble' || o.t === 'cuadro' ? ' · tamaño ' + Math.round(c.sc * 100) + '%' : ''}
@@ -7241,7 +7275,7 @@ addEventListener('keydown', e => { if (!IS_PC) return; if (e.code === 'F2' && !e
   else if (c === 'Minus' || c === 'NumpadSubtract' || c === 'Slash' || c === 'BracketLeft') edNudge(q => { if (ED.sel.t === 'tabique') q.len = Math.max(0.25, q.len - 0.25); else q.sc = Math.max(0.2, q.sc / 1.05); });
   else if (c === 'Delete' || c === 'Backspace') edDelete(); else if (c === 'Home' && ED.sel && !ED.sel.added) edAct('restaurar');
   else if (c === 'KeyT') { ED.low = !ED.low; edInfo(); } else if (c === 'KeyG') { const L = [0.5, 1, 2, 0.25, 0], i = L.indexOf(ED.gs); ED.gs = L[(i + 1) % L.length]; ED.snap = !!ED.gs; edGridMake(); edInfo(); edMsg(ED.gs ? 'Rejilla de ' + ED.gs + ' m' : 'Sin rejilla'); }
-  else if (c === 'KeyB') edMode('edif'); else if (c === 'KeyN') edMode('suelo'); else if (c === 'KeyO') edMode('obj');
+  else if (c === 'KeyB') edMode('edif'); else if (c === 'KeyN') edMode('suelo'); else if (c === 'KeyX') edMode('tex'); else if (c === 'KeyO') edMode('obj');
   else if (c === 'KeyP') { if (ED.bT && ED.bT.up) { ED.floor = ED.floor ? 0 : 1; edSelect(null); } else edMsg('Este edificio no tiene planta de arriba'); }
   else if (c === 'KeyZ') ED.yaw += Math.PI / 4; else if (c === 'KeyC') ED.yaw -= Math.PI / 4; }, true);
 addEventListener('keyup', e => { if (!ED.on) return; e.stopImmediatePropagation(); ED.k[e.code] = false; }, true);
@@ -7255,13 +7289,15 @@ addEventListener('blur', () => { ED.k = {}; });
     if (e.button === 2) { if (ED.drag && ED.drag.placing) { edCancelPlace(); edMsg('Cancelado'); } else ED.cam = 'rot'; return; } if (e.button === 1) { ED.cam = 'pan'; return; }
     if (ED.drag && ED.drag.placing) { const o = ED.drag.o; ED.drag = null; edMsg('Puesto. Elige otra cosa o sigue colocando.'); if (e.shiftKey) edDup(); else edSelect(o); return; }
     if (ED.mode === 'edif') { const b = edBAt(true), g = edGround(0); edSelB(b); if (b && g && !b.up) ED.drag = { bld: b, gx: g.x, gz: g.z, ax: 0, az: 0, moved: false }; else if (b && b.up) edMsg('Este edificio tiene planta de arriba y no se puede mover entero'); return; }
-    if (ED.mode === 'suelo') { const g = edGround(0); if (!g || ED.floor) return; const s = ED.gs || 0.5, sx = Math.round(g.x / s) * s, sz = Math.round(g.z / s) * s, o = edCreate({ t: 'suelo', x: sx + s / 2, z: sz + s / 2, w: s, d: s, tex: document.getElementById('edTx').value });
+    if (ED.mode === 'tex') { edTexAt(e.shiftKey); return; }
+    if (ED.mode === 'suelo' && ED.br > 0) { const g = edGround(0); if (!g || ED.floor) return; ED.stroke = new Set(); ED.drag = { brush: true, erase: e.shiftKey }; edStamp(g.x, g.z, e.shiftKey); return; }
+    if (ED.mode === 'suelo') { const g = edGround(0); if (!g || ED.floor) return; const s = ED.gs || 0.5, sx = Math.round(g.x / s) * s, sz = Math.round(g.z / s) * s, o = edCreate({ t: 'suelo', x: sx + s / 2, z: sz + s / 2, w: s, d: s, tex: ED.txSel });
       if (o) { ED.undo.push({ o, st: { ...o.cur, del: 1 } }); ED.dirty = true; ED.drag = { o, paint: true, sx, sz }; edSelect(o); } return; }
     const o = edPick(); edSelect(o); if (o) { const g = edGround(o.cur.y); edBefore(o); ED.drag = { o, ox: g ? g.x - o.cur.x : 0, oz: g ? g.z - o.cur.z : 0, moved: false }; } }, true);
   addEventListener('mouseup', e => { if (!ED.on) return; e.stopImmediatePropagation(); if (e.button !== 0) { ED.cam = null; return; } if (ED.drag && !ED.drag.placing) { const D = ED.drag; if (D.bld) { if (D.moved) ED.undo.push({ bld: D.bld, dx: D.ax, dz: D.az }); } else if (!D.paint && !D.moved) ED.undo.pop(); ED.drag = null; } }, true);
   addEventListener('wheel', e => { if (!ED.on || !onCv(e)) return; e.stopImmediatePropagation(); e.preventDefault(); ED.zoom = Math.max(0.15, Math.min(5, ED.zoom * (e.deltaY > 0 ? 0.9 : 1.11))); }, { capture: true, passive: false });
   addEventListener('contextmenu', e => { if (ED.on) e.preventDefault(); }, true); }
-window.__ED = ED; window.__edf = { edPut, edCreate, edJSON, edToggle, edExit, edPick, edUndo, edMoveB, edMode, edGridMake }; // para las pruebas
+window.__ED = ED; window.__edf = { edPut, edCreate, edJSON, edToggle, edExit, edPick, edUndo, edMoveB, edMode, edGridMake, edUI, edStamp, edRetex, edApplyTex, edSetTex }; // para las pruebas
 window.__cala = { wearOn, takeOff, accMesh, stairTick, collide, get playing() { return playing; }, IS_PC, STAIRW, ROOF, renderer, buildings, walls, blockers, zombies, player, NGY, navPath, spawnZombie, pcxZones, scene, camera, propSlots, PCX_ZONES, collide, treeSpots }; window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__BLOOD = BLOOD; window.__cam = camera; window.__setS = v => { searching = v; }; window.__isMxZ = isMxZ; window.__MXA = () => MXA; window.__g = { push, attack, hitZ, useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
