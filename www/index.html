@@ -774,6 +774,36 @@ function interiorKind(name) { const R = ((n => { let s = [...n].reduce((a, c) =>
   if (/Bar|Chiringuito|Cafe|Panader|Colmado|Tienda|Super|Mercer|Ferreter/.test(name)) return ['azulejo|#efe6cf|#3f7a9a', 'liso|#efe4c8|', 'azulejo|#f2ead6|#b8542f'][Math.floor(R() * 3)];
   if (/Ayuntamiento|Correos|Oficina|Cuartel|Comisar|Iglesia|Ermita/.test(name)) return 'liso|#e8e2d2|';
   return ['liso|#efe2c4|', 'liso|#d9e4e0|', 'liso|#e6d6c2|', 'rayas|#efe6d2|#c9b9a0', 'rayas|#e2e8dc|#b8c8b0', 'flores|#f1ead8|#c88a8a', 'flores|#e9eadf|#8aa0c0', 'azulejo|#efe2c4|#3f7a9a'][Math.floor(R() * 8)]; }
+// ---------- PC: volumen en los edificios (tejado de teja a cuatro aguas, chimenea, esquinas y cornisa de piedra, pretil) ----------
+function pcxBHash(o) { let h = 7; for (const c of (o.name || '') + o.x0 + ',' + o.z0) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
+function pcxHouseLike(o) { const w = o.x1 - o.x0, d = o.z1 - o.z0; return o.z0 < 100 && !(o.z0 > 200 && o.z0 < 900) && o.h <= 7.6 && w >= 4 && d >= 4 && w <= 26 && d <= 26; }
+function pcxRoofVol(o, roof, w, d, h) {
+  if (!pcxHouseLike(o)) return; const hash = pcxBHash(o);
+  let red = !o.roofCol; if (o.roofCol) { const c = new THREE.Color(o.roofCol), hl = {}; c.getHSL(hl); red = (hl.h < 0.09 || hl.h > 0.95) && hl.s > 0.3; }
+  const top = 0.175;
+  if (red) {
+    const hx = (w + 0.6) / 2, hz = (d + 0.6) / 2, H = Math.max(1.1, Math.min(2.5, Math.min(hx, hz) * 0.62)), alongX = hx >= hz, e = Math.abs(hx - hz);
+    const A = [-hx, top, -hz], B = [hx, top, -hz], C = [hx, top, hz], D = [-hx, top, hz], R1 = alongX ? [-e, top + H, 0] : [0, top + H, -e], R2 = alongX ? [e, top + H, 0] : [0, top + H, e];
+    const pos = [], uv = [], S = 3.4; const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], len = v => Math.hypot(v[0], v[1], v[2]);
+    const face = (ps) => { const o0 = ps[0], u = sub(ps[1], ps[0]), ul = len(u), ux = [u[0] / ul, u[1] / ul, u[2] / ul], last = ps[ps.length - 1], t = sub(last, ps[0]), dot = t[0] * ux[0] + t[1] * ux[1] + t[2] * ux[2], vv = [t[0] - ux[0] * dot, t[1] - ux[1] * dot, t[2] - ux[2] * dot], vl = len(vv) || 1, vx = [vv[0] / vl, vv[1] / vl, vv[2] / vl];
+      const U = p => { const q = sub(p, o0); return [(q[0] * ux[0] + q[1] * ux[1] + q[2] * ux[2]) / S, (q[0] * vx[0] + q[1] * vx[1] + q[2] * vx[2]) / S]; };
+      const tri = (a, b, c) => { pos.push(...a, ...b, ...c); uv.push(...U(a), ...U(b), ...U(c)); };
+      tri(ps[0], ps[1], ps[2]); if (ps.length === 4) tri(ps[0], ps[2], ps[3]); };
+    if (alongX) { face([A, B, R2, R1]); face([C, D, R1, R2]); face([D, A, R1]); face([B, C, R2]); } else { face([A, B, R1]); face([C, D, R2]); face([D, A, R1, R2].reverse().length ? [D, A, R1, R2] : null); face([B, C, R2, R1]); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+    const tint = [0xd9b8a4, 0xc9a18a, 0xe0c2ae, 0xbf9c86][hash % 4], rt = roofTex.clone(); rt.needsUpdate = true; rt.repeat.set(1, 1);
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: rt, color: tint, roughness: 0.85, side: THREE.DoubleSide })); m.castShadow = true; m.receiveShadow = true; roof.add(m);
+    if ((hash >> 3) % 3 === 0 && w * d > 40) { const ch = new THREE.Mesh(new THREE.BoxGeometry(0.75, H * 0.75 + 0.9, 0.75), new THREE.MeshStandardMaterial({ map: tex('t_mamposteria', 0.5, 1), roughness: 0.95 })); const off = alongX ? [e * 0.55, 0] : [0, e * 0.55]; ch.position.set(off[0] + (alongX ? 0 : hx * 0.25), top + H * 0.38 + 0.35, off[1] + (alongX ? hz * 0.25 : 0)); ch.castShadow = true; roof.add(ch);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.2, 1.0), new THREE.MeshStandardMaterial({ color: 0x6a625a, roughness: 0.9 })); cap.position.set(ch.position.x, ch.position.y + (H * 0.75 + 0.9) / 2 + 0.08, ch.position.z); cap.castShadow = true; roof.add(cap); }
+  } else { // azotea plana: pretil
+    const pm = new THREE.MeshStandardMaterial({ color: 0xcfc8b8, roughness: 0.92 }), t = 0.3, hh = 0.42, W2 = w + 0.6, D2 = d + 0.6;
+    for (const [bx, bz, sx, sz] of [[0, -(D2 - t) / 2, W2, t], [0, (D2 - t) / 2, W2, t], [-(W2 - t) / 2, 0, t, D2 - 2 * t], [(W2 - t) / 2, 0, t, D2 - 2 * t]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, hh, sz), pm); m.position.set(bx, top + hh / 2, bz); m.castShadow = m.receiveShadow = true; roof.add(m); } } }
+function pcxWallVol(o, wallsG, x0, z0, x1, z1, h) {
+  if (!pcxHouseLike(o)) return; const qm = c => new THREE.MeshStandardMaterial({ map: tex('t_sillares', 0.5, Math.max(1, h / 1.6)), color: c, roughness: 0.95 }), hash = pcxBHash(o), qc = [0xe9e2d2, 0xd9cdb4, 0xf1ebdc][hash % 3];
+  const q = 0.5, p = 0.1; // esquinas de sillería, un poco salidas de la pared
+  for (const [cx, cz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(q, h + 0.02, q), qm(qc)); m.position.set(cx + (cx === x0 ? -1 : 1) * p * 0.5, (h + 0.02) / 2, cz + (cz === z0 ? -1 : 1) * p * 0.5); m.castShadow = m.receiveShadow = true; wallsG.add(m); }
+  const cm = new THREE.MeshStandardMaterial({ color: qc, roughness: 0.92 }), ch = 0.3, pr = 0.16; // cornisa
+  for (const [bx, bz, sx, sz] of [[(x0 + x1) / 2, z0 - pr / 2, x1 - x0 + q, pr + 0.3], [(x0 + x1) / 2, z1 + pr / 2, x1 - x0 + q, pr + 0.3], [x0 - pr / 2, (z0 + z1) / 2, pr + 0.3, z1 - z0 - q], [x1 + pr / 2, (z0 + z1) / 2, pr + 0.3, z1 - z0 - q]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, ch, sz), cm); m.position.set(bx, h - ch / 2 + 0.02, bz); m.castShadow = m.receiveShadow = true; wallsG.add(m); } }
 function building(o) {
   const g = new THREE.Group(); g.userData.b = o; scene.add(g);
   const wallsG = new THREE.Group(); g.add(wallsG);
@@ -846,7 +876,7 @@ function building(o) {
       let top; if (red) { const t = roofTex.clone(); t.needsUpdate = true; t.repeat.set((x1 - x0) / 2.5, (z1 - z0) / 2.5); top = new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }); }
       else top = new THREE.MeshStandardMaterial({ map: tex(grey ? 't_chapa_estriada' : 't_azotea_grava', (x1 - x0) / (grey ? 3 : 5), (z1 - z0) / (grey ? 3 : 5)), color: c.clone().lerp(new THREE.Color(0xffffff), grey ? 0.45 : 0.6), roughness: grey ? 0.6 : 0.92, metalness: grey ? 0.3 : 0.02 });
       roof.material = [side, side, top, side, side, side]; } }
-  roof.position.set((x0 + x1) / 2, h + 0.17, (z0 + z1) / 2); roof.castShadow = true; g.add(roof);
+  roof.position.set((x0 + x1) / 2, h + 0.17, (z0 + z1) / 2); roof.castShadow = true; g.add(roof); if (PCX) pcxRoofVol(o, roof, x1 - x0, z1 - z0, h);
   // facade decals (windows etc.)
   const decals = new THREE.Group(); wallsG.add(decals);
   for (const dc of o.decals || []) {
@@ -862,6 +892,7 @@ function building(o) {
     m.lookAt(m.position.x + nx, y, m.position.z + nz); decals.add(m);
   }
   if (o._wg || o._glass || o._wins) pcWindowsFinish(o, wallsG);
+  if (PCX) pcxWallVol(o, wallsG, x0, z0, x1, z1, h);
   // furniture placeholders
   for (const f of o.furn || []) {
     let [x, z, w, d, fh, color] = f; if (IS_PC && !f[6] && fh <= 1.3 && Math.max(w, d) > 4.4) { if (w >= d) w = 4.4; else d = 4.4; } // PC: mostradores largos más cortos, se pueden rodear
