@@ -1,5 +1,5 @@
 // Undead Coast PC: abre el juego (carpeta www) en una ventana de escritorio
-const { app, BrowserWindow, protocol, net, ipcMain, Menu, shell } = require('electron');
+const { app, BrowserWindow, protocol, net, ipcMain, Menu, shell, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -23,7 +23,8 @@ function createWindow() {
 }
 app.whenReady().then(() => {
   protocol.handle('app', req => { const u = new URL(req.url); let p = decodeURIComponent(u.pathname); if (p === '/' || !p) p = '/index.html';
-    const f = path.normalize(path.join(WWW, p)); if (!f.startsWith(WWW)) return new Response('', { status: 403 }); return net.fetch(pathToFileURL(f).toString()); });
+    const f = path.normalize(path.join(WWW, p)); if (!f.startsWith(WWW)) return new Response('', { status: 403 }); return net.fetch(pathToFileURL(f).toString()).then(r => { const h = new Headers(r.headers); h.set('Cache-Control', 'no-store'); h.delete('ETag'); h.delete('Last-Modified'); return new Response(r.body, { status: r.status, headers: h }); }); });
+  session.defaultSession.clearCache().catch(() => {}); // que nunca se quede una versión vieja del juego en la caché
   // editor dentro del juego: la disposición se guarda en Documentos\Undead Coast\disposicion.json (la anterior queda como disposicion.bak.json)
   const LAY = () => path.join(app.getPath('documents'), 'Undead Coast', 'disposicion.json');
   ipcMain.handle('uc-layout-load', () => { try { return fs.readFileSync(LAY(), 'utf8'); } catch (e) { return null; } });

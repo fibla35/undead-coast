@@ -6037,7 +6037,7 @@ function bushTick(dt) { const px = player.pos.x, pz = player.pos.z, mv = Math.hy
     if (inB !== b) { b.sh *= Math.pow(0.04, dt); if (b.sh < 0.002) { b.sh = 0; H.rotation.set(0, b.sp.ry, 0); } } }
   _bushLX = player.pos.x; _bushLZ = player.pos.z; }
 function sitToggle() { if (!playing || modalOpen || RIDE.on || searching) return; player.sit = !player.sit; if (player.sit) { player.cr = false; info('Te sientas a descansar: recuperas el aliento más rápido (muévete para levantarte)'); } }
-addEventListener('keydown', e => { if (PC.on && e.code === 'KeyV' && !e.repeat) sitToggle(); });
+addEventListener('keydown', e => { if (PC.on && !(ED && ED.on) && e.code === 'KeyV' && !e.repeat) sitToggle(); });
 function snapToWalls() { // muebles altos con modelo: la espalda pegada a la pared (sin hueco)
   const re = /^m_(estante|estanteria|armario|vitrina|nevera|aparador|comoda|archivador|taquilla|botellero|mueble_bajo|tocador|lavadora|cocina|fregadero)/, bb = new THREE.Box3();
   for (const sl of propSlots) { const o = sl.holder; if (!o || !re.test(sl.key) || (sl.y || 0) > 0.5) continue; o.updateMatrixWorld(true); bb.setFromObject(o); let best = null; const GAPMAX = /^m_estante|^m_estanteria|^m_vitrina|^m_botellero/.test(sl.key) ? 1.3 : 0.45; /* estanterías de tienda apoyadas en la pared */
