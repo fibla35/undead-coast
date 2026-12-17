@@ -7094,7 +7094,17 @@ function edBInfo() { const e = document.getElementById('edBinfo'); if (!e) retur
   e.innerHTML = `<b>${b.name || 'Edificio'}</b><br>${w.toFixed(1)} × ${d.toFixed(1)} m · esquina x ${b.x0.toFixed(1)}, z ${b.z0.toFixed(1)}${off ? '<br>movido ' + off.dx.toFixed(1) + ', ' + off.dz.toFixed(1) : ''}${b.up ? '<br><span style="color:#e08060">Tiene planta de arriba: no se puede mover</span>' : ''}
 <div class="r"><button data-a="bm:-1,0">◀ oeste</button><button data-a="bm:1,0">este ▶</button><button data-a="bm:0,-1">▲ norte</button><button data-a="bm:0,1">sur ▼</button></div>`; }
 function edBStep(b, dx, dz) { if (b.up) return edMsg('Este edificio tiene planta de arriba y no se puede mover entero'); const s = Math.max(ED.gs || 1, 0.5); edMoveB(b, dx * s, dz * s); ED.undo.push({ bld: b, dx: dx * s, dz: dz * s }); edSelB(b); }
-function edMode(m) { if (ED.drag && ED.drag.placing) edCancelPlace(); ED.drag = null; if (ED.mode === 'edif' && m !== 'edif') { edSelB(null); ED.bhov = edKill(ED.bhov); } ED.mode = m; if (m === 'edif') { ED.low = false; edSelect(null); edSelB(null); } else if (m === 'suelo') edSelect(null);
+function edKeys() { const k = ED.kb; if (!k) return; const r = (t, d) => `<div><kbd>${t}</kbd>${d}</div>`, M = ED.mode;
+  let h = '<h4>Teclas · ' + { obj: 'objetos', edif: 'edificios', suelo: 'suelos', tex: 'texturas' }[M] + '</h4>';
+  h += r('WASD', 'mover la vista') + r('rueda', 'zoom') + r('clic der. + arrastrar', 'girar la cámara') + r('clic central', 'desplazar') + r('Z / C', 'girar 45°');
+  h += '<div class="s"><b>Según el modo</b></div>';
+  if (M === 'obj') h += r('clic', 'elegir y arrastrar') + r('Q / E', 'girar 15° (Mayús 90°, Alt 1°)') + r('R / F', 'subir / bajar') + r('+ / −', 'tamaño (tabique: largo)') + r('Supr', 'borrar') + r('Ctrl+D', 'duplicar') + r('Inicio', 'dejarlo como estaba') + r('P', 'planta de arriba / abajo') + r('T', 'paredes altas / bajas');
+  else if (M === 'edif') h += r('clic + arrastrar', 'mover el edificio entero') + r('botones ◀ ▶', 'empujar 1 m') + r('T', 'paredes altas / bajas');
+  else if (M === 'suelo') h += r('clic', 'pegar la textura') + r('arrastrar', 'pintar casillas') + r('Mayús', 'borrar casilla') + r('pincel 0', 'rectángulo: arrastra y suelta') + r('[ ]  − +', 'ancho / fondo del suelo elegido (modo O)');
+  else h += r('clic', 'poner la textura elegida') + r('Mayús + clic', 'volver al original') + '<div>Vale para suelos pintados, y suelo, fachada y paredes de dentro de un edificio</div>';
+  h += '<div class="s"><b>Siempre</b></div>' + r('O', 'objetos') + r('B', 'mover edificios') + r('N', 'pincel de suelo') + r('X', 'cambiar textura') + r('G', 'rejilla 0,5 · 1 · 2 · 0,25 · no') + r('Ctrl+Z', 'deshacer') + r('Ctrl+S', 'guardar') + r('H', 'ocultar esta guía') + r('F2 / Esc', 'salir');
+  k.innerHTML = h; }
+function edMode(m) { if (ED.drag && ED.drag.placing) edCancelPlace(); ED.drag = null; if (ED.mode === 'edif' && m !== 'edif') { edSelB(null); ED.bhov = edKill(ED.bhov); } ED.mode = m; edKeys(); if (m === 'edif') { ED.low = false; edSelect(null); edSelB(null); } else if (m === 'suelo') edSelect(null);
   edMsg(m === 'edif' ? 'Edificios: clic y arrastra para moverlo entero' : m === 'suelo' ? (ED.br ? 'Pincel: clic pega la textura, arrastra para pintar, Mayús borra' : 'Suelos: arrastra en el mapa para pintar un rectángulo') : m === 'tex' ? 'Textura: clic en un suelo pintado o en suelo, fachada, paredes de dentro o techo de un edificio. Mayús: volver al original' : 'Objetos: clic para elegir y arrastrar'); edInfo(); }
 function edGridMake() { if (ED.grid) { scene.remove(ED.grid); ED.grid.geometry.dispose(); ED.grid = null; } if (!ED.gs) return;
   const g = new THREE.GridHelper(80, Math.round(80 / ED.gs), 0xffffff, 0xbfd4e6); for (const m of [].concat(g.material)) { m.transparent = true; m.opacity = ED.gs < 0.5 ? 0.14 : 0.3; m.depthWrite = false; } g.renderOrder = 8; scene.add(g); ED.grid = g; }
@@ -7165,9 +7175,9 @@ function edLate(sl) { if (!ED || !ED.ready || sl._new || sl._ed) return; const o
 // ---------- entrar y salir ----------
 function edToggle() { if (ED.on) return edExit(); if (!IS_PC || !playing || modalOpen || !ED.ready) return; ED.on = true; for (const k in keys) keys[k] = false;
   edScan(); ED.tx = player.pos.x; ED.tz = player.pos.z; ED.yaw = camYaw; ED.zoom = Math.min(1.4, camera.zoom); const b = inside(ED.tx, ED.tz); ED.floor = b && b.up && ROOF.on && ROOF.set === b.rset ? 1 : 0;
-  if (!ED.light) ED.light = new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 0.9); scene.add(ED.light); IN_DIM.light.intensity = 0; ED.mode = 'obj'; edGridMake();
+  if (!ED.light) ED.light = new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 0.9); scene.add(ED.light); IN_DIM.light.intensity = 0; ED.mode = 'obj'; edGridMake(); edKeys(); if (ED.kb) ED.kb.style.display = ED.kh ? 'none' : 'block';
   for (const o of ED.objs) if (o.prox) o.prox.visible = true; edUI(); document.body.classList.add('ed'); ED.ui.style.display = 'block'; edList(); edInfo(); edMsg('Editor abierto. F2 o Esc para salir (se guarda solo).'); }
-function edExit() { if (ED.drag && ED.drag.placing) edCancelPlace(); ED.on = false; ED.drag = null; ED.cam = null; edSelect(null); edSelB(null); ED.bhov = edKill(ED.bhov); if (ED.grid) { scene.remove(ED.grid); ED.grid.geometry.dispose(); ED.grid = null; } scene.remove(ED.light);
+function edExit() { if (ED.drag && ED.drag.placing) edCancelPlace(); ED.on = false; ED.drag = null; ED.cam = null; edSelect(null); edSelB(null); ED.bhov = edKill(ED.bhov); if (ED.kb) ED.kb.style.display = 'none'; if (ED.grid) { scene.remove(ED.grid); ED.grid.geometry.dispose(); ED.grid = null; } scene.remove(ED.light);
   for (const o of ED.objs) if (o.prox) o.prox.visible = false; document.body.classList.remove('ed'); if (ED.ui) ED.ui.style.display = 'none';
   for (const b of buildings) { if (Math.abs((b.x0 + b.x1) / 2 - ED.tx) > 70 || Math.abs((b.z0 + b.z1) / 2 - ED.tz) > 70) continue; b.cut = 0.5; if (b.upG) b.upG.visible = false; } // el juego vuelve a poner paredes y tejados a su manera
   if (ED.touched.size) { for (const G of ED.touched) if (G && G.b) buildGrid(G); ED.touched.clear(); } zwCache = null; if (ED.dirty) edSave(true); last = performance.now(); }
@@ -7217,7 +7227,7 @@ function edNudge(f) { const o = ED.sel; if (!o) return; edBefore(o); f(o.cur); e
 function edMsg(t) { const e = document.getElementById('edMsg'); if (e) e.textContent = t; }
 function edName(k) { return k.replace(/^m_/, '').replace(/_/g, ' ').replace(/\d+$/, n => ' ' + n); }
 function edUI() { if (ED.ui) return; const st = document.createElement('style');
-  st.textContent = `body.ed>*:not(canvas):not(#edp){visibility:hidden!important}body.ed canvas{cursor:default!important}
+  st.textContent = `body.ed>*:not(canvas):not(#edp):not(#edK){visibility:hidden!important}#edK{position:fixed;right:10px;bottom:10px;z-index:98;display:none;max-width:290px;background:#17130fcc;border:1px solid #c9a46a;border-radius:8px;padding:7px 10px;color:#efe6d6;font:12px/1.5 sans-serif;pointer-events:none}#edK b{color:#e0b33a}#edK kbd{display:inline-block;min-width:16px;text-align:center;background:#3a2f24;border:1px solid #6a5a44;border-radius:4px;padding:0 4px;margin-right:3px;font:600 11px monospace;color:#ffe9a8}#edK h4{margin:0 0 3px;font:700 13px Oswald,sans-serif;color:#e0b33a}#edK .s{margin-top:4px;opacity:.9}body.ed canvas{cursor:default!important}
 #edp{position:fixed;left:10px;top:10px;bottom:10px;width:270px;z-index:99;display:none;overflow:auto;background:#17130fe8;border:2px solid #c9a46a;border-radius:10px;padding:10px;color:#efe6d6;font:13px/1.35 sans-serif}
 #edp h3{margin:0 0 6px;font:700 17px Oswald,sans-serif;color:#e0b33a}#edp b{color:#e0b33a}#edp .r{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}
 #edp button{font:500 13px Oswald,sans-serif;color:#1c1712;background:#e0b33a;border:0;border-radius:6px;padding:4px 9px;cursor:pointer}#edp button.alt{background:#8a7d68}
@@ -7239,10 +7249,8 @@ function edUI() { if (ED.ui) return; const st = document.createElement('style');
 <div id="edBinfo"></div>
 <div class="r" style="margin-top:8px"><button data-a="guardar">Guardar</button><button data-a="deshacer" class="alt">Deshacer</button>${window.ucDesktop && ucDesktop.layoutShow ? '<button data-a="carpeta" class="alt">Ver archivo</button>' : ''}<button data-a="salir" class="alt">Salir</button></div>
 <div id="edMsg"></div>
-<div class="hl"><b>Cámara:</b> WASD mover · rueda zoom · botón derecho arrastrar: girar · botón central: desplazar · Z/C girar 45°<br>
-<b>Objeto:</b> clic para elegir y arrastrar · Q/E girar 15° (Mayús 90°, Alt 1°) · R/F subir/bajar · +/− tamaño (tabique: largo) · Supr borrar · Ctrl+D duplicar · Inicio: dejarlo como estaba<br>
-<b>Vista:</b> T paredes altas/bajas · P planta de arriba/abajo · G rejilla 25 cm<br>
-<b>Texturas:</b> elige una arriba · N pincel de suelo (clic pega, arrastra pinta, Mayús borra) · X cambiar la textura de un suelo, fachada o techo<br><b>Rejilla:</b> G cambia el tamaño (0,5 · 1 · 2 · 0,25 m · sin rejilla) · B modo edificios · N modo suelos · O modo objetos<br>Suelos: arrastra un rectángulo · [ ] ancho · − + fondo<br>Ctrl+Z deshacer · Ctrl+S guardar · F2/Esc salir</div>`;
+<div class="hl">Guía de teclas abajo a la derecha · <b>H</b> la oculta o la muestra · Ctrl+S guardar · F2/Esc salir</div>`;
+  { const k = document.createElement('div'); k.id = 'edK'; document.body.appendChild(k); ED.kb = k; edKeys(); k.style.display = ED.kh ? 'none' : 'block'; }
   d.querySelector('#edF').addEventListener('input', edList); edTxUI(); d.querySelector('#edBr').addEventListener('change', e => { ED.br = +e.target.value; e.target.blur(); });
   d.addEventListener('click', e => { const a = e.target.dataset && e.target.dataset.a; if (!a) return; e.target.blur(); edAct(a); });
   d.querySelector('#edM').addEventListener('dblclick', () => edAct('mueble')); }
@@ -7275,7 +7283,7 @@ addEventListener('keydown', e => { if (!IS_PC) return; if (e.code === 'F2' && !e
   else if (c === 'Minus' || c === 'NumpadSubtract' || c === 'Slash' || c === 'BracketLeft') edNudge(q => { if (ED.sel.t === 'tabique') q.len = Math.max(0.25, q.len - 0.25); else q.sc = Math.max(0.2, q.sc / 1.05); });
   else if (c === 'Delete' || c === 'Backspace') edDelete(); else if (c === 'Home' && ED.sel && !ED.sel.added) edAct('restaurar');
   else if (c === 'KeyT') { ED.low = !ED.low; edInfo(); } else if (c === 'KeyG') { const L = [0.5, 1, 2, 0.25, 0], i = L.indexOf(ED.gs); ED.gs = L[(i + 1) % L.length]; ED.snap = !!ED.gs; edGridMake(); edInfo(); edMsg(ED.gs ? 'Rejilla de ' + ED.gs + ' m' : 'Sin rejilla'); }
-  else if (c === 'KeyB') edMode('edif'); else if (c === 'KeyN') edMode('suelo'); else if (c === 'KeyX') edMode('tex'); else if (c === 'KeyO') edMode('obj');
+  else if (c === 'KeyH') { ED.kh = !ED.kh; ED.kb.style.display = ED.kh ? 'none' : 'block'; } else if (c === 'KeyB') edMode('edif'); else if (c === 'KeyN') edMode('suelo'); else if (c === 'KeyX') edMode('tex'); else if (c === 'KeyO') edMode('obj');
   else if (c === 'KeyP') { if (ED.bT && ED.bT.up) { ED.floor = ED.floor ? 0 : 1; edSelect(null); } else edMsg('Este edificio no tiene planta de arriba'); }
   else if (c === 'KeyZ') ED.yaw += Math.PI / 4; else if (c === 'KeyC') ED.yaw -= Math.PI / 4; }, true);
 addEventListener('keyup', e => { if (!ED.on) return; e.stopImmediatePropagation(); ED.k[e.code] = false; }, true);
