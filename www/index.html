@@ -7168,7 +7168,7 @@ function edStamp(wx, wz, erase) { const B = ED.br, cx = (Math.floor(wx / B) + 0.
 function edTxUI() { const g = document.getElementById('edTxG'); if (!g || g.children.length) return;
   g.innerHTML = ED_TEX.map(k => `<img data-tx="${k}" src="a/${k}.webp" title="${edTexName(k)}" style="width:100%;aspect-ratio:1;object-fit:cover;border:2px solid transparent;border-radius:4px;cursor:pointer">`).join('');
   g.addEventListener('click', e => { const k = e.target.dataset && e.target.dataset.tx; if (k) edTxPick(k); }); edTxPick(ED.txSel); }
-function edTxPick(k) { ED.txSel = k; const g = document.getElementById('edTxG'); if (g) for (const i of g.children) i.style.borderColor = i.dataset.tx === k ? '#e0b33a' : 'transparent'; const n = document.getElementById('edTxN'); if (n) n.textContent = edTexName(k); }
+function edTxPick(k) { ED.txSel = k; const g = document.getElementById('edTxG'); if (g) for (const i of g.children) i.style.borderColor = i.dataset.tx === k ? '#e0b33a' : 'transparent'; const n = document.getElementById('edTxN'); if (n) n.textContent = edTexName(k); const kk = document.getElementById('edTxK'); if (kk) kk.textContent = '(' + k + ')'; const cb = document.getElementById('edTxC'); if (cb) cb.onclick = () => { let ok = false; try { navigator.clipboard.writeText(k); ok = true; } catch (e) {} edMsg(ok ? 'Copiado: ' + k : 'Textura: ' + k); }; }
 // ---------- crear lo nuevo ----------
 function edFloorOf(x, z, y) { const b = inside(x, z); return { b, up: !!(b && b.up && b.upG && y > 2.6) }; }
 function edWallMat(b) { const t = interiorWallTex(b ? interiorKind(b.name) || 'liso|#efe2c4|' : 'liso|#e8e2d4|').clone(); t.needsUpdate = true; return [t, new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 })]; }
@@ -7271,7 +7271,7 @@ function edMsg(t) { const e = document.getElementById('edMsg'); if (e) e.textCon
 function edName(k) { return k.replace(/^m_/, '').replace(/_/g, ' ').replace(/\d+$/, n => ' ' + n); }
 function edUI() { if (ED.ui) return; const st = document.createElement('style');
   st.textContent = `body.ed>*:not(canvas):not(#edp):not(#edK){visibility:hidden!important}#edK{position:fixed;right:10px;bottom:10px;z-index:98;display:none;max-width:290px;background:#17130fcc;border:1px solid #c9a46a;border-radius:8px;padding:7px 10px;color:#efe6d6;font:12px/1.5 sans-serif;pointer-events:none}#edK b{color:#e0b33a}#edK kbd{display:inline-block;min-width:16px;text-align:center;background:#3a2f24;border:1px solid #6a5a44;border-radius:4px;padding:0 4px;margin-right:3px;font:600 11px monospace;color:#ffe9a8}#edK h4{margin:0 0 3px;font:700 13px Oswald,sans-serif;color:#e0b33a}#edK .s{margin-top:4px;opacity:.9}body.ed canvas{cursor:default!important}
-#edp{position:fixed;left:10px;top:10px;bottom:10px;width:270px;z-index:99;display:none;overflow:auto;background:#17130fe8;border:2px solid #c9a46a;border-radius:10px;padding:10px;color:#efe6d6;font:13px/1.35 sans-serif}
+#edp{position:fixed;left:10px;top:10px;bottom:10px;width:380px;z-index:99;display:none;overflow:auto;background:#17130fe8;border:2px solid #c9a46a;border-radius:10px;padding:10px;color:#efe6d6;font:13px/1.35 sans-serif}
 #edp h3{margin:0 0 6px;font:700 17px Oswald,sans-serif;color:#e0b33a}#edp b{color:#e0b33a}#edp .r{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}
 #edp button{font:500 13px Oswald,sans-serif;color:#1c1712;background:#e0b33a;border:0;border-radius:6px;padding:4px 9px;cursor:pointer}#edp button.alt{background:#8a7d68}
 #edp input,#edp select{width:100%;box-sizing:border-box;background:#2a221b;color:#efe6d6;border:1px solid #6a5a44;border-radius:5px;padding:3px}#edp select[size]{height:150px}
@@ -7284,8 +7284,8 @@ function edUI() { if (ED.ui) return; const st = document.createElement('style');
 <b>Pared</b><div class="r"><button data-a="cuadro">Cuadro</button><button data-a="reloj">Reloj</button><button data-a="tabique">Tabique</button><button data-a="puerta">Puerta</button></div>
 <b>Zombi</b><select id="edZ">${ED_TIPOS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><div class="r"><button data-a="zombi">Poner zombi</button></div>
 <div id="edSel"></div>
-<b>Texturas</b> <span id="edTxN" style="opacity:.8"></span>
-<div id="edTxG" style="display:grid;grid-template-columns:repeat(5,1fr);gap:3px;max-height:175px;overflow:auto;margin:4px 0"></div>
+<b>Texturas</b> <span id="edTxN" style="color:#ffe9a8;font-weight:600"></span> <span id="edTxK" style="opacity:.7;font:11px monospace"></span> <button id="edTxC" class="alt" style="padding:1px 7px">Copiar</button>
+<div id="edTxG" style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;max-height:360px;overflow:auto;margin:4px 0"></div>
 <label>Pincel <select id="edBr" style="width:auto"><option value="0">Rectángulo (arrastrar)</option><option value="1">1 m</option><option value="2" selected>2 m</option><option value="3">3 m</option><option value="4">4 m</option></select></label>
 <div class="r"><button data-a="m:suelo">Pintar suelo</button><button data-a="m:tex" class="alt">Cambiar textura</button></div>
 <div class="r"><button data-a="m:obj" class="alt">Objetos</button><button data-a="m:edif" class="alt">Mover edificios</button></div>
