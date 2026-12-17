@@ -218,7 +218,7 @@ const SKY = [ // hora, cielo/niebla, hemi color, hemi int., sol color, sol int.,
 const world = { hour: 16, day: 1 };
 const cA = new THREE.Color(), cB = new THREE.Color();
 const flash = new THREE.SpotLight(0xfff1d6, 0, 24, 0.62, 0.35, 1.2); flash.position.set(0, 1.2, 0); scene.add(flash, flash.target);
-if (IS_PC) { flash.castShadow = true; flash.shadow.mapSize.set(512, 512); flash.shadow.bias = -0.002; flash.shadow.camera.near = 0.3; flash.shadow.camera.far = 24; } // PC: la linterna no atraviesa paredes
+if (IS_PC) { flash.castShadow = true; flash.shadow.mapSize.set(512, 512); flash.shadow.bias = -0.002; flash.shadow.camera.near = 1.1; flash.shadow.camera.far = 24; } // PC: la linterna no atraviesa paredes
 const flashNear = new THREE.PointLight(0xfff1d6, 0, 4.5, 1.6); scene.add(flashNear); // halo suave a los pies: la luz arranca desde el personaje
 let flashOn = false;
 // ---------- mapa del pueblo: dibujo + nombres + dónde estás ----------
@@ -3258,7 +3258,7 @@ function update(dt) {
     const ta = near ? (IS_PC ? (c.r === 1.5 ? 0.5 : 0.05) : isNight() ? 0.12 : 0.2) : 1; /* PC: el árbol casi desaparece al pasar por detrás */ if (Math.abs(c.a - ta) < 0.01) continue; c.a += (ta - c.a) * Math.min(1, dt * 10); if (Math.abs(c.a - ta) < 0.02) c.a = ta;
     for (const m of c.mats) { m.transparent = c.a < 1; m.opacity = c.a; m.depthWrite = c.a >= 1; if (m.map && m.alphaTest > 0) m.alphaTest = c.a < 1 ? 0.12 : 0.42; m.needsUpdate = true; } } }
   flash.intensity = flashOn ? 60 : 0; flashNear.intensity = flashOn ? 4 : 0;
-  if (flashOn) { const sx = Math.sin(player.dir), cz = Math.cos(player.dir); flash.position.set(player.pos.x + sx * 0.35, 1.2, player.pos.z + cz * 0.35); flash.target.position.set(player.pos.x + sx * 5.5, 0, player.pos.z + cz * 5.5); flashNear.position.set(player.pos.x + sx * 1.2, 0.9, player.pos.z + cz * 1.2); }
+  if (flashOn) { const sx = Math.sin(player.dir), cz = Math.cos(player.dir); flash.position.set(player.pos.x + sx * 0.5, 1.25, player.pos.z + cz * 0.5); flash.target.position.set(player.pos.x + sx * 5.5, 0, player.pos.z + cz * 5.5); flashNear.position.set(player.pos.x + sx * 1.2, 0.9, player.pos.z + cz * 1.2); }
   player.atkCd -= dt; player.pushCd -= dt; player.hurt -= dt;
   const po = player.obj; po.position.copy(player.pos); if (player.vault) po.position.y += Math.sin(Math.PI * player.vault.t) * player.vault.h; po.rotation.y = player.dir;
   const piv = po.userData.pivot; const moving = ml > 0.15 && !player.blocked;
