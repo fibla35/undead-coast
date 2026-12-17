@@ -7134,7 +7134,7 @@ function edKeys() { const k = ED.kb; if (!k) return; const r = (t, d) => `<div><
   else if (M === 'edif') h += r('clic + arrastrar', 'mover el edificio entero') + r('botones ◀ ▶', 'empujar 1 m') + r('T', 'paredes altas / bajas');
   else if (M === 'suelo') h += r('clic', 'pegar la textura') + r('arrastrar', 'pintar casillas') + r('Mayús', 'borrar casilla') + r('pincel 0', 'rectángulo: arrastra y suelta') + r('[ ]  − +', 'ancho / fondo del suelo elegido (modo O)');
   else h += r('clic', 'poner la textura elegida') + r('Mayús + clic', 'volver al original') + '<div>Vale para suelos pintados, y suelo, fachada y paredes de dentro de un edificio</div>';
-  h += '<div class="s"><b>Siempre</b></div>' + r('O', 'objetos') + r('B', 'mover edificios') + r('N', 'pincel de suelo') + r('X', 'cambiar textura') + r('G', 'rejilla 0,5 · 1 · 2 · 0,25 · no') + r('Ctrl+Z', 'deshacer') + r('Ctrl+S', 'guardar') + r('H', 'ocultar esta guía') + r('F2 / Esc', 'salir');
+  h += '<div class="s"><b>Siempre</b></div>' + r('O', 'objetos') + r('B', 'mover edificios') + r('N', 'pincel de suelo') + r('X', 'cambiar textura') + r('G', 'rejilla 0,5 · 1 · 2 · 0,25 · no') + r('M', 'imán a la pared ' + (ED.mag === false ? '(no)' : '(sí)')) + r('Ctrl+Z', 'deshacer') + r('Ctrl+S', 'guardar') + r('H', 'ocultar esta guía') + r('F2 / Esc', 'salir');
   k.innerHTML = h; }
 function edMode(m) { if (ED.drag && ED.drag.placing) edCancelPlace(); ED.drag = null; if (ED.mode === 'edif' && m !== 'edif') { edSelB(null); ED.bhov = edKill(ED.bhov); } ED.mode = m; edKeys(); if (m === 'edif') { ED.low = false; edSelect(null); edSelB(null); } else if (m === 'suelo') edSelect(null);
   edMsg(m === 'edif' ? 'Edificios: clic y arrastra para moverlo entero' : m === 'suelo' ? (ED.br ? 'Pincel: clic pega la textura, arrastra para pintar, Mayús borra' : 'Suelos: arrastra en el mapa para pintar un rectángulo') : m === 'tex' ? 'Textura: clic en un suelo pintado o en suelo, fachada, paredes de dentro o techo de un edificio. Mayús: volver al original' : 'Objetos: clic para elegir y arrastrar'); edInfo(); }
@@ -7230,6 +7230,17 @@ function edGround(y) { _edPlane.constant = -y; return edRayAt(ED.mx, ED.my).ray.
 function edPick() { const up = !!ED.floor, roots = []; for (const o of ED.objs) { if (o.gone || (o.cur.y > 2.6) !== up || Math.abs(o.cur.x - ED.tx) > 45 || Math.abs(o.cur.z - ED.tz) > 45) continue; roots.push(o.root); }
   const hits = edRayAt(ED.mx, ED.my).intersectObjects(roots, true); for (const h of hits) { let n = h.object; while (n && !n.userData.edId) n = n.parent; if (n) return ED.byId[n.userData.edId]; } return null; }
 function edSnap(v) { return ED.gs ? Math.round(v / ED.gs) * ED.gs : v; }
+function edMag(o, x, z) { // imán a la pared: pega el mueble por detrás, alineado con la pared
+  let best = null, bd = 1.6; for (const w of walls) { if (w.door) continue; const d = segD(x, z, w); if (d < bd) { bd = d; best = w; } } if (!best) return null;
+  const dx = best.bx - best.ax, dz = best.bz - best.az, l2 = dx * dx + dz * dz || 1, L = Math.sqrt(l2); if (L < 0.5) return null;
+  const t = Math.max(0, Math.min(1, ((x - best.ax) * dx + (z - best.az) * dz) / l2)), px = best.ax + dx * t, pz = best.az + dz * t;
+  let nx = -dz / L, nz = dx / L; if ((x - px) * nx + (z - pz) * nz < 0) { nx = -nx; nz = -nz; }
+  const c = o.cur, fr = o.front || 0, th0 = Math.atan2(dx / L, dz / L), K = Math.PI / 2; let k = Math.round((c.ry + fr - th0) / K), th = th0 + k * K; // orientación efectiva alineada con la pared
+  if (!o._lb || o._lb.sc !== c.sc) { const r0 = o.root.rotation.y; o.root.rotation.y = 0; o.root.updateMatrixWorld(true); const bx = new THREE.Box3().setFromObject(o.root), wp = new THREE.Vector3(); o.root.getWorldPosition(wp); o.root.rotation.y = r0; o.root.updateMatrixWorld(true);
+    o._lb = { sc: c.sc, x0: bx.min.x - wp.x, x1: bx.max.x - wp.x, z0: bx.min.z - wp.z, z1: bx.max.z - wp.z }; }
+  const B = o._lb, cs = Math.cos(th), sn = Math.sin(th); let m = 1e9; for (const [qx, qz] of [[B.x0, B.z0], [B.x0, B.z1], [B.x1, B.z0], [B.x1, B.z1]]) m = Math.min(m, (qx * cs + qz * sn) * nx + (-qx * sn + qz * cs) * nz);
+  if (!isFinite(m) || m > 0) return null; if (bd > -m + 0.9) return null; const off = -m + 0.1;
+  return { x: px + nx * off, z: pz + nz * off, ry: th - fr }; }
 function edDragTo() { const D = ED.drag;
   if (D.brush) { const g = edGround(0); if (g) edStamp(g.x, g.z, D.erase); return; }
   if (D.bld) { const g = edGround(0); if (!g) return; const s = ED.gs || 1, tx = Math.round((g.x - D.gx) / s) * s, tz = Math.round((g.z - D.gz) / s) * s; if (tx === D.ax && tz === D.az) return;
@@ -7241,7 +7252,7 @@ function edDragTo() { const D = ED.drag;
   if (o.t === 'cuadro' || o.t === 'reloj') { let best = null, bd = 1.5; for (const w of walls) { if (w.door) continue; const d = segD(x, z, w); if (d < bd) { bd = d; best = w; } } // se pega a la pared más cercana
     if (best) { const dx = best.bx - best.ax, dz = best.bz - best.az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - best.ax) * dx + (z - best.az) * dz) / l2)), px = best.ax + dx * t, pz = best.az + dz * t;
       let nx = x - px, nz = z - pz; const nl = Math.hypot(nx, nz); if (nl > 0.02) { nx /= nl; nz /= nl; o.cur.ry = Math.atan2(nx, nz); } x = px; z = pz; } }
-  else { x = edSnap(x); z = edSnap(z); }
+  else { x = edSnap(x); z = edSnap(z); if (o.t === 'mueble' && ED.mag !== false) { const m = edMag(o, x, z); if (m) { x = m.x; z = m.z; o.cur.ry = m.ry; } } }
   o.cur.x = x; o.cur.z = z; D.moved = true; edPut(o); ED.dirty = true; edInfo(); }
 function edSelBox() { if (ED.box) { scene.remove(ED.box); ED.box = null; } const o = ED.sel; if (!o || o.gone) return; ED.box = new THREE.BoxHelper(o.root, 0xffd040); ED.box.material.depthTest = false; ED.box.renderOrder = 9; scene.add(ED.box); }
 function edSelect(o) { ED.sel = o; edSelBox(); edInfo(); }
@@ -7314,7 +7325,7 @@ addEventListener('keydown', e => { if (!IS_PC) return; if (e.code === 'F2' && !e
   else if (c === 'Equal' || c === 'NumpadAdd' || c === 'BracketRight') edNudge(q => { if (ED.sel.t === 'tabique') q.len += 0.25; else q.sc = Math.min(4, q.sc * 1.05); });
   else if (c === 'Minus' || c === 'NumpadSubtract' || c === 'Slash' || c === 'BracketLeft') edNudge(q => { if (ED.sel.t === 'tabique') q.len = Math.max(0.25, q.len - 0.25); else q.sc = Math.max(0.2, q.sc / 1.05); });
   else if (c === 'Delete' || c === 'Backspace') edDelete(); else if (c === 'Home' && ED.sel && !ED.sel.added) edAct('restaurar');
-  else if (c === 'KeyT') { ED.low = !ED.low; edInfo(); } else if (c === 'KeyG') { const L = [0.5, 1, 2, 0.25, 0], i = L.indexOf(ED.gs); ED.gs = L[(i + 1) % L.length]; ED.snap = !!ED.gs; edGridMake(); edInfo(); edMsg(ED.gs ? 'Rejilla de ' + ED.gs + ' m' : 'Sin rejilla'); }
+  else if (c === 'KeyT') { ED.low = !ED.low; edInfo(); } else if (c === 'KeyM') { ED.mag = ED.mag === false; edMsg('Imán a la pared: ' + (ED.mag === false ? 'NO' : 'sí')); edKeys(); } else if (c === 'KeyG') { const L = [0.5, 1, 2, 0.25, 0], i = L.indexOf(ED.gs); ED.gs = L[(i + 1) % L.length]; ED.snap = !!ED.gs; edGridMake(); edInfo(); edMsg(ED.gs ? 'Rejilla de ' + ED.gs + ' m' : 'Sin rejilla'); }
   else if (c === 'KeyH') { ED.kh = !ED.kh; ED.kb.style.display = ED.kh ? 'none' : 'block'; } else if (c === 'KeyB') edMode('edif'); else if (c === 'KeyN') edMode('suelo'); else if (c === 'KeyX') edMode('tex'); else if (c === 'KeyO') edMode('obj');
   else if (c === 'KeyP') { if (ED.bT && ED.bT.up) { ED.floor = ED.floor ? 0 : 1; edSelect(null); } else edMsg('Este edificio no tiene planta de arriba'); }
   else if (c === 'KeyZ') ED.yaw += Math.PI / 4; else if (c === 'KeyC') ED.yaw -= Math.PI / 4; }, true);
@@ -7337,7 +7348,7 @@ addEventListener('blur', () => { ED.k = {}; });
   addEventListener('mouseup', e => { if (!ED.on) return; e.stopImmediatePropagation(); if (e.button !== 0) { ED.cam = null; return; } if (ED.drag && !ED.drag.placing) { const D = ED.drag; if (D.bld) { if (D.moved) ED.undo.push({ bld: D.bld, dx: D.ax, dz: D.az }); } else if (!D.paint && !D.moved) ED.undo.pop(); ED.drag = null; } }, true);
   addEventListener('wheel', e => { if (!ED.on || !onCv(e)) return; e.stopImmediatePropagation(); e.preventDefault(); ED.zoom = Math.max(0.15, Math.min(5, ED.zoom * (e.deltaY > 0 ? 0.9 : 1.11))); }, { capture: true, passive: false });
   addEventListener('contextmenu', e => { if (ED.on) e.preventDefault(); }, true); }
-window.__ED = ED; window.__edf = { edPut, edCreate, edJSON, edToggle, edExit, edPick, edUndo, edMoveB, edMode, edGridMake, edUI, edStamp, edRetex, edApplyTex, edSetTex }; // para las pruebas
+window.__ED = ED; window.__edf = { edMag, edPut, edCreate, edJSON, edToggle, edExit, edPick, edUndo, edMoveB, edMode, edGridMake, edUI, edStamp, edRetex, edApplyTex, edSetTex }; // para las pruebas
 window.__cala = { wearOn, takeOff, accMesh, stairTick, collide, get playing() { return playing; }, IS_PC, STAIRW, ROOF, renderer, buildings, walls, blockers, zombies, player, NGY, navPath, spawnZombie, pcxZones, scene, camera, propSlots, PCX_ZONES, collide, treeSpots }; window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__BLOOD = BLOOD; window.__cam = camera; window.__setS = v => { searching = v; }; window.__isMxZ = isMxZ; window.__MXA = () => MXA; window.__g = { push, attack, hitZ, useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
