@@ -777,7 +777,7 @@ function interiorKind(name) { const R = ((n => { let s = [...n].reduce((a, c) =>
 function building(o) {
   const g = new THREE.Group(); g.userData.b = o; scene.add(g);
   const wallsG = new THREE.Group(); g.add(wallsG);
-  const { x0, z0, x1, z1, h } = o;
+  const { x0, z0, x1, z1, h } = o; const _L0 = [walls.length, blockers.length, searchables.length];
   const wm = new THREE.MeshStandardMaterial({ map: tex(o.wall, 1, 1), roughness: 0.95 });
   const sides = {
     N: [x0, z0, x1, z0], S: [x0, z1, x1, z1], W: [x0, z0, x0, z1], E: [x1, z0, x1, z1]
@@ -875,6 +875,7 @@ function building(o) {
     if (f[6] && !(IS_PC && (f[6] === 'm_barra' || f[6] === 'm_nevera_bebidas'))) propSlots.push({ key: f[6], x, z, w, d, h: fh, ry: f[7] || 0, box: m, parent: g });
   }
   o.group = g; o.walls = wallsG; o.roof = roof; o.meshes = meshes; o.lintels = lintels; o.cut = 0;
+  o._ownW = walls.slice(_L0[0]); o._ownB = blockers.slice(_L0[1]); o._ownS = searchables.slice(_L0[2]); o._o0 = [x0, z0]; // lo que crea el edificio: el editor lo mueve entero
   buildings.push(o);
 }
 const H1 = 3.4, H2 = 6.4;
@@ -6990,7 +6991,7 @@ window.__WINS = WINS; window.__PCXS = PCX_S; window.__PS = propSlots; window.__w
 // El archivo solo guarda lo que cambia respecto al juego: «cambios» (por id de cada cosa original) y «nuevos» (lo que se añade).
 // =====================================================================
 var ED = { on: false, ready: false, text: null, data: null, objs: [], byId: {}, sel: null, drag: null, cam: null, undo: [], dirty: false, touched: new Set(),
-  tx: 0, tz: 0, yaw: Math.PI / 4, pitch: 0.95, zoom: 0.9, low: true, floor: 0, snap: false, k: {}, mx: 0, my: 0, ui: null, light: null, help: null, bT: null };
+  tx: 0, tz: 0, yaw: Math.PI / 4, pitch: 0.95, zoom: 0.9, low: true, floor: 0, snap: true, gs: 0.5, mode: 'obj', sh: {}, bsel: null, bbox: null, bhov: null, grid: null, k: {}, mx: 0, my: 0, ui: null, light: null, help: null, bT: null };
 const ED_TIPOS = [['lento', 'Zombi lento'], ['corredor', 'Corredor'], ['grandullon', 'Grandullón'], ['chillon', 'Chillón'], ['arrastra', 'Se arrastra'], ['falso', 'Cadáver que se levanta'], ['comiendo', 'Comiendo un cuerpo']];
 const _edV = new THREE.Vector3(), _edRay = new THREE.Raycaster(), _edNdc = new THREE.Vector2(), _edPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const edR2 = v => Math.round(v * 100) / 100, edR1 = v => Math.round(v * 10) / 10;
@@ -7005,7 +7006,8 @@ function edJSON() { const cambios = { ...((ED.data && ED.data.cambios) || {}) },
     const d = {}, c = o.cur, g = o.orig; if (c.del) d.del = 1;
     else { for (const k of ['x', 'y', 'z']) if (Math.abs(c[k] - g[k]) > 0.004) d[k] = edR2(c[k]); if (Math.abs(c.ry - g.ry) > 0.002) d.ry = Math.round(c.ry * 1000) / 1000; if (Math.abs(c.sc - g.sc) > 0.004) d.sc = edR2(c.sc); if (o.t === 'tabique' && Math.abs(c.len - g.len) > 0.004) d.len = edR2(c.len); }
     if (Object.keys(d).length) cambios[o.id] = d; else delete cambios[o.id]; }
-  return JSON.stringify({ version: 1, fecha: new Date().toISOString(), cambios, nuevos }, null, 1); }
+  const edificios = {}; for (const k in ED.sh) if (Math.abs(ED.sh[k].dx) > 1e-6 || Math.abs(ED.sh[k].dz) > 1e-6) edificios[k] = { dx: edR2(ED.sh[k].dx), dz: edR2(ED.sh[k].dz) };
+  return JSON.stringify({ version: 1, fecha: new Date().toISOString(), cambios, nuevos, edificios }, null, 1); }
 async function edSave(silent) { const t = edJSON(); let where = '';
   try { if (window.ucDesktop && ucDesktop.layoutSave) where = await ucDesktop.layoutSave(t); else { localStorage.setItem('uc_layout', t); where = 'el navegador'; if (!silent) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'application/json' })); a.download = 'disposicion.json'; a.click(); } } }
   catch (e) { edMsg('No se ha podido guardar: ' + e.message); return; }
@@ -7013,7 +7015,7 @@ async function edSave(silent) { const t = edJSON(); let where = '';
 function edItem(o) { const c = o.cur, it = { t: o.t, x: edR2(c.x), y: edR2(c.y), z: edR2(c.z), ry: Math.round(c.ry * 1000) / 1000 };
   if (o.t === 'mueble') { it.key = o.key; it.h = o.h; if (c.sc !== 1) it.sc = edR2(c.sc); if (o.reg) it.reg = o.reg; }
   if (o.t === 'cuadro' || o.t === 'reloj') { it.seed = o.seed; if (c.sc !== 1) it.sc = edR2(c.sc); }
-  if (o.t === 'tabique') it.len = edR2(c.len); if (o.t === 'puerta') it.w = o.D.dr.w; if (o.t === 'zombi') it.tipo = o.tipo; return it; }
+  if (o.t === 'tabique') it.len = edR2(c.len); if (o.t === 'puerta') it.w = o.D.dr.w; if (o.t === 'zombi') it.tipo = o.tipo; if (o.t === 'suelo') { it.w = edR2(c.len); it.d = edR2(c.dep); it.tex = o.tex; } return it; }
 // ---------- registro de lo que ya hay ----------
 function edPW(p) { if (!p || p === scene) return _edV.set(0, 0, 0); p.updateWorldMatrix(true, false); return _edV.setFromMatrixPosition(p.matrixWorld); }
 function edReg(o) { let id = o.id, n = 1; while (ED.byId[id]) id = o.id + '#' + (++n); o.id = id; ED.byId[id] = o; ED.objs.push(o); o.cur = { ...o.orig };
@@ -7042,7 +7044,7 @@ function edPut(o) { _wb = null; const c = o.cur, dRy = c.ry - o.orig.ry, cs = Ma
     o.prox.position.set(c.x, 0.9, c.z); }
   else if (o.t === 'puerta') edDoorPut(o);
   else { const pw = edPW(o.root.parent); o.root.position.set(c.x - pw.x, c.y - pw.y, c.z - pw.z); o.root.rotation.y = c.ry + (o.front || 0);
-    if (o.t === 'tabique') { o.root.scale.x = c.len / o.L0; if (o.tex) o.tex.repeat.set(c.len / 2.2, 1); } else o.root.scale.setScalar(c.sc); }
+    if (o.t === 'tabique') { o.root.scale.x = c.len / o.L0; if (o.tex) o.tex.repeat.set(c.len / 2.2, 1); } else if (o.t === 'suelo') { o.root.scale.set(c.len, 1, c.dep); o.tx.repeat.set(c.len / 3, c.dep / 3); } else o.root.scale.setScalar(c.sc); }
   if (o.t === 'mueble') { o.sl.x = c.x; o.sl.z = c.z; o.sl.ry = c.ry; if (o.boxM) o.boxM.position.set(c.x - edPW(o.boxM.parent).x, o.boxM.position.y, c.z - edPW(o.boxM.parent).z);
     for (const b of o.bl) { const [x, z] = rot(b.ox, b.oz); b.q.x = x; b.q.z = z; b.q.r = b.r * c.sc; const i = blockers.indexOf(b.q); if (c.del && i >= 0) blockers.splice(i, 1); else if (!c.del && i < 0) blockers.push(b.q); }
     for (const r of o.sr) { const [x, z] = rot(r.ox, r.oz), sw = Math.abs(Math.sin(dRy)) > 0.7; r.s.x = c.del ? 1e6 : x; r.s.z = z; r.s.w = (sw ? r.d : r.w) * c.sc; r.s.d = (sw ? r.w : r.d) * c.sc; } }
@@ -7055,6 +7057,46 @@ function edDoorPut(o) { const D = o.D, c = o.cur, dr = D.dr, w = dr.w, ux = Math
   if (was) doorSet(D, false, true); dr.x = c.x; dr.z = c.z; dr.ux = ux; dr.uz = uz; dr.zw = { ax: c.x - ux * w / 2, az: c.z - uz * w / 2, bx: c.x + ux * w / 2, bz: c.z + uz * w / 2 }; Object.assign(D.seg, dr.zw);
   const nx = -uz, nz = ux, hx = c.x - ux * w / 2, hz = c.z - uz * w / 2; D.lp.set(hx + nx * (w * 0.47) - wp.x, 1.05, hz + nz * (w * 0.47) - wp.z); D.lr = -Math.atan2(uz, ux) + Math.PI / 2; D.leaf.position.copy(D.lp); D.leaf.rotation.y = D.lr;
   const s = D.sx; s.x = c.x; s.z = c.z; s.w = Math.abs(ux) > 0.5 ? w : 1.4; s.d = Math.abs(ux) > 0.5 ? 1.4 : w; if (was) doorSet(D, true, true); }
+// ---------- edificios enteros, rejilla y suelos ----------
+function edBKey(b) { return (b.name || 'edificio') + '@' + (b._o0 ? b._o0[0] + ',' + b._o0[1] : b.x0 + ',' + b.z0); }
+function edShell(b, dx, dz) { // la cáscara del edificio: paredes, suelo, techo, puertas de fachada, ventanas, huecos y registros que creó él mismo
+  const sh = (a, kx, kz) => { a[kx] += dx; a[kz] += dz; }, mine = new Set();
+  for (const o of ED.objs) if (o.seg) mine.add(o.seg); for (const D of PDOORS) if (D.inner) mine.add(D.seg);
+  b.walls.position.x += dx; b.walls.position.z += dz;
+  for (const c of b.group.children) if (c !== b.walls && !c.userData.edId) { c.position.x += dx; c.position.z += dz; }
+  b.x0 += dx; b.x1 += dx; b.z0 += dz; b.z1 += dz;
+  for (const w of b._ownW || []) if (!mine.has(w)) sh2(w);
+  function sh2(w) { w.ax += dx; w.bx += dx; w.az += dz; w.bz += dz; }
+  for (const q of b._ownB || []) if (!q._ed) sh(q, 'x', 'z');
+  for (const q of b._ownS || []) if (!q._ed && !q.door) sh(q, 'x', 'z');
+  for (const D of PDOORS) if (!D.inner && D.dr.b === b) { sh(D.dr, 'x', 'z'); sh2(D.dr.zw); sh2(D.seg); sh(D.sx, 'x', 'z'); }
+  for (const W of WINS) if (W.b === b) sh(W, 'x', 'z');
+  zwCache = null; _wb = null; ED.touched.add(gridOf(b.x0, b.z0)); }
+function edMoveB(b, dx, dz) { if (!dx && !dz) return;
+  const x0 = b.x0 - 0.6, x1 = b.x1 + 0.6, z0 = b.z0 - 0.6, z1 = b.z1 + 0.6; ED.touched.add(gridOf(b.x0, b.z0));
+  edShell(b, dx, dz);
+  for (const o of ED.objs) { const c = o.cur; if (c.x < x0 || c.x > x1 || c.z < z0 || c.z > z1) continue; c.x += dx; c.z += dz; edPut(o); }
+  const k = edBKey(b), a = ED.sh[k] || (ED.sh[k] = { dx: 0, dz: 0 }); a.dx += dx; a.dz += dz; ED.dirty = true; }
+function edApplyShifts() { const E = (ED.data && ED.data.edificios) || {}; for (const b of buildings) { const m = E[edBKey(b)]; if (m && !b.up) edMoveB(b, m.dx || 0, m.dz || 0); } }
+function edOutline(b, col, fill) { const g = new THREE.Group(), P = [[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0, b.z1]];
+  const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(P.map(([x, z]) => new THREE.Vector3(x, 0.14, z))), new THREE.LineBasicMaterial({ color: col, depthTest: false })); l.renderOrder = 10; g.add(l);
+  if (fill) { const m = new THREE.Mesh(new THREE.PlaneGeometry(b.x1 - b.x0, b.z1 - b.z0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, depthTest: false })); m.position.set((b.x0 + b.x1) / 2, 0.13, (b.z0 + b.z1) / 2); m.renderOrder = 9; g.add(m); }
+  scene.add(g); return g; }
+function edKill(g) { if (!g) return null; scene.remove(g); g.traverse(n => { if (n.geometry) n.geometry.dispose(); }); return null; }
+function edSelB(b) { ED.bbox = edKill(ED.bbox); ED.bsel = b || null; if (b) ED.bbox = edOutline(b, 0x40d0ff, true); edBInfo(); }
+function edBAt(useRay) { if (useRay) { const near = buildings.filter(q => Math.abs((q.x0 + q.x1) / 2 - ED.tx) < 90 && Math.abs((q.z0 + q.z1) / 2 - ED.tz) < 90).map(q => q.group), hits = edRayAt(ED.mx, ED.my).intersectObjects(near, true);
+    for (const h of hits) { let n = h.object; while (n && !(n.userData && n.userData.b)) n = n.parent; if (n) return n.userData.b; } }
+  const g = edGround(0); return g ? inside(g.x, g.z, 0.4) : null; }
+function edBInfo() { const e = document.getElementById('edBinfo'); if (!e) return; const b = ED.bsel;
+  if (!b) { e.innerHTML = '<div style="opacity:.7">Modo edificios: clic en un edificio y arrástralo. Se mueve entero (paredes, techo, muebles, puertas y ventanas).</div>'; return; }
+  const w = b.x1 - b.x0, d = b.z1 - b.z0, off = ED.sh[edBKey(b)];
+  e.innerHTML = `<b>${b.name || 'Edificio'}</b><br>${w.toFixed(1)} × ${d.toFixed(1)} m · esquina x ${b.x0.toFixed(1)}, z ${b.z0.toFixed(1)}${off ? '<br>movido ' + off.dx.toFixed(1) + ', ' + off.dz.toFixed(1) : ''}${b.up ? '<br><span style="color:#e08060">Tiene planta de arriba: no se puede mover</span>' : ''}
+<div class="r"><button data-a="bm:-1,0">◀ oeste</button><button data-a="bm:1,0">este ▶</button><button data-a="bm:0,-1">▲ norte</button><button data-a="bm:0,1">sur ▼</button></div>`; }
+function edBStep(b, dx, dz) { if (b.up) return edMsg('Este edificio tiene planta de arriba y no se puede mover entero'); const s = Math.max(ED.gs || 1, 0.5); edMoveB(b, dx * s, dz * s); ED.undo.push({ bld: b, dx: dx * s, dz: dz * s }); edSelB(b); }
+function edMode(m) { if (ED.drag && ED.drag.placing) edCancelPlace(); ED.drag = null; if (ED.mode === 'edif' && m !== 'edif') { edSelB(null); ED.bhov = edKill(ED.bhov); } ED.mode = m; if (m === 'edif') { ED.low = false; edSelect(null); edSelB(null); } else if (m === 'suelo') edSelect(null);
+  edMsg(m === 'edif' ? 'Edificios: clic y arrastra para moverlo entero' : m === 'suelo' ? 'Suelos: arrastra en el mapa para pintar un rectángulo' : 'Objetos: clic para elegir y arrastrar'); edInfo(); }
+function edGridMake() { if (ED.grid) { scene.remove(ED.grid); ED.grid.geometry.dispose(); ED.grid = null; } if (!ED.gs) return;
+  const g = new THREE.GridHelper(80, Math.round(80 / ED.gs), 0xffffff, 0xbfd4e6); for (const m of [].concat(g.material)) { m.transparent = true; m.opacity = ED.gs < 0.5 ? 0.14 : 0.3; m.depthWrite = false; } g.renderOrder = 8; scene.add(g); ED.grid = g; }
 // ---------- crear lo nuevo ----------
 function edFloorOf(x, z, y) { const b = inside(x, z); return { b, up: !!(b && b.up && b.upG && y > 2.6) }; }
 function edWallMat(b) { const t = interiorWallTex(b ? interiorKind(b.name) || 'liso|#efe2c4|' : 'liso|#e8e2d4|').clone(); t.needsUpdate = true; return [t, new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 })]; }
@@ -7071,6 +7113,8 @@ function edCreate(it) { const x = it.x, z = it.z, ry = it.ry || 0, { b, up } = e
   else if (it.t === 'tabique') { const hh = up ? 3.0 : (b && b.h ? Math.min(b.h, 3.4) : 3.0), geo = new THREE.BoxGeometry(1, hh, 0.12); geo.translate(0, hh / 2, 0); const [tex, mat] = edWallMat(b), m = new THREE.Mesh(geo, mat);
     m.castShadow = m.receiveShadow = true; m.userData.edK = 'tabique'; par.add(m); const seg = { ax: 0, az: 0, bx: 0, bz: 0 }; if (b && !up && b.meshes) b.meshes.push(m);
     o = edReg({ id: 'n:tabique', t: 'tabique', root: m, seg, L0: 1, tex, up, added: true, orig: { x, y: up ? b.up : 0, z, ry, sc: 1, len: it.len || 2, del: 0 } }); }
+  else if (it.t === 'suelo') { const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2); const tn = it.tex || 't_losas_piedra', tx = tex(tn, 1, 1), m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tx, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    m.receiveShadow = true; m.renderOrder = 2; scene.add(m); o = edReg({ id: 'n:suelo', t: 'suelo', root: m, tx, tex: tn, added: true, orig: { x, y: it.y || 0.05, z, ry: 0, sc: 1, len: it.w || 2, dep: it.d || 2, del: 0 } }); }
   else if (it.t === 'puerta') { if (!b || up || !b.walls) return null; const w = it.w || 0.9, D = innerDoor(b, x, z, Math.cos(ry), -Math.sin(ry), w); searchables.push(D.sx);
     o = edReg({ id: 'n:puerta', t: 'puerta', root: D.leaf, D, added: true, orig: { x, y: 0, z, ry, sc: 1, del: 0 } }); }
   else if (it.t === 'zombi') { const tipo = it.tipo || 'lento', zs = [], mk = (ft, ox, oz, dd) => { const zb = spawnZombie(null, ft); zb.anchor = [x, z, 1.2]; zb.edZ = 1; zs.push({ z: zb, ox, oz, dd }); return zb; };
@@ -7084,16 +7128,16 @@ function edCreate(it) { const x = it.x, z = it.z, ry = it.ry || 0, { b, up } = e
 // ---------- al cargar ----------
 function edBoot() { if (!IS_PC) return; try { ED.data = ED.text ? JSON.parse(ED.text) : null; } catch (e) { console.warn('disposicion.json no se entiende', e); ED.data = null; }
   if (!ED.data) ED.data = { version: 1, cambios: {}, nuevos: [] }; ED.data.cambios = ED.data.cambios || {}; ED.ready = true;
-  edApplyMods(edScan()); for (const it of ED.data.nuevos || []) try { edCreate(it); } catch (e) { console.warn('editor: no se pudo poner', it, e); }
+  { const L = edScan(); edApplyShifts(); edApplyMods(L); ED.dirty = false; } for (const it of ED.data.nuevos || []) try { edCreate(it); } catch (e) { console.warn('editor: no se pudo poner', it, e); }
   if (ED.touched.size) { for (const G of ED.touched) if (G && G.b) buildGrid(G); ED.touched.clear(); } }
 function edApplyMods(list) { const C = (ED.data && ED.data.cambios) || {}; for (const o of list) { const m = C[o.id]; if (!m) continue; Object.assign(o.cur, m); o.cur.del = m.del ? 1 : 0; edPut(o); } }
 function edLate(sl) { if (!ED || !ED.ready || sl._new || sl._ed) return; const o = edRegSlot(sl); if (o) { edOwn([o]); edApplyMods([o]); } } // muebles que se colocan más tarde (otros mapas)
 // ---------- entrar y salir ----------
 function edToggle() { if (ED.on) return edExit(); if (!IS_PC || !playing || modalOpen || !ED.ready) return; ED.on = true; for (const k in keys) keys[k] = false;
   edScan(); ED.tx = player.pos.x; ED.tz = player.pos.z; ED.yaw = camYaw; ED.zoom = Math.min(1.4, camera.zoom); const b = inside(ED.tx, ED.tz); ED.floor = b && b.up && ROOF.on && ROOF.set === b.rset ? 1 : 0;
-  if (!ED.light) ED.light = new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 0.9); scene.add(ED.light); IN_DIM.light.intensity = 0;
+  if (!ED.light) ED.light = new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 0.9); scene.add(ED.light); IN_DIM.light.intensity = 0; ED.mode = 'obj'; edGridMake();
   for (const o of ED.objs) if (o.prox) o.prox.visible = true; edUI(); document.body.classList.add('ed'); ED.ui.style.display = 'block'; edList(); edInfo(); edMsg('Editor abierto. F2 o Esc para salir (se guarda solo).'); }
-function edExit() { if (ED.drag && ED.drag.placing) edCancelPlace(); ED.on = false; ED.drag = null; ED.cam = null; edSelect(null); scene.remove(ED.light);
+function edExit() { if (ED.drag && ED.drag.placing) edCancelPlace(); ED.on = false; ED.drag = null; ED.cam = null; edSelect(null); edSelB(null); ED.bhov = edKill(ED.bhov); if (ED.grid) { scene.remove(ED.grid); ED.grid.geometry.dispose(); ED.grid = null; } scene.remove(ED.light);
   for (const o of ED.objs) if (o.prox) o.prox.visible = false; document.body.classList.remove('ed'); if (ED.ui) ED.ui.style.display = 'none';
   for (const b of buildings) { if (Math.abs((b.x0 + b.x1) / 2 - ED.tx) > 70 || Math.abs((b.z0 + b.z1) / 2 - ED.tz) > 70) continue; b.cut = 0.5; if (b.upG) b.upG.visible = false; } // el juego vuelve a poner paredes y tejados a su manera
   if (ED.touched.size) { for (const G of ED.touched) if (G && G.b) buildGrid(G); ED.touched.clear(); } zwCache = null; if (ED.dirty) edSave(true); last = performance.now(); }
@@ -7103,7 +7147,7 @@ function edTick(dt) { const k = ED.k, sp = 14 / ED.zoom * dt * (k.ShiftLeft || k
   if (mx || mz) { ED.tx += mx * sp; ED.tz += mz * sp; if (ED.drag) edDragTo(); }
   const bT = inside(ED.tx, ED.tz); if (bT !== ED.bT) { ED.bT = bT; if (!(bT && bT.up)) ED.floor = 0; edInfo(); }
   const ty = ED.floor && bT ? bT.up : 0, Dd = 80; camera.position.set(ED.tx + Math.sin(ED.yaw) * Math.cos(ED.pitch) * Dd, Math.sin(ED.pitch) * Dd + ty, ED.tz + Math.cos(ED.yaw) * Math.cos(ED.pitch) * Dd);
-  camera.lookAt(ED.tx, ty, ED.tz); camera.zoom = ED.zoom; camera.updateProjectionMatrix(); sun.target.position.set(ED.tx, 0, ED.tz); sun.position.copy(sun.target.position).add(sunDir);
+  if (ED.grid) ED.grid.position.set(Math.round(ED.tx / 10) * 10, ty + 0.09, Math.round(ED.tz / 10) * 10); camera.lookAt(ED.tx, ty, ED.tz); camera.zoom = ED.zoom; camera.updateProjectionMatrix(); sun.target.position.set(ED.tx, 0, ED.tz); sun.position.copy(sun.target.position).add(sunDir);
   for (const b of buildings) { if (Math.abs((b.x0 + b.x1) / 2 - ED.tx) > 70 || Math.abs((b.z0 + b.z1) / 2 - ED.tz) > 70) continue; if (b._cs) cutSides(b, false); const upV = !!(ED.floor && b === bT && b.up);
     b.roof.visible = false; if (b.azG) b.azG.visible = false; b.walls.scale.y = upV ? (b.up + 1.1) / b.h : ED.low ? Math.min(1, 1.2 / (b.h || 3.4)) : b.up ? Math.min(1, (b.up + 0.2) / b.h) : 1;
     for (const l of b.lintels || []) l.visible = !ED.low && !upV; if (b.upG) b.upG.visible = upV; for (const s of b.slab || []) s.visible = upV; }
@@ -7113,17 +7157,23 @@ function edRayAt(mx, my) { _edNdc.set(mx / innerWidth * 2 - 1, -(my / innerHeigh
 function edGround(y) { _edPlane.constant = -y; return edRayAt(ED.mx, ED.my).ray.intersectPlane(_edPlane, new THREE.Vector3()); }
 function edPick() { const up = !!ED.floor, roots = []; for (const o of ED.objs) { if (o.gone || (o.cur.y > 2.6) !== up || Math.abs(o.cur.x - ED.tx) > 45 || Math.abs(o.cur.z - ED.tz) > 45) continue; roots.push(o.root); }
   const hits = edRayAt(ED.mx, ED.my).intersectObjects(roots, true); for (const h of hits) { let n = h.object; while (n && !n.userData.edId) n = n.parent; if (n) return ED.byId[n.userData.edId]; } return null; }
-function edSnap(v, s) { return ED.snap ? Math.round(v / s) * s : v; }
-function edDragTo() { const D = ED.drag, o = D.o, g = edGround(o.cur.y); if (!g) return; let x = g.x - D.ox, z = g.z - D.oz;
+function edSnap(v) { return ED.gs ? Math.round(v / ED.gs) * ED.gs : v; }
+function edDragTo() { const D = ED.drag;
+  if (D.bld) { const g = edGround(0); if (!g) return; const s = ED.gs || 1, tx = Math.round((g.x - D.gx) / s) * s, tz = Math.round((g.z - D.gz) / s) * s; if (tx === D.ax && tz === D.az) return;
+    edMoveB(D.bld, tx - D.ax, tz - D.az); D.ax = tx; D.az = tz; D.moved = true; edSelB(D.bld); return; }
+  if (D.paint) { const g = edGround(0); if (!g) return; const s = ED.gs || 0.5, ex = Math.round(g.x / s) * s, ez = Math.round(g.z / s) * s, c = D.o.cur;
+    c.len = Math.max(s, Math.abs(ex - D.sx)); c.dep = Math.max(s, Math.abs(ez - D.sz)); c.x = (ex + D.sx) / 2; c.z = (ez + D.sz) / 2; if (Math.abs(ex - D.sx) < s) c.x = D.sx + s / 2 * (ex >= D.sx ? 1 : -1); if (Math.abs(ez - D.sz) < s) c.z = D.sz + s / 2 * (ez >= D.sz ? 1 : -1);
+    edPut(D.o); ED.dirty = true; edInfo(); return; }
+  const o = D.o, g = edGround(o.cur.y); if (!g) return; let x = g.x - D.ox, z = g.z - D.oz;
   if (o.t === 'cuadro' || o.t === 'reloj') { let best = null, bd = 1.5; for (const w of walls) { if (w.door) continue; const d = segD(x, z, w); if (d < bd) { bd = d; best = w; } } // se pega a la pared más cercana
     if (best) { const dx = best.bx - best.ax, dz = best.bz - best.az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - best.ax) * dx + (z - best.az) * dz) / l2)), px = best.ax + dx * t, pz = best.az + dz * t;
       let nx = x - px, nz = z - pz; const nl = Math.hypot(nx, nz); if (nl > 0.02) { nx /= nl; nz /= nl; o.cur.ry = Math.atan2(nx, nz); } x = px; z = pz; } }
-  else { x = edSnap(x, 0.25); z = edSnap(z, 0.25); }
+  else { x = edSnap(x); z = edSnap(z); }
   o.cur.x = x; o.cur.z = z; D.moved = true; edPut(o); ED.dirty = true; edInfo(); }
 function edSelBox() { if (ED.box) { scene.remove(ED.box); ED.box = null; } const o = ED.sel; if (!o || o.gone) return; ED.box = new THREE.BoxHelper(o.root, 0xffd040); ED.box.material.depthTest = false; ED.box.renderOrder = 9; scene.add(ED.box); }
 function edSelect(o) { ED.sel = o; edSelBox(); edInfo(); }
 function edBefore(o) { ED.undo.push({ o, st: { ...o.cur } }); if (ED.undo.length > 200) ED.undo.shift(); ED.dirty = true; }
-function edUndo() { const u = ED.undo.pop(); if (!u) return edMsg('Nada que deshacer'); u.o.cur = { ...u.st }; edPut(u.o); if (u.o.gone && ED.sel === u.o) edSelect(null); else edSelect(u.o); edMsg('Deshecho'); }
+function edUndo() { const u = ED.undo.pop(); if (!u) return edMsg('Nada que deshacer'); if (u.bld) { edMoveB(u.bld, -u.dx, -u.dz); edSelB(u.bld); return edMsg('Deshecho'); } u.o.cur = { ...u.st }; edPut(u.o); if (u.o.gone && ED.sel === u.o) edSelect(null); else edSelect(u.o); edMsg('Deshecho'); }
 function edStartPlace(it) { if (ED.drag && ED.drag.placing) edCancelPlace(); const g = edGround(ED.floor && ED.bT ? ED.bT.up : 0) || new THREE.Vector3(ED.tx, 0, ED.tz);
   it.x = g.x; it.z = g.z; if (ED.floor && ED.bT) it.y = ED.bT.up + (it.t === 'cuadro' || it.t === 'reloj' ? 1.6 : 0); else if (it.t === 'cuadro') it.y = it.y || 1.6; else if (it.t === 'reloj') it.y = it.y || 2.05;
   const o = edCreate(it); if (!o) return edMsg(it.t === 'puerta' ? 'La puerta tiene que ir dentro de un edificio, en la planta baja' : 'No se ha podido poner'); ED.undo.push({ o, st: { ...o.cur, del: 1 } }); ED.dirty = true;
@@ -7150,18 +7200,21 @@ function edUI() { if (ED.ui) return; const st = document.createElement('style');
 <b>Pared</b><div class="r"><button data-a="cuadro">Cuadro</button><button data-a="reloj">Reloj</button><button data-a="tabique">Tabique</button><button data-a="puerta">Puerta</button></div>
 <b>Zombi</b><select id="edZ">${ED_TIPOS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><div class="r"><button data-a="zombi">Poner zombi</button></div>
 <div id="edSel"></div>
+<b>Suelo / camino</b><select id="edTx">${[['t_losas_piedra', 'Losas de piedra'], ['t_camino_tierra', 'Camino de tierra'], ['t_grava_blanca', 'Grava blanca'], ['t_cesped_jardin', 'Césped'], ['t_hormigon_puerto', 'Hormigón'], ['t_asfalto', 'Asfalto'], ['t_adoquin', 'Adoquín'], ['t_panot', 'Panot'], ['t_arena', 'Arena'], ['t_barro_cocido', 'Barro cocido'], ['t_huerto_surcos', 'Huerto'], ['t_tarima_pintada', 'Tarima']].map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
+<div class="r"><button data-a="m:suelo">Pintar suelo</button><button data-a="m:obj" class="alt">Objetos</button><button data-a="m:edif" class="alt">Mover edificios</button></div>
+<div id="edBinfo"></div>
 <div class="r" style="margin-top:8px"><button data-a="guardar">Guardar</button><button data-a="deshacer" class="alt">Deshacer</button>${window.ucDesktop && ucDesktop.layoutShow ? '<button data-a="carpeta" class="alt">Ver archivo</button>' : ''}<button data-a="salir" class="alt">Salir</button></div>
 <div id="edMsg"></div>
 <div class="hl"><b>Cámara:</b> WASD mover · rueda zoom · botón derecho arrastrar: girar · botón central: desplazar · Z/C girar 45°<br>
 <b>Objeto:</b> clic para elegir y arrastrar · Q/E girar 15° (Mayús 90°, Alt 1°) · R/F subir/bajar · +/− tamaño (tabique: largo) · Supr borrar · Ctrl+D duplicar · Inicio: dejarlo como estaba<br>
 <b>Vista:</b> T paredes altas/bajas · P planta de arriba/abajo · G rejilla 25 cm<br>
-Ctrl+Z deshacer · Ctrl+S guardar · F2/Esc salir</div>`;
+<b>Rejilla:</b> G cambia el tamaño (0,5 · 1 · 2 · 0,25 m · sin rejilla) · B modo edificios · N modo suelos · O modo objetos<br>Suelos: arrastra un rectángulo · [ ] ancho · − + fondo<br>Ctrl+Z deshacer · Ctrl+S guardar · F2/Esc salir</div>`;
   d.querySelector('#edF').addEventListener('input', edList);
   d.addEventListener('click', e => { const a = e.target.dataset && e.target.dataset.a; if (!a) return; e.target.blur(); edAct(a); });
   d.querySelector('#edM').addEventListener('dblclick', () => edAct('mueble')); }
 function edList() { const f = (document.getElementById('edF').value || '').toLowerCase(), s = document.getElementById('edM'), cur = s.value;
   const ks = Object.keys(models).filter(k => /^m_/.test(k) && models[k] && edName(k).includes(f)).sort(); s.innerHTML = ks.map(k => `<option value="${k}">${edName(k)}</option>`).join(''); if (ks.includes(cur)) s.value = cur; }
-function edAct(a) { const T = ED.sel;
+function edAct(a) { const T = ED.sel; if (a.startsWith('m:')) return edMode(a.slice(2)); if (a.startsWith('bm:')) { if (!ED.bsel) return edMsg('Elige un edificio'); const [x, z] = a.slice(3).split(',').map(Number); return edBStep(ED.bsel, x, z); }
   if (a === 'mueble') { const k = document.getElementById('edM').value; if (!k) return edMsg('Elige un mueble de la lista'); const ref = propSlots.find(q => q.key === k && q.h), reg = document.getElementById('edReg').checked ? edName(k).replace(/ \d+$/, '').replace(/^./, c => c.toUpperCase()) : '';
     edStartPlace({ t: 'mueble', key: k, h: ref ? ref.h : 1, ry: 0, reg }); }
   else if (a === 'cuadro' || a === 'reloj' || a === 'tabique' || a === 'puerta') edStartPlace({ t: a, ry: 0 });
@@ -7169,10 +7222,10 @@ function edAct(a) { const T = ED.sel;
   else if (a === 'guardar') edSave(); else if (a === 'deshacer') edUndo(); else if (a === 'salir') edExit(); else if (a === 'carpeta') ucDesktop.layoutShow();
   else if (a === 'borrar') edDelete(); else if (a === 'duplicar') edDup(); else if (a === 'restaurar' && T) { edBefore(T); T.cur = { ...T.orig }; edPut(T); edInfo(); } }
 function edInfo() { const e = document.getElementById('edSel'); if (!e) return; const o = ED.sel, b = ED.bT;
-  const top = `<div style="opacity:.8">${b ? b.name : 'Calle'}${b && b.up ? ' · ' + (ED.floor ? 'planta de arriba' : 'planta baja') : ''} · paredes ${ED.low ? 'bajas' : 'altas'}${ED.snap ? ' · rejilla' : ''}</div>`;
+  const top = `<div style="opacity:.8">${b ? b.name : 'Calle'}${b && b.up ? ' · ' + (ED.floor ? 'planta de arriba' : 'planta baja') : ''} · paredes ${ED.low ? 'bajas' : 'altas'} · ${ED.gs ? 'rejilla ' + ED.gs + ' m' : 'sin rejilla'} · modo ${{ obj: 'objetos', edif: 'edificios', suelo: 'suelos' }[ED.mode]}</div>`;
   if (!o) { e.innerHTML = top + '<div style="opacity:.6">Nada elegido</div>'; return; } const c = o.cur;
-  const nm = o.t === 'mueble' ? edName(o.key) : o.t === 'zombi' ? (ED_TIPOS.find(q => q[0] === o.tipo) || [0, 'Zombi'])[1] : o.t;
-  e.innerHTML = top + `<b>${nm}</b>${o.added ? ' <small>(nuevo)</small>' : ''}<br>x ${c.x.toFixed(2)} · z ${c.z.toFixed(2)} · alto ${c.y.toFixed(2)}<br>giro ${Math.round(c.ry * 180 / Math.PI)}°${o.t === 'tabique' ? ' · largo ' + c.len.toFixed(2) + ' m' : o.t === 'mueble' || o.t === 'cuadro' ? ' · tamaño ' + Math.round(c.sc * 100) + '%' : ''}
+  const nm = o.t === 'suelo' ? 'Suelo (' + edName('m_' + o.tex.replace(/^t_/, '')) + ')' : o.t === 'mueble' ? edName(o.key) : o.t === 'zombi' ? (ED_TIPOS.find(q => q[0] === o.tipo) || [0, 'Zombi'])[1] : o.t;
+  e.innerHTML = top + `<b>${nm}</b>${o.added ? ' <small>(nuevo)</small>' : ''}<br>x ${c.x.toFixed(2)} · z ${c.z.toFixed(2)} · alto ${c.y.toFixed(2)}<br>giro ${Math.round(c.ry * 180 / Math.PI)}°${o.t === 'suelo' ? ' · ' + c.len.toFixed(1) + ' × ' + c.dep.toFixed(1) + ' m' : o.t === 'tabique' ? ' · largo ' + c.len.toFixed(2) + ' m' : o.t === 'mueble' || o.t === 'cuadro' ? ' · tamaño ' + Math.round(c.sc * 100) + '%' : ''}
 <div class="r"><button data-a="borrar">Borrar</button><button data-a="duplicar" class="alt">Duplicar</button>${o.added ? '' : '<button data-a="restaurar" class="alt">Como estaba</button>'}</div>`; }
 // ---------- entrada (el editor se queda con el teclado y el ratón mientras está abierto) ----------
 addEventListener('keydown', e => { if (!IS_PC) return; if (e.code === 'F2' && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); edToggle(); return; } if (!ED.on) return;
@@ -7183,10 +7236,12 @@ addEventListener('keydown', e => { if (!IS_PC) return; if (e.code === 'F2' && !e
   const st = sh ? Math.PI / 2 : e.altKey ? Math.PI / 180 : Math.PI / 12, rot = s => edNudge(q => { q.ry = sh ? Math.round((q.ry + s) / (Math.PI / 2)) * (Math.PI / 2) : q.ry + s; });
   if (c === 'KeyQ') rot(st); else if (c === 'KeyE') rot(-st);
   else if (c === 'KeyR') edNudge(q => q.y += sh ? 0.25 : 0.05); else if (c === 'KeyF') edNudge(q => q.y = Math.max(ED.floor && ED.bT ? ED.bT.up : 0, q.y - (sh ? 0.25 : 0.05)));
+  else if (ED.sel && ED.sel.t === 'suelo' && /^(Equal|NumpadAdd|Minus|NumpadSubtract|BracketRight|BracketLeft|Slash)$/.test(c)) { const st2 = ED.gs || 0.5; edNudge(q => { if (c === 'Equal' || c === 'NumpadAdd') q.dep += st2; else if (c === 'Minus' || c === 'NumpadSubtract' || c === 'Slash') q.dep = Math.max(st2, q.dep - st2); else if (c === 'BracketRight') q.len += st2; else q.len = Math.max(st2, q.len - st2); }); }
   else if (c === 'Equal' || c === 'NumpadAdd' || c === 'BracketRight') edNudge(q => { if (ED.sel.t === 'tabique') q.len += 0.25; else q.sc = Math.min(4, q.sc * 1.05); });
   else if (c === 'Minus' || c === 'NumpadSubtract' || c === 'Slash' || c === 'BracketLeft') edNudge(q => { if (ED.sel.t === 'tabique') q.len = Math.max(0.25, q.len - 0.25); else q.sc = Math.max(0.2, q.sc / 1.05); });
   else if (c === 'Delete' || c === 'Backspace') edDelete(); else if (c === 'Home' && ED.sel && !ED.sel.added) edAct('restaurar');
-  else if (c === 'KeyT') { ED.low = !ED.low; edInfo(); } else if (c === 'KeyG') { ED.snap = !ED.snap; edInfo(); }
+  else if (c === 'KeyT') { ED.low = !ED.low; edInfo(); } else if (c === 'KeyG') { const L = [0.5, 1, 2, 0.25, 0], i = L.indexOf(ED.gs); ED.gs = L[(i + 1) % L.length]; ED.snap = !!ED.gs; edGridMake(); edInfo(); edMsg(ED.gs ? 'Rejilla de ' + ED.gs + ' m' : 'Sin rejilla'); }
+  else if (c === 'KeyB') edMode('edif'); else if (c === 'KeyN') edMode('suelo'); else if (c === 'KeyO') edMode('obj');
   else if (c === 'KeyP') { if (ED.bT && ED.bT.up) { ED.floor = ED.floor ? 0 : 1; edSelect(null); } else edMsg('Este edificio no tiene planta de arriba'); }
   else if (c === 'KeyZ') ED.yaw += Math.PI / 4; else if (c === 'KeyC') ED.yaw -= Math.PI / 4; }, true);
 addEventListener('keyup', e => { if (!ED.on) return; e.stopImmediatePropagation(); ED.k[e.code] = false; }, true);
@@ -7195,15 +7250,18 @@ addEventListener('blur', () => { ED.k = {}; });
   addEventListener('mousemove', e => { if (!ED.on) return; e.stopImmediatePropagation(); const dx = e.clientX - ED.mx, dy = e.clientY - ED.my; ED.mx = e.clientX; ED.my = e.clientY;
     if (ED.cam === 'rot') { ED.yaw -= dx * 0.008; ED.pitch = Math.max(0.35, Math.min(1.45, ED.pitch + dy * 0.005)); }
     else if (ED.cam === 'pan') { const s = 0.035 / ED.zoom, fx = -Math.sin(ED.yaw), fz = -Math.cos(ED.yaw); ED.tx -= (-fz * dx) * s - fx * dy * s; ED.tz -= (fx * dx) * s - fz * dy * s; }
-    else if (ED.drag) edDragTo(); }, true);
+    else if (ED.drag) edDragTo(); else if (ED.mode === 'edif') { const b = edBAt(false); if (b !== ED.bh0) { ED.bh0 = b; ED.bhov = edKill(ED.bhov); if (b && b !== ED.bsel) ED.bhov = edOutline(b, 0xffd040, false); } } }, true);
   addEventListener('mousedown', e => { if (!ED.on || !onCv(e)) return; e.stopImmediatePropagation(); e.preventDefault(); ED.mx = e.clientX; ED.my = e.clientY;
     if (e.button === 2) { if (ED.drag && ED.drag.placing) { edCancelPlace(); edMsg('Cancelado'); } else ED.cam = 'rot'; return; } if (e.button === 1) { ED.cam = 'pan'; return; }
     if (ED.drag && ED.drag.placing) { const o = ED.drag.o; ED.drag = null; edMsg('Puesto. Elige otra cosa o sigue colocando.'); if (e.shiftKey) edDup(); else edSelect(o); return; }
+    if (ED.mode === 'edif') { const b = edBAt(true), g = edGround(0); edSelB(b); if (b && g && !b.up) ED.drag = { bld: b, gx: g.x, gz: g.z, ax: 0, az: 0, moved: false }; else if (b && b.up) edMsg('Este edificio tiene planta de arriba y no se puede mover entero'); return; }
+    if (ED.mode === 'suelo') { const g = edGround(0); if (!g || ED.floor) return; const s = ED.gs || 0.5, sx = Math.round(g.x / s) * s, sz = Math.round(g.z / s) * s, o = edCreate({ t: 'suelo', x: sx + s / 2, z: sz + s / 2, w: s, d: s, tex: document.getElementById('edTx').value });
+      if (o) { ED.undo.push({ o, st: { ...o.cur, del: 1 } }); ED.dirty = true; ED.drag = { o, paint: true, sx, sz }; edSelect(o); } return; }
     const o = edPick(); edSelect(o); if (o) { const g = edGround(o.cur.y); edBefore(o); ED.drag = { o, ox: g ? g.x - o.cur.x : 0, oz: g ? g.z - o.cur.z : 0, moved: false }; } }, true);
-  addEventListener('mouseup', e => { if (!ED.on) return; e.stopImmediatePropagation(); if (e.button !== 0) { ED.cam = null; return; } if (ED.drag && !ED.drag.placing) { if (!ED.drag.moved) ED.undo.pop(); ED.drag = null; } }, true);
+  addEventListener('mouseup', e => { if (!ED.on) return; e.stopImmediatePropagation(); if (e.button !== 0) { ED.cam = null; return; } if (ED.drag && !ED.drag.placing) { const D = ED.drag; if (D.bld) { if (D.moved) ED.undo.push({ bld: D.bld, dx: D.ax, dz: D.az }); } else if (!D.paint && !D.moved) ED.undo.pop(); ED.drag = null; } }, true);
   addEventListener('wheel', e => { if (!ED.on || !onCv(e)) return; e.stopImmediatePropagation(); e.preventDefault(); ED.zoom = Math.max(0.15, Math.min(5, ED.zoom * (e.deltaY > 0 ? 0.9 : 1.11))); }, { capture: true, passive: false });
   addEventListener('contextmenu', e => { if (ED.on) e.preventDefault(); }, true); }
-window.__ED = ED; window.__edf = { edPut, edCreate, edJSON, edToggle, edExit, edPick, edUndo }; // para las pruebas
+window.__ED = ED; window.__edf = { edPut, edCreate, edJSON, edToggle, edExit, edPick, edUndo, edMoveB, edMode, edGridMake }; // para las pruebas
 window.__cala = { wearOn, takeOff, accMesh, stairTick, collide, get playing() { return playing; }, IS_PC, STAIRW, ROOF, renderer, buildings, walls, blockers, zombies, player, NGY, navPath, spawnZombie, pcxZones, scene, camera, propSlots, PCX_ZONES, collide, treeSpots }; window.__bar = barricade; window.__open = openBagPanel; window.__dbg = () => ({ joy: [joy.x, joy.y], hurt: player.hurt, keys: Object.keys(keys).filter(k => keys[k]), srch: !!searching }); window.__BLOOD = BLOOD; window.__cam = camera; window.__setS = v => { searching = v; }; window.__isMxZ = isMxZ; window.__MXA = () => MXA; window.__g = { push, attack, hitZ, useItem, nearK: () => nearS && nearS.kind, attack, aimFire, AIM, inv, wdur, fitOf, prepare, ACC, models, pose, plant,  m6Final, AIM, aimTick, aimFire, give, spawnZombie, player, navPath, gridOf, ANIMALS, animalUse, MG, asedioUse, asedioStart, mgOn, mgOff, RIDE, BIKES, mountBike, dismountBike, NPCS, goShip, shipGo, shipEnsure, onShip, SHIP, teleport, FLAGS, zombies, searchables, openCraft, craft, RECIPES, placeThing, TRAPS, step: (n, dt) => { for (let i = 0; i < n; i++) update(dt); }, inside, propSlots, blockers, walls, collide, distToBox, useSecret, inv, nearSF: () => nearS && nearS.kind, dropCrate, SECRETS_DONE, NOTES_GOT, LV, PK, gainXP, findMemento, adoptDog, WX, rollWeather, FLAGS, searchables, intro, closeModal, readNote, fireGun, throwFlare, lures, setWeapon: (k)=>setWeapon(k), weaponModel, wearOn, takeOff, toggleMap, scene, renderer, crowns, camera, saveGame, doors, sleep, world, toggleFlash, player, zombies, buildings, pose, plant, rigCache, THREE, collide, setWeapon, inv, drawInv };
 requestAnimationFrame(loop);
 </script>
