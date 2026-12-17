@@ -178,6 +178,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 
 // ---------- renderer / scene ----------
 const IS_PC = /[?&]pc=1/.test(location.search) || !!window.ucDesktop || (!/[?&]pc=0/.test(location.search) && matchMedia('(pointer:fine)').matches && !matchMedia('(any-pointer:coarse)').matches); // PC: ratón y monitor (en móvil no cambia nada)
+const PCX_AZ = ['Casa Marino', 'Colmado', 'Casa Ocre', 'Bar La Marina', 'Casa de la calle Nueva 1', 'Ferretería', 'Casa de la calle Nueva 3']; // PC: estas llevan techo plano con escalera de mano para subir; el resto, tejado con volumen y sin escalera
 const PCX = IS_PC && !/[?&]pcx=0/.test(location.search); // PC: Cala Morena ampliada (barrios nuevos); ?pcx=0 la quita para comparar
 const CFG = (() => { let c = {}; try { c = JSON.parse(localStorage.getItem('uc_cfg') || '{}'); } catch (e) {} const mob = matchMedia('(pointer:coarse)').matches;
   return { q: c.q || (IS_PC ? 'ultra' : mob ? 'medio' : 'alto'), mus: c.mus ?? 0.5, sfx: c.sfx ?? 0.8, eco: c.eco ?? mob }; })();   // calidad, volumen de música y efectos, ahorro de batería
@@ -778,7 +779,7 @@ function interiorKind(name) { const R = ((n => { let s = [...n].reduce((a, c) =>
 function pcxBHash(o) { let h = 7; for (const c of (o.name || '') + o.x0 + ',' + o.z0) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
 function pcxHouseLike(o) { const w = o.x1 - o.x0, d = o.z1 - o.z0; return o.z0 < 100 && !(o.z0 > 200 && o.z0 < 900) && o.h <= 7.6 && w >= 4 && d >= 4 && w <= 26 && d <= 26; }
 function pcxRoofVol(o, roof, w, d, h) {
-  if (!pcxHouseLike(o)) return; const hash = pcxBHash(o);
+  if (!pcxHouseLike(o) || PCX_AZ.includes(o.name)) return; const hash = pcxBHash(o);
   let red = !o.roofCol; if (o.roofCol) { const c = new THREE.Color(o.roofCol), hl = {}; c.getHSL(hl); red = (hl.h < 0.09 || hl.h > 0.95) && hl.s > 0.3; }
   const top = 0.175;
   if (red) {
@@ -876,7 +877,7 @@ function building(o) {
       let top; if (red) { const t = roofTex.clone(); t.needsUpdate = true; t.repeat.set((x1 - x0) / 2.5, (z1 - z0) / 2.5); top = new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }); }
       else top = new THREE.MeshStandardMaterial({ map: tex(grey ? 't_chapa_estriada' : 't_azotea_grava', (x1 - x0) / (grey ? 3 : 5), (z1 - z0) / (grey ? 3 : 5)), color: c.clone().lerp(new THREE.Color(0xffffff), grey ? 0.45 : 0.6), roughness: grey ? 0.6 : 0.92, metalness: grey ? 0.3 : 0.02 });
       roof.material = [side, side, top, side, side, side]; } }
-  roof.position.set((x0 + x1) / 2, h + 0.17, (z0 + z1) / 2); roof.castShadow = true; g.add(roof); if (PCX) pcxRoofVol(o, roof, x1 - x0, z1 - z0, h);
+  roof.position.set((x0 + x1) / 2, h + 0.17, (z0 + z1) / 2); roof.castShadow = true; g.add(roof); if (PCX) { pcxRoofVol(o, roof, x1 - x0, z1 - z0, h); roof.children.forEach(c => { c.userData.vol = true; }); }
   // facade decals (windows etc.)
   const decals = new THREE.Group(); wallsG.add(decals);
   for (const dc of o.decals || []) {
@@ -6496,7 +6497,7 @@ function pcxUpperZ(name, rset, cfg) { const o = buildings.find(b => b.name === n
   if (!cfg) upBath(o, rset, 2); /* aseo en la planta de arriba */
   return o; }
 // azoteas: escalera de mano por fuera, en una pared sin puerta. Arriba los zombis no llegan: refugio para descansar, mirar la calle o escapar
-function pcxAzotea(name, rset) { const b = buildings.find(q => q.name === name); if (!b || b.up) return; const top = b.h + 0.35, { x0, z0, x1, z1 } = b, NRM = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
+function pcxAzotea(name, rset) { const b = buildings.find(q => q.name === name); if (!b || b.up) return; for (const c of [...b.roof.children]) if (c.userData.vol) b.roof.remove(c); /* con escalera: techo plano, sin el tejado de volumen */ const top = b.h + 0.35, { x0, z0, x1, z1 } = b, NRM = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
   const doorSides = new Set((b.doors || []).map(d => d.side)); let pick = null;
   for (const sd of ['W', 'E', 'N', 'S']) { if (doorSides.has(sd)) continue; for (const u of [0.8, 0.2, 0.5]) { const L = sd === 'N' || sd === 'S' ? x1 - x0 : z1 - z0, n = NRM[sd];
       const wx = sd === 'W' ? x0 : sd === 'E' ? x1 : x0 + L * u, wz = sd === 'N' ? z0 : sd === 'S' ? z1 : z0 + L * u, ox = wx + n[0] * 0.9, oz = wz + n[1] * 0.9;
@@ -6535,7 +6536,7 @@ function pcxAzotea(name, rset) { const b = buildings.find(q => q.name === name);
   PCX_S.push({ x: tx, z: tz, w: 1, d: 1, ry: 0, kind: 'Bajar de la azotea', mesh: null, done: false, roof: rset, secret: { n: 'Bajar de la azotea', again: () => true, need: () => true, open() { this.reuse(); return ''; }, reuse: () => roofDown(lx, lz) } });
   PCX_S.push({ x: x1 - 1.2, z: z1 - 1.2, w: 1, d: 1, ry: 0, kind: 'Trastos de la azotea', mesh: null, done: false, roof: rset, items: [[pick2(['agua', 'cuerda', 'tablas', 'clavos']), 1 + Math.floor(Math.random() * 2)], [pick2(['bengala', 'cinta_americana', 'venda']), 1]] }); }
 const pick2 = a => a[Math.floor(Math.random() * a.length)];
-if (IS_PC) for (const [n, k] of [['Casa Marino', 'az1'], ['Colmado', 'az2'], ['Casa Ocre', 'az3'], ['Bar La Marina', 'az4'], ['Casa de la calle Nueva 1', 'az5'], ['Ferretería', 'az6'], ['Casa de la calle Nueva 3', 'az7']]) pcxAzotea(n, k);
+if (IS_PC) PCX_AZ.forEach((n, i) => pcxAzotea(n, 'az' + (i + 1)));
 if (IS_PC) { pcxUpper('Casa encalada', 'pu1'); pcxUpper('Casa de piedra', 'pu2'); pcxUpperZ('Ayuntamiento', 'pu3'); }
 // ---------- Interiores más llenos: estanterías hechas por código, pasillos en tiendas, objetos en casas y en la lonja ----------
 const FILL_S = [];
