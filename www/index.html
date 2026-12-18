@@ -6149,11 +6149,12 @@ const CALA_ROADS = [ // [puntos del eje, ancho]. Cada final que toca otra carret
   [[[185, -85], [200, -85], [200, 40]], 7],
   [[[-285, -240], [290, -240]], 7], [[[0, -205], [0, -240]], 6],
   [[[-290, 22], [-62, 20], [-62, -240]], 7],
-  [[[-190, -100], [-62, -100]], 7], [[[-62, -100], [-25, -88], [0, -86.4]], 7], [[[-162, -100], [-162, -240]], 6],
+  [[[-190, -100], [0, -100]], 7], [[[-162, -100], [-162, -240]], 6],
   [[[-280, -130], [-165, -130]], 6], [[[-280, -165], [-165, -165]], 6], [[[-280, -200], [-165, -200]], 6],
   [[[-52, -120], [-62, -120]], 5], [[[-52, -147], [-62, -147]], 5], [[[-52, -174], [-62, -174]], 5], [[[48, -120], [62, -120]], 5], [[[48, -147], [62, -147]], 5], [[[48, -174], [62, -174]], 5],
   [[[62, -92], [62, -240]], 6],
-  [[[62, -115], [181, -115]], 5], [[[62, -150], [181, -150]], 5], [[[62, -185], [181, -185]], 5]];
+  [[[62, -116.6], [181, -116.6]], 5], [[[62, -151.6], [181, -151.6]], 5], [[[62, -186.6], [181, -186.6]], 5]];
+function pcxRoadDist(x, z) { let m = 1e9; for (const r of (window.__rn || [])) { const q = r.sm; for (let i = 0; i < q.length - 1; i++) { const ax = q[i][0], az = q[i][1], dx = q[i + 1][0] - ax, dz = q[i + 1][1] - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), d = Math.hypot(x - ax - dx * t, z - az - dz * t) - r.w / 2; if (d < m) m = d; } } return m; }
 // ---------- red de carreteras: ejes con curvas redondeadas, T y cruces con esquinas curvas ----------
 function pcxRoadNet(ROADS) {
   const H = Math.hypot, sub = (a, b) => [a[0] - b[0], a[1] - b[1]], nrm = v => { const l = H(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
@@ -6215,7 +6216,7 @@ function pcxRoadNet(ROADS) {
     dashes.forEach(([x, z, an, y], i) => { Q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), an); M4.compose(V.set(x, y, z), Q, S1); im.setMatrixAt(i, M4); }); scene.add(im); }
   if (edges.length) { const pos = [], idx = []; edges.forEach(([ax, az, bx, bz, y], i) => { const l = H(bx - ax, bz - az) || 1, nx = -(bz - az) / l * 0.07, nz = (bx - ax) / l * 0.07; pos.push(ax + nx, y, az + nz, ax - nx, y, az - nz, bx + nx, y, bz + nz, bx - nx, y, bz - nz); const k = i * 4; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); scene.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xd9d4c2, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))); }
-  const segs = []; for (const r of roads) for (let i = 0; i < r.pts.length - 1; i++) segs.push([r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1], r.w]);
+  window.__rn = roads; const segs = []; for (const r of roads) for (let i = 0; i < r.pts.length - 1; i++) segs.push([r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1], r.w]);
   return segs; }
 const CALA_SKIP = /^(Ermita|Depósito)/;
 function pcxCala() {
@@ -6347,7 +6348,7 @@ function pcxCala() {
   // ---------- polígono El Algarrobo: naves, bomberos y desguace ----------
   const nave = (nm, wallT = 't_chapa_nave', extra = {}) => { const l = LOTS.find(q => q[6] === nm); if (!l) return null; const [t, x0, z0, x1, z1, door] = l, dw = extra.dw || 3.4;
     const o = { name: extra.name || nm, x0, z0, x1, z1, h: 6, wall: wallT, floor: 't_hormigon_nave', split: null, roofCol: 0x6f7377, doors: [{ side: door, at: 0.5, w: dw, sprite: 'p_garaje' }, { side: door, at: extra.at2 || 0.15, w: 1.2, sprite: 'p_hierro' }], decals: [] }; building(o);
-    const ys = door === 'S' ? z1 : z0, yy = door === 'S' ? 1 : -1; rect(x0 - 1, door === 'S' ? z1 : z0 - 7, x1 + 1, door === 'S' ? z1 + 7 : z0, 't_hormigon_nave', 5, 0.014); return o; };
+    const ys = door === 'S' ? z1 : z0, yy = door === 'S' ? 1 : -1; let dep = 7; for (; dep > 0.5; dep -= 0.5) { let ok = true; for (let x = x0 - 1; x <= x1 + 1.01; x += 2) if (pcxRoadDist(x, door === 'S' ? z1 + dep : z0 - dep) < 0.5) { ok = false; break; } if (ok) break; } if (dep > 0.5) rect(x0 - 1, door === 'S' ? z1 : z0 - dep, x1 + 1, door === 'S' ? z1 + dep : z0, 't_hormigon_nave', 5, 0.014); return o; };
   const coop = nave('Cooperativa agrícola', 't_chapa_nave', { name: 'Cooperativa agrícola (almacén)' });
   if (coop) { const g = coop; wallRow(g, 'N', 'm_estanteria_hq', 1.9, 0.5, 'Estantería', 3.0, 2, 2); stock(g, [['m_sacos', 0.7, 0.5, 'Sacos de pienso', 9], ['m_pales', 0.5, 0.6, null, 8], ['m_pacas', 1.2, 0.8, null, 6], ['m_carretilla', 0.9, 0.45, 'Carro de herramientas', 2], ['m_arado', 1.0, 0.7, null, 2]]);
     slot('m_panel_solar', g.x0 + 5, g.z0 - 2, 1.3, 0, 0.5); slot('m_panel_solar', g.x0 + 7.5, g.z0 - 2, 1.3, 0, 0.5, 'Batería del panel solar'); slot('m_generador', g.x1 + 1.4, g.z0 + 4, 0.8, -Math.PI / 2, 0.5, 'Garrafa de gasolina'); slot('m_gallinero', g.x1 + 3, g.z1 - 4, 1.4, 0, 0.8, 'Gallinero'); mkCar(g.x0 + 12, g.z1 + 9, 0); pcxAzotea('Cooperativa agrícola (almacén)', 'cm_az1'); }
@@ -6417,7 +6418,7 @@ function pcxCala() {
   for (let i = 0; i < 20; i++) plant(pk(['pino', 'carrasco', 'algarrobo']), rr(-296, -190), rr(-95, -60), rr(0.85, 1.15));
   // aparcados y restos por las calles pequeñas, contenedores, cajas
   for (const [x, z] of [[-60, -40], [-64, -10], [-58, 8], [66, -160], [58, -196], [-66, -190], [-66, -130]]) slot('m_contenedor_abierto', x, z, 2.6, rr(0, 3), 1.3, 'Contenedor abierto');
-  for (let i = 0; i < 18; i++) { const [ax, az, bx, bz, w] = pk(segs.filter(s => s[4] >= 6)); const t = Rn(), x = ax + (bx - ax) * t, z = az + (bz - az) * t + (Rn() < 0.5 ? -1 : 1) * (w / 2 + 0.6); if (!inLot(x, z, 1)) slot(pk(['m_cajas', 'm_pales', 'm_neumaticos', 'm_bidon_rojo', 'm_sacos']), x, z, 0.7, rr(0, 6), 0.4); }
+  for (let i = 0; i < 18; i++) { const [ax, az, bx, bz, w] = pk(segs.filter(s => s[4] >= 6)); const t = Rn(), Ls = Math.hypot(bx - ax, bz - az) || 1, sd = (Rn() < 0.5 ? -1 : 1) * (w / 2 + 0.9), x = ax + (bx - ax) * t - (bz - az) / Ls * sd, z = az + (bz - az) * t + (bx - ax) / Ls * sd; if (!inLot(x, z, 1)) slot(pk(['m_cajas', 'm_pales', 'm_neumaticos', 'm_bidon_rojo', 'm_sacos']), x, z, 0.7, rr(0, 6), 0.4); }
   // ---------- parques y calle peatonal en los solares grandes vacíos ----------
   const bench = (x, z, towardX, towardZ) => { const ry = Math.atan2(towardX, towardZ); slot('m_banco', x, z, 0.9, ry + Math.PI, 0.5); tree3d(pk(['olivo', 'naranjo', 'algarrobo', 'palmera']), x - towardX * 3.0 + rr(-0.8, 0.8), z - towardZ * 3.0 + rr(-0.8, 0.8), rr(0.85, 1.05)); };
   const curb = (x0, z0, x1, z1) => { const mt = new THREE.MeshStandardMaterial({ color: 0xa8a8a2, roughness: 0.9 }); for (const [a, b, c, d] of [[x0, z0, x1, z0 + 0.35], [x0, z1 - 0.35, x1, z1], [x0, z0, x0 + 0.35, z1], [x1 - 0.35, z0, x1, z1]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(c - a, 0.16, d - b), mt); m.position.set((a + c) / 2, 0.08, (b + d) / 2); m.receiveShadow = true; scene.add(m); } }; // bordillo
@@ -6768,6 +6769,11 @@ function pcxDock() { // muelle y alrededores de la lonja: cajas, redes, boyas, p
     if (/agua/.test(surfaceAt(x, z, 0))) continue;
     propSlots.push({ key: k[0], x, z, h: k[1], ry: R() * 6.28, box: null }); blockers.push({ x, z, r: k[2] }); if (k[3]) FILL_S.push({ x, z, w: k[2] * 2 + 0.3, d: k[2] * 2 + 0.3, ry: 0, kind: k[3], mesh: null, done: false }); n++; } }
 if (PCX) pcxCala();
+if (PCX) { // las farolas que han quedado dentro de una carretera se apartan al borde
+  for (const sl of propSlots) { if (sl.key !== 'm_farola') continue; if (pcxRoadDist(sl.x, sl.z) > -0.3) continue; let best = null;
+    for (const r of window.__rn) for (let i = 0; i < r.sm.length - 1; i++) { const a = r.sm[i], b = r.sm[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((sl.x - a[0]) * dx + (sl.z - a[1]) * dz) / l2)), px = a[0] + dx * t, pz = a[1] + dz * t, d = Math.hypot(sl.x - px, sl.z - pz); if (!best || d - r.w / 2 < best.e) best = { e: d - r.w / 2, px, pz, d, w: r.w, nx: -dz / Math.sqrt(l2), nz: dx / Math.sqrt(l2) }; }
+    if (!best) continue; let ux = best.d > 0.05 ? (sl.x - best.px) / best.d : best.nx, uz = best.d > 0.05 ? (sl.z - best.pz) / best.d : best.nz; const nx = best.px + ux * (best.w / 2 + 1.1), nz = best.pz + uz * (best.w / 2 + 1.1);
+    for (const k of blockers) if (Math.abs(k.x - sl.x) < 0.02 && Math.abs(k.z - sl.z) < 0.02) { k.x = nx; k.z = nz; } sl.x = nx; sl.z = nz; } }
 pcxFill(); pcxDock(); // todas las versiones de la rama pc (también la prueba en el móvil)
 
 // ---------- boot ----------
